@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+    syncGet: vi.fn(),
+    syncSet: vi.fn(async () => {}),
+    restoreToolbarIcon: vi.fn(async () => {}),
+    tabsCreate: vi.fn(async () => {})
+}));
+
+vi.mock('../scripts/platform/toolbar-icon-service.js', () => ({
+    restoreToolbarIcon: mocks.restoreToolbarIcon
+}));
+
+async function loadWorker() {
+    vi.resetModules();
+
+    const listeners = {
+        onActionClicked: null
+    };
+
+    global.chrome = {
+        storage: {
+            sync: {
+                get: mocks.syncGet,
+                set: mocks.syncSet
+            },
+            onChanged: {
+                addListener: vi.fn()
+            }
+        },
+        runtime: {
+            onInstalled: {
+                addListener: vi.fn()
+            },
+            onStartup: {
+                addListener: vi.fn()
+            },
+            onMessage: {
+                addListener: vi.fn(),
+                removeListener: vi.fn()
+            },
+            getManifest: vi.fn(() => ({ version: '3.0.0' })),
+            getURL: vi.fn((path) => `safari-web-extension://mock-extension/${path}`),
+            sendMessage: vi.fn(async () => {})
+        },
+        alarms: {
+            clear: vi.fn(async () => true),
+            create: vi.fn(),
+            onAlarm: {
+                addListener: vi.fn()
+            }
+        },
+        tabs: {
+            create: mocks.tabsCreate
+        },
+        action: {
+            setIcon: vi.fn(),
+            onClicked: {
+                addListener: vi.fn((fn) => {
+                    listeners.onActionClicked = fn;
+                }),
+                removeListener: vi.fn()
+            }
+        },
+        i18n: {
+            getMessage: vi.fn((key) => key),
+            getUILanguage: vi.fn(() => 'en')
+        }
+    };
+    global.browser = global.chrome;
+
+    await import('../background-worker.js');
+    return listeners;
+}
+
+describe('Safari entrypoint', () => {
+    beforeEach(() => {
+        mocks.syncGet.mockReset();
+        mocks.syncGet.mockResolvedValue({ backgroundSettings: undefined });
+        mocks.syncSet.mockReset();
+        mocks.syncSet.mockResolvedValue(undefined);
+        mocks.restoreToolbarIcon.mockReset();
+        mocks.restoreToolbarIcon.mockResolvedValue(undefined);
+        mocks.tabsCreate.mockReset();
+        mocks.tabsCreate.mockResolvedValue(undefined);
+    });
+
+    it('opens newtab.html from the toolbar action', async () => {
+        const listeners = await loadWorker();
+
+        expect(typeof listeners.onActionClicked).toBe('function');
+
+        await listeners.onActionClicked();
+
+        expect(mocks.tabsCreate).toHaveBeenCalledWith({
+            url: 'safari-web-extension://mock-extension/newtab.html',
+            active: true
+        });
+    });
+});

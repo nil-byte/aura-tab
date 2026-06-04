@@ -1,0 +1,16 @@
+# OS
+.DS_Store
+
+# Node.js
+node_modules/
+
+# Test coverage
+coverage/
+
+# Build artifacts
+*.zip
+.derived-data/
+
+# Xcode user-specific data
+**/xcuserdata/
+*.xcuserstate

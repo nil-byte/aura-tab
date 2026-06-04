@@ -1,0 +1,646 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		6B535F1A2FD08E2100493677 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B535F192FD08E2100493677 /* AppDelegate.swift */; };
+		6B535F1E2FD08E2100493677 /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F1C2FD08E2100493677 /* Main.html */; };
+		6B535F202FD08E2100493677 /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F1F2FD08E2100493677 /* Icon.png */; };
+		6B535F222FD08E2100493677 /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F212FD08E2100493677 /* Style.css */; };
+		6B535F242FD08E2100493677 /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F232FD08E2100493677 /* Script.js */; };
+		6B535F262FD08E2100493677 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B535F252FD08E2100493677 /* ViewController.swift */; };
+		6B535F292FD08E2100493677 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F272FD08E2100493677 /* Main.storyboard */; };
+		6B535F2B2FD08E2100493677 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F2A2FD08E2100493677 /* Assets.xcassets */; };
+		6B535F322FD08E2100493677 /* Aura Tab Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6B535F312FD08E2100493677 /* Aura Tab Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6B535F372FD08E2100493677 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B535F362FD08E2100493677 /* SafariWebExtensionHandler.swift */; };
+		6B535F5C2FD08E2100493677 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F452FD08E2100493677 /* LICENSE */; };
+		6B535F5F2FD08E2100493677 /* newtab.html in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F482FD08E2100493677 /* newtab.html */; };
+		6B535F602FD08E2100493677 /* background-entry.js in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F492FD08E2100493677 /* background-entry.js */; };
+		6B535F642FD08E2100493677 /* styles in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F4D2FD08E2100493677 /* styles */; };
+		6B535F6A2FD08E2100493677 /* scripts in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F532FD08E2100493677 /* scripts */; };
+		6B535F6B2FD08E2100493677 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F542FD08E2100493677 /* manifest.json */; };
+		6B535F6D2FD08E2100493677 /* _locales in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F562FD08E2100493677 /* _locales */; };
+		6B535F6E2FD08E2100493677 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F572FD08E2100493677 /* assets */; };
+		6B535F702FD08E2100493677 /* background-worker.js in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F592FD08E2100493677 /* background-worker.js */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		6B535F332FD08E2100493677 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6B535F0E2FD08E2100493677 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6B535F302FD08E2100493677;
+			remoteInfo = "Aura Tab Extension";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		6B535F3E2FD08E2100493677 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				6B535F322FD08E2100493677 /* Aura Tab Extension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		6B535F162FD08E2100493677 /* Aura Tab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Aura Tab.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		6B535F192FD08E2100493677 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		6B535F1D2FD08E2100493677 /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
+		6B535F1F2FD08E2100493677 /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Icon.png; sourceTree = "<group>"; };
+		6B535F212FD08E2100493677 /* Style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = Style.css; sourceTree = "<group>"; };
+		6B535F232FD08E2100493677 /* Script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Script.js; sourceTree = "<group>"; };
+		6B535F252FD08E2100493677 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		6B535F282FD08E2100493677 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		6B535F2A2FD08E2100493677 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		6B535F2C2FD08E2100493677 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		6B535F312FD08E2100493677 /* Aura Tab Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Aura Tab Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		6B535F362FD08E2100493677 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		6B535F382FD08E2100493677 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		6B535F452FD08E2100493677 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = LICENSE; path = ../../../../LICENSE; sourceTree = "<group>"; };
+		6B535F482FD08E2100493677 /* newtab.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = newtab.html; path = ../../../../newtab.html; sourceTree = "<group>"; };
+		6B535F492FD08E2100493677 /* background-entry.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "background-entry.js"; path = "../../../../background-entry.js"; sourceTree = "<group>"; };
+		6B535F4D2FD08E2100493677 /* styles */ = {isa = PBXFileReference; lastKnownFileType = folder; name = styles; path = ../../../../styles; sourceTree = "<group>"; };
+		6B535F532FD08E2100493677 /* scripts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = scripts; path = ../../../../scripts; sourceTree = "<group>"; };
+		6B535F542FD08E2100493677 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = ../../../../manifest.json; sourceTree = "<group>"; };
+		6B535F562FD08E2100493677 /* _locales */ = {isa = PBXFileReference; lastKnownFileType = folder; name = _locales; path = ../../../../_locales; sourceTree = "<group>"; };
+		6B535F572FD08E2100493677 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; name = assets; path = ../../../../assets; sourceTree = "<group>"; };
+		6B535F592FD08E2100493677 /* background-worker.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "background-worker.js"; path = "../../../../background-worker.js"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6B535F132FD08E2100493677 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6B535F2E2FD08E2100493677 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		6B535F0D2FD08E2100493677 = {
+			isa = PBXGroup;
+			children = (
+				6B535F182FD08E2100493677 /* Aura Tab */,
+				6B535F352FD08E2100493677 /* Aura Tab Extension */,
+				6B535F172FD08E2100493677 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		6B535F172FD08E2100493677 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				6B535F162FD08E2100493677 /* Aura Tab.app */,
+				6B535F312FD08E2100493677 /* Aura Tab Extension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		6B535F182FD08E2100493677 /* Aura Tab */ = {
+			isa = PBXGroup;
+			children = (
+				6B535F192FD08E2100493677 /* AppDelegate.swift */,
+				6B535F252FD08E2100493677 /* ViewController.swift */,
+				6B535F272FD08E2100493677 /* Main.storyboard */,
+				6B535F2A2FD08E2100493677 /* Assets.xcassets */,
+				6B535F2C2FD08E2100493677 /* Info.plist */,
+				6B535F1B2FD08E2100493677 /* Resources */,
+			);
+			path = "Aura Tab";
+			sourceTree = "<group>";
+		};
+		6B535F1B2FD08E2100493677 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				6B535F1C2FD08E2100493677 /* Main.html */,
+				6B535F1F2FD08E2100493677 /* Icon.png */,
+				6B535F212FD08E2100493677 /* Style.css */,
+				6B535F232FD08E2100493677 /* Script.js */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		6B535F352FD08E2100493677 /* Aura Tab Extension */ = {
+			isa = PBXGroup;
+			children = (
+				6B535F422FD08E2100493677 /* Resources */,
+				6B535F362FD08E2100493677 /* SafariWebExtensionHandler.swift */,
+				6B535F382FD08E2100493677 /* Info.plist */,
+			);
+			path = "Aura Tab Extension";
+			sourceTree = "<group>";
+		};
+		6B535F422FD08E2100493677 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				6B535F432FD08E2100493677 /* CODE_OF_CONDUCT.md */,
+				6B535F442FD08E2100493677 /* icon.icns */,
+				6B535F452FD08E2100493677 /* LICENSE */,
+				6B535F472FD08E2100493677 /* tests */,
+				6B535F482FD08E2100493677 /* newtab.html */,
+				6B535F492FD08E2100493677 /* background-entry.js */,
+				6B535F4A2FD08E2100493677 /* docs */,
+				6B535F4B2FD08E2100493677 /* vitest.config.js */,
+				6B535F4C2FD08E2100493677 /* README.md */,
+				6B535F4D2FD08E2100493677 /* styles */,
+				6B535F4E2FD08E2100493677 /* package-lock.json */,
+				6B535F4F2FD08E2100493677 /* package.json */,
+				6B535F502FD08E2100493677 /* safari */,
+				6B535F512FD08E2100493677 /* CONTRIBUTING.md */,
+				6B535F522FD08E2100493677 /* package_extension.sh */,
+				6B535F532FD08E2100493677 /* scripts */,
+				6B535F542FD08E2100493677 /* manifest.json */,
+				6B535F552FD08E2100493677 /* eslint.config.js */,
+				6B535F562FD08E2100493677 /* _locales */,
+				6B535F572FD08E2100493677 /* assets */,
+				6B535F582FD08E2100493677 /* SECURITY.md */,
+				6B535F592FD08E2100493677 /* background-worker.js */,
+			);
+			name = Resources;
+			path = "Aura Tab Extension";
+			sourceTree = SOURCE_ROOT;
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		6B535F152FD08E2100493677 /* Aura Tab */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6B535F3F2FD08E2100493677 /* Build configuration list for PBXNativeTarget "Aura Tab" */;
+			buildPhases = (
+				6B535F122FD08E2100493677 /* Sources */,
+				6B535F132FD08E2100493677 /* Frameworks */,
+				6B535F142FD08E2100493677 /* Resources */,
+				6B535F3E2FD08E2100493677 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				6B535F342FD08E2100493677 /* PBXTargetDependency */,
+			);
+			name = "Aura Tab";
+			packageProductDependencies = (
+			);
+			productName = "Aura Tab";
+			productReference = 6B535F162FD08E2100493677 /* Aura Tab.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6B535F302FD08E2100493677 /* Aura Tab Extension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6B535F3B2FD08E2100493677 /* Build configuration list for PBXNativeTarget "Aura Tab Extension" */;
+			buildPhases = (
+				6B535F2D2FD08E2100493677 /* Sources */,
+				6B535F2E2FD08E2100493677 /* Frameworks */,
+				6B535F2F2FD08E2100493677 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Aura Tab Extension";
+			packageProductDependencies = (
+			);
+			productName = "Aura Tab Extension";
+			productReference = 6B535F312FD08E2100493677 /* Aura Tab Extension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		6B535F0E2FD08E2100493677 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2630;
+				LastUpgradeCheck = 2630;
+				TargetAttributes = {
+					6B535F152FD08E2100493677 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+					6B535F302FD08E2100493677 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+				};
+			};
+			buildConfigurationList = 6B535F112FD08E2100493677 /* Build configuration list for PBXProject "Aura Tab" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 6B535F0D2FD08E2100493677;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 6B535F172FD08E2100493677 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6B535F152FD08E2100493677 /* Aura Tab */,
+				6B535F302FD08E2100493677 /* Aura Tab Extension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6B535F142FD08E2100493677 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6B535F202FD08E2100493677 /* Icon.png in Resources */,
+				6B535F292FD08E2100493677 /* Main.storyboard in Resources */,
+				6B535F242FD08E2100493677 /* Script.js in Resources */,
+				6B535F1E2FD08E2100493677 /* Main.html in Resources */,
+				6B535F2B2FD08E2100493677 /* Assets.xcassets in Resources */,
+				6B535F222FD08E2100493677 /* Style.css in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6B535F2F2FD08E2100493677 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6B535F5C2FD08E2100493677 /* LICENSE in Resources */,
+				6B535F5F2FD08E2100493677 /* newtab.html in Resources */,
+				6B535F6B2FD08E2100493677 /* manifest.json in Resources */,
+				6B535F642FD08E2100493677 /* styles in Resources */,
+				6B535F6E2FD08E2100493677 /* assets in Resources */,
+				6B535F602FD08E2100493677 /* background-entry.js in Resources */,
+				6B535F6A2FD08E2100493677 /* scripts in Resources */,
+				6B535F6D2FD08E2100493677 /* _locales in Resources */,
+				6B535F702FD08E2100493677 /* background-worker.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		6B535F122FD08E2100493677 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6B535F262FD08E2100493677 /* ViewController.swift in Sources */,
+				6B535F1A2FD08E2100493677 /* AppDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6B535F2D2FD08E2100493677 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6B535F372FD08E2100493677 /* SafariWebExtensionHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		6B535F342FD08E2100493677 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6B535F302FD08E2100493677 /* Aura Tab Extension */;
+			targetProxy = 6B535F332FD08E2100493677 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		6B535F1C2FD08E2100493677 /* Main.html */ = {
+			isa = PBXVariantGroup;
+			children = (
+				6B535F1D2FD08E2100493677 /* Base */,
+			);
+			name = Main.html;
+			sourceTree = "<group>";
+		};
+		6B535F272FD08E2100493677 /* Main.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				6B535F282FD08E2100493677 /* Base */,
+			);
+			name = Main.storyboard;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		6B535F392FD08E2100493677 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.7;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		6B535F3A2FD08E2100493677 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.7;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		6B535F3C2FD08E2100493677 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Aura Tab Extension/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Aura Tab Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nilbyte.auratab.safari.Extension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		6B535F3D2FD08E2100493677 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Aura Tab Extension/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Aura Tab Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nilbyte.auratab.safari.Extension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		6B535F402FD08E2100493677 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Aura Tab/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Aura Tab";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMainStoryboardFile = Main;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nilbyte.auratab.safari;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		6B535F412FD08E2100493677 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Aura Tab/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Aura Tab";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMainStoryboardFile = Main;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nilbyte.auratab.safari;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		6B535F112FD08E2100493677 /* Build configuration list for PBXProject "Aura Tab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6B535F392FD08E2100493677 /* Debug */,
+				6B535F3A2FD08E2100493677 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6B535F3B2FD08E2100493677 /* Build configuration list for PBXNativeTarget "Aura Tab Extension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6B535F3C2FD08E2100493677 /* Debug */,
+				6B535F3D2FD08E2100493677 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6B535F3F2FD08E2100493677 /* Build configuration list for PBXNativeTarget "Aura Tab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6B535F402FD08E2100493677 /* Debug */,
+				6B535F412FD08E2100493677 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 6B535F0E2FD08E2100493677 /* Project object */;
+}
