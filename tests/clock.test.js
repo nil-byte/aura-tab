@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStorageData, resetMocks, setStorageData, triggerStorageChange } from './setup.js';
+import { SYNC_DOC_KEYS } from '../scripts/platform/storage-model.js';
 
 describe('clock', () => {
     beforeEach(() => {
@@ -50,16 +51,24 @@ describe('clock', () => {
         chrome.storage.sync.set = vi.fn(async (items) => {
             await originalSet(items);
 
-            if ('showSeconds' in items) {
+            if (items && typeof items === 'object' && Reflect.has(items, SYNC_DOC_KEYS.appSettings)) {
                 const oldValue = getStorageData('sync').clockFormat;
                 setStorageData({
                     ...getStorageData('sync'),
                     clockFormat: '12'
                 }, 'sync');
                 triggerStorageChange({
-                    clockFormat: {
-                        oldValue,
-                        newValue: '12'
+                    [SYNC_DOC_KEYS.appSettings]: {
+                        oldValue: {
+                            clockFormat: oldValue,
+                            dateFormat: getStorageData('sync').dateFormat,
+                            showSeconds: false
+                        },
+                        newValue: {
+                            clockFormat: '12',
+                            dateFormat: getStorageData('sync').dateFormat,
+                            showSeconds: true
+                        }
                     }
                 }, 'sync');
             }

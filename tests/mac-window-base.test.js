@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStorageData } from './setup.js';
 import { MacWindowBase } from '../scripts/platform/mac-window-base.js';
 import { modalLayer } from '../scripts/platform/modal-layer.js';
@@ -103,7 +103,9 @@ describe('mac-window-base', () => {
 
         const testWindow = new TestWindow();
         testWindow.open();
-        await flushAsync();
+        await vi.waitFor(() => {
+            expect(testWindow._dismissOnOutsideClick).toBe(true);
+        });
 
         expect(testWindow.isOpen).toBe(true);
 
@@ -117,7 +119,9 @@ describe('mac-window-base', () => {
 
         const testWindow = new TestWindow();
         testWindow.open();
-        await flushAsync();
+        await vi.waitFor(() => {
+            expect(testWindow._dismissOnOutsideClick).toBe(true);
+        });
 
         const overlay = document.getElementById('testOverlay');
         dispatchMousedown(overlay);

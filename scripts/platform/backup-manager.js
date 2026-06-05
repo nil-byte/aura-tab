@@ -1,8 +1,7 @@
 import { strToU8, Zip, ZipDeflate, ZipPassThrough, Unzip, UnzipInflate } from '../libs/fflate.esm.js';
 import { idbCursorAll } from '../shared/storage.js';
-import { setStorageInChunks } from '../shared/storage.js';
-import { buildIconCacheKey, normalizeIconCacheUrl } from '../shared/text.js';
 import { browserServices } from './browser-services.js';
+import { splitLibraryItemsByKind } from './storage-model.js';
 const SCHEMA_VERSION = 1;
 const SCHEMA_NAME = 'aura-tab-webdav-backup';
 const MAX_IN_MEMORY_BACKUP_SIZE = 500 * 1024 * 1024;
@@ -12,40 +11,6 @@ const STAGING_DB_CONFIG = {
     version: 2
 };
 const IDB_CONFIGS = {
-    iconCache: {
-        dbName: 'aura-tab-icon-cache',
-        storeName: 'icons',
-        version: 2,
-        keyPath: 'cacheKey',
-        indexes: [
-            { name: 'lastAccessedAt', keyPath: 'lastAccessedAt', unique: false },
-            { name: 'cachedAt', keyPath: 'cachedAt', unique: false }
-        ],
-        blobFields: ['blob'],
-        required: false
-    },
-    toolbarIcon: {
-        dbName: 'aura-tab-toolbar-icon',
-        storeName: 'icons',
-        version: 1,
-        keyPath: 'id',
-        blobFields: ['imageBlob'],
-        required: false
-    },
-    assets: {
-        dbName: 'aura-tab-assets',
-        storeName: 'images',
-        version: 1,
-        keyPath: 'id',
-        indexes: [
-            { name: 'lastAccessedAt', keyPath: 'lastAccessedAt', unique: false },
-            { name: 'cachedAt', keyPath: 'cachedAt', unique: false },
-            { name: 'isUserPinned', keyPath: 'isUserPinned', unique: false },
-            { name: 'status', keyPath: 'status', unique: false }
-        ],
-        blobFields: ['thumbnailBlob', 'fullBlob'],
-        required: true
-    },
     localFiles: {
         dbName: 'aura-tab-local-files',
         storeName: 'files',
@@ -56,10 +21,10 @@ const IDB_CONFIGS = {
     }
 };
 const IDB_PATH_MAP = {
-    iconCache: 'icon-cache',
-    toolbarIcon: 'toolbar-icon',
-    assets: 'assets',
-    localFiles: 'local-files'
+    localFiles: 'local-media'
+};
+const LEGACY_IDB_PATHS = {
+    localFiles: ['local-files']
 };
 export class BackupManager {
     async createBackup(options = {}) {
@@ -120,29 +85,12 @@ export class BackupManager {
                 onProgress?.({ stage: 'restoreStorage', percent: 55 });
                 const syncData = await this._parseRequiredStagingJsonObject(stagingDb, 'storage/sync.json');
                 const localData = await this._parseRequiredStagingJsonObject(stagingDb, 'storage/local.json');
-                const currentWebdavConfig = await this._getCurrentWebdavConfig();
-                if (currentWebdavConfig) {
-                    localData.webdavConfig = currentWebdavConfig;
-                }
                 await this._smartRestoreStorage('sync', syncData);
-                await this._smartRestoreStorage('local', localData, ['webdavConfig']);
-                const iconCacheLookup = this._buildIconCacheRestoreLookup(syncData);
+                await this._smartRestoreStorage('local', localData);
                 onProgress?.({ stage: 'restoreStorage', percent: 65 });
-                onProgress?.({ stage: 'restoreIconCache', percent: 65 });
-                await this._importIDBFromStaging('iconCache', stagingDb, 'idb/icon-cache', (p) => {
-                    onProgress?.({ stage: 'restoreIconCache', percent: 65 + p * 0.05 });
-                }, { iconCacheLookup });
-                onProgress?.({ stage: 'restoreToolbarIcon', percent: 70 });
-                await this._importIDBFromStaging('toolbarIcon', stagingDb, 'idb/toolbar-icon', (p) => {
-                    onProgress?.({ stage: 'restoreToolbarIcon', percent: 70 + p * 0.05 });
-                });
-                onProgress?.({ stage: 'restoreAssets', percent: 75 });
-                await this._importIDBFromStaging('assets', stagingDb, 'idb/assets', (p) => {
-                    onProgress?.({ stage: 'restoreAssets', percent: 75 + p * 0.1 });
-                });
-                onProgress?.({ stage: 'restoreLocalFiles', percent: 85 });
-                await this._importIDBFromStaging('localFiles', stagingDb, 'idb/local-files', (p) => {
-                    onProgress?.({ stage: 'restoreLocalFiles', percent: 85 + p * 0.1 });
+                onProgress?.({ stage: 'restoreLocalMedia', percent: 65 });
+                await this._importIDBFromStaging('localFiles', stagingDb, 'idb/local-media', (p) => {
+                    onProgress?.({ stage: 'restoreLocalMedia', percent: 65 + p * 0.25 });
                 });
                 onProgress?.({ stage: 'done', percent: 100 });
                 return { success: true };
@@ -413,9 +361,6 @@ export class BackupManager {
         const stats = {
             storageSync: { keys: 0 },
             storageLocal: { keys: 0 },
-            iconCache: { entries: 0, totalSize: 0 },
-            toolbarIcon: { entries: 0, totalSize: 0 },
-            assets: { entries: 0, totalSize: 0 },
             localFiles: { entries: 0, totalSize: 0 }
         };
         onProgress?.({ stage: 'storage', percent: 0 });
@@ -423,28 +368,25 @@ export class BackupManager {
             browserServices.storage.sync.get(null),
             browserServices.storage.local.get(null)
         ]);
-        const filteredLocalData = { ...localData };
-        delete filteredLocalData.webdavConfig;
+        const { localItems: localLibraryItems } = splitLibraryItemsByKind(
+            localData.libraryItems ?? {}
+        );
+        const filteredLocalData = {
+            currentBackground: localData.currentBackground ?? null,
+            lastBackgroundChange: localData.lastBackgroundChange ?? null,
+            lastBackgroundColor: localData.lastBackgroundColor ?? null,
+            backgroundFiles: localData.backgroundFiles ?? {},
+            libraryItems: localLibraryItems,
+            libraryItemsWriteId: localData.libraryItemsWriteId ?? null
+        };
         stats.storageSync.keys = Object.keys(syncData).length;
         stats.storageLocal.keys = Object.keys(filteredLocalData).length;
         this._addFileToZip(zipper, 'storage/sync.json', strToU8(JSON.stringify(syncData, null, 2)));
         this._addFileToZip(zipper, 'storage/local.json', strToU8(JSON.stringify(filteredLocalData, null, 2)));
         onProgress?.({ stage: 'storage', percent: 10 });
-        onProgress?.({ stage: 'iconCache', percent: 10 });
-        stats.iconCache = await this._exportIDBToZipStream('iconCache', zipper, 'idb/icon-cache', (p) => {
-            onProgress?.({ stage: 'iconCache', percent: 10 + p * 0.2 });
-        });
-        onProgress?.({ stage: 'toolbarIcon', percent: 30 });
-        stats.toolbarIcon = await this._exportIDBToZipStream('toolbarIcon', zipper, 'idb/toolbar-icon', (p) => {
-            onProgress?.({ stage: 'toolbarIcon', percent: 30 + p * 0.05 });
-        });
-        onProgress?.({ stage: 'assets', percent: 35 });
-        stats.assets = await this._exportIDBToZipStream('assets', zipper, 'idb/assets', (p) => {
-            onProgress?.({ stage: 'assets', percent: 35 + p * 0.3 });
-        });
-        onProgress?.({ stage: 'localFiles', percent: 65 });
-        stats.localFiles = await this._exportIDBToZipStream('localFiles', zipper, 'idb/local-files', (p) => {
-            onProgress?.({ stage: 'localFiles', percent: 65 + p * 0.25 });
+        onProgress?.({ stage: 'localMedia', percent: 10 });
+        stats.localFiles = await this._exportIDBToZipStream('localFiles', zipper, 'idb/local-media', (p) => {
+            onProgress?.({ stage: 'localMedia', percent: 10 + p * 0.7 });
         });
         onProgress?.({ stage: 'meta', percent: 90 });
         const meta = {
@@ -574,27 +516,10 @@ export class BackupManager {
         }
         return db;
     }
-    async _getCurrentWebdavConfig() {
-        try {
-            const { webdavConfig = null } = await browserServices.storage.local.get({ webdavConfig: null });
-            return webdavConfig || null;
-        } catch {
-            return null;
-        }
-    }
-    async _smartRestoreStorage(areaName, newData, preservedKeys = []) {
+    async _smartRestoreStorage(areaName, newData) {
         const area = areaName === 'sync' ? browserServices.storage.sync : browserServices.storage.local;
-        const currentData = await area.get(null);
-        const currentKeys = Object.keys(currentData);
-        await setStorageInChunks(areaName, newData);
-        const newKeysSet = new Set(Object.keys(newData));
-        const preservedSet = new Set(preservedKeys);
-        const keysToRemove = currentKeys.filter(key =>
-            !newKeysSet.has(key) && !preservedSet.has(key)
-        );
-        if (keysToRemove.length > 0) {
-            await area.remove(keysToRemove);
-        }
+        await area.clear?.();
+        await area.set(newData);
     }
     async _streamUnzipToStaging(zipBlob, stagingDb, onProgress) {
         const totalSize = zipBlob.size;
@@ -741,14 +666,28 @@ export class BackupManager {
         const cleaned = s.replace(/[/\\:\0]/g, '_').replace(/\s+/g, '_').replace(/[^a-zA-Z0-9._-]/g, '_');
         return cleaned ? cleaned.slice(0, 128) : 'entry';
     }
+    _getCandidateBasePaths(configKey) {
+        const primary = IDB_PATH_MAP[configKey] || configKey;
+        const legacy = LEGACY_IDB_PATHS[configKey] || [];
+        return [...new Set([primary, ...legacy])].map((segment) => `idb/${segment}`);
+    }
+    async _resolveExistingStagingBasePath(db, configKey) {
+        const candidates = this._getCandidateBasePaths(configKey);
+        for (const basePath of candidates) {
+            const indexData = await this._getStagingFile(db, `${basePath}/index.json`);
+            if (indexData) {
+                return { basePath, indexData };
+            }
+        }
+        return { basePath: candidates[0], indexData: null };
+    }
     async _validateStagingIntegrity(db) {
         const syncData = await this._parseStagingJsonFile(db, 'storage/sync.json');
         const localData = await this._parseStagingJsonFile(db, 'storage/local.json');
         if (!syncData || typeof syncData !== 'object' || Array.isArray(syncData)) return false;
         if (!localData || typeof localData !== 'object' || Array.isArray(localData)) return false;
         for (const [key, config] of Object.entries(IDB_CONFIGS)) {
-            const basePath = `idb/${IDB_PATH_MAP[key] || key}`;
-            const indexData = await this._getStagingFile(db, `${basePath}/index.json`);
+            const { basePath, indexData } = await this._resolveExistingStagingBasePath(db, key);
             if (!indexData) {
                 if (config.required) return false;
                 continue;
@@ -776,10 +715,18 @@ export class BackupManager {
         }
         return true;
     }
-    async _importIDBFromStaging(configKey, stagingDb, basePath, onProgress, legacyCompatOptions = {}) {
+    async _importIDBFromStaging(configKey, stagingDb, basePath, onProgress) {
         const config = IDB_CONFIGS[configKey];
         try {
-            const indexData = await this._getStagingFile(stagingDb, `${basePath}/index.json`);
+            const resolved =
+                typeof basePath === 'string' && basePath
+                    ? {
+                        basePath,
+                        indexData: await this._getStagingFile(stagingDb, `${basePath}/index.json`)
+                    }
+                    : await this._resolveExistingStagingBasePath(stagingDb, configKey);
+            const resolvedBasePath = resolved.basePath;
+            const indexData = resolved.indexData;
             if (!indexData) {
                 if (config.required) throw new Error('backup_integrity_check_failed');
                 const db = await this._openDatabase(config.dbName, config.version, config.storeName);
@@ -820,7 +767,7 @@ export class BackupManager {
                     for (const blobField of config.blobFields) {
                         const blobRef = entry[blobField];
                         if (blobRef && typeof blobRef === 'object' && blobRef._blobRef) {
-                            const blobPath = `${basePath}/${blobRef._blobRef}`;
+                            const blobPath = `${resolvedBasePath}/${blobRef._blobRef}`;
                             const blobData = await this._getStagingFile(stagingDb, blobPath);
                             if (blobData) {
                                 entry[blobField] = new Blob([blobData], { type: blobRef.type || 'application/octet-stream' });
@@ -830,9 +777,7 @@ export class BackupManager {
                         }
                     }
 
-                    const entriesToImport = this._normalizeEntriesForImport(configKey, entry, {
-                        iconCacheLookup: legacyCompatOptions.iconCacheLookup
-                    });
+                    const entriesToImport = [entry];
                     for (const normalizedEntry of entriesToImport) {
                         try {
                             await new Promise((resolve, reject) => {
@@ -878,207 +823,6 @@ export class BackupManager {
             console.warn(`[BackupManager] _importIDBFromStaging ${configKey} error: ${errorMsg}`, error);
             onProgress?.(100);
         }
-    }
-
-    _normalizeEntriesForImport(configKey, entry, options = {}) {
-        if (!entry || typeof entry !== 'object') return [];
-        if (configKey === 'iconCache') {
-            return this._normalizeIconCacheEntriesForImport(entry, options.iconCacheLookup);
-        }
-        return [entry];
-    }
-
-    _normalizeIconCacheEntriesForImport(rawEntry, lookup) {
-        const blob = rawEntry.blob;
-        if (!(blob instanceof Blob) || blob.size <= 0) {
-            return [];
-        }
-
-        const sourceUrl = normalizeIconCacheUrl(rawEntry.sourceUrl || rawEntry.iconUrl || rawEntry.url || '');
-        const now = Date.now();
-        const cachedAt = Number.isFinite(rawEntry.cachedAt) && rawEntry.cachedAt > 0 ? rawEntry.cachedAt : now;
-        const lastAccessedAt = Number.isFinite(rawEntry.lastAccessedAt) && rawEntry.lastAccessedAt > 0
-            ? rawEntry.lastAccessedAt
-            : cachedAt;
-        const size = Number.isFinite(rawEntry.size) && rawEntry.size > 0 ? rawEntry.size : blob.size;
-
-        const candidateKeys = this._resolveIconCacheKeysForImport(rawEntry, lookup, sourceUrl);
-        if (candidateKeys.length === 0) {
-            return [];
-        }
-
-        return candidateKeys.map((cacheKey) => ({
-            cacheKey,
-            blob,
-            sourceUrl: sourceUrl || '',
-            cachedAt,
-            lastAccessedAt,
-            size
-        }));
-    }
-
-    _resolveIconCacheKeysForImport(rawEntry, lookup, sourceUrl = '') {
-        const keys = new Set();
-        const addKey = (value) => {
-            const s = typeof value === 'string' ? value.trim() : '';
-            if (!s) return;
-            keys.add(s);
-        };
-
-        const modernCacheKey = this._toModernIconCacheKey(rawEntry.cacheKey);
-        const modernIdKey = this._toModernIconCacheKey(rawEntry.id);
-        const hasModernKey = Boolean(modernCacheKey || modernIdKey);
-
-        addKey(rawEntry.cacheKey);
-        addKey(modernIdKey);
-
-        const pageUrl = normalizeIconCacheUrl(rawEntry.pageUrl || rawEntry.page || rawEntry.linkUrl || '');
-        if (pageUrl) {
-            addKey(buildIconCacheKey(pageUrl, rawEntry.customIconUrl || rawEntry.icon || sourceUrl || ''));
-            if (sourceUrl) {
-                addKey(buildIconCacheKey(pageUrl, sourceUrl));
-            }
-        }
-
-        if (lookup && lookup.byPageUrl && pageUrl) {
-            const byPage = lookup.byPageUrl.get(pageUrl);
-            if (byPage) addKey(byPage);
-        }
-
-        let matchedByIconUrl = false;
-        if (lookup && sourceUrl && lookup.byIconUrl) {
-            const byIcon = lookup.byIconUrl.get(sourceUrl);
-            if (byIcon) {
-                matchedByIconUrl = byIcon.size > 0;
-                for (const key of byIcon) addKey(key);
-            }
-        }
-
-        const hostname = this._normalizeHostname(
-            rawEntry.hostname ||
-            rawEntry.domain ||
-            rawEntry.host ||
-            rawEntry.id ||
-            pageUrl ||
-            sourceUrl
-        );
-
-        if (!hasModernKey && !matchedByIconUrl && lookup && hostname && lookup.byHostname) {
-            const byHost = lookup.byHostname.get(hostname);
-            if (byHost) {
-                for (const key of byHost) addKey(key);
-            }
-        }
-
-        return [...keys];
-    }
-
-    _toModernIconCacheKey(value) {
-        if (typeof value !== 'string') return '';
-        const trimmed = value.trim();
-        if (!trimmed) return '';
-        if (trimmed.startsWith('v2|p:')) {
-            return trimmed;
-        }
-        return '';
-    }
-
-    _normalizeHostname(value) {
-        if (!value || typeof value !== 'string') return '';
-        const trimmed = value.trim();
-        if (!trimmed) return '';
-
-        const stripWww = (hostname) => hostname.replace(/^www\./i, '').toLowerCase();
-        try {
-            const normalizedUrl = normalizeIconCacheUrl(trimmed);
-            if (normalizedUrl) {
-                const parsed = new URL(normalizedUrl);
-                return stripWww(parsed.hostname || '');
-            }
-        } catch {
-        }
-
-        const safe = trimmed
-            .replace(/^[a-z]+:\/\//i, '')
-            .split('/')[0]
-            .split(':')[0]
-            .trim();
-        if (!safe) return '';
-        return stripWww(safe);
-    }
-
-    _buildIconCacheRestoreLookup(syncData) {
-        const byHostname = new Map();
-        const byIconUrl = new Map();
-        const byPageUrl = new Map();
-
-        if (!syncData || typeof syncData !== 'object') {
-            return { byHostname, byIconUrl, byPageUrl };
-        }
-
-        const itemsById = new Map();
-        const addItem = (id, item) => {
-            if (typeof id !== 'string' || !id) return;
-            if (!item || typeof item !== 'object') return;
-            if (item.type === 'folder') return;
-            itemsById.set(id, item);
-        };
-
-        const quicklinkIds = Array.isArray(syncData.quicklinksItems)
-            ? syncData.quicklinksItems.filter((id) => typeof id === 'string' && id && id !== '__PAGE_BREAK__')
-            : [];
-
-        for (const id of quicklinkIds) {
-            const inlineEntry = syncData[id];
-            addItem(id, inlineEntry);
-        }
-
-        const activeSetId = typeof syncData.quicklinksActiveSet === 'string'
-            ? syncData.quicklinksActiveSet
-            : '';
-        if (activeSetId) {
-            const indexKey = `quicklinksChunkSet_${activeSetId}_index`;
-            const chunkKeys = Array.isArray(syncData[indexKey]) ? syncData[indexKey] : [];
-            for (const chunkKey of chunkKeys) {
-                if (typeof chunkKey !== 'string' || !chunkKey.startsWith(`quicklinksChunkSet_${activeSetId}_`)) {
-                    continue;
-                }
-                const chunk = syncData[chunkKey];
-                if (!chunk || typeof chunk !== 'object') continue;
-                for (const [id, item] of Object.entries(chunk)) {
-                    addItem(id, item);
-                }
-            }
-        }
-
-        for (const [id, value] of Object.entries(syncData)) {
-            if (!id.startsWith('qlink_')) continue;
-            addItem(id, value);
-        }
-
-        for (const item of itemsById.values()) {
-            const pageUrl = normalizeIconCacheUrl(item.url || '');
-            if (!pageUrl) continue;
-
-            const customIconUrl = normalizeIconCacheUrl(item.icon || '');
-            const modernKey = buildIconCacheKey(pageUrl, customIconUrl || '');
-            if (!modernKey) continue;
-
-            byPageUrl.set(pageUrl, modernKey);
-
-            const hostname = this._normalizeHostname(pageUrl);
-            if (hostname) {
-                if (!byHostname.has(hostname)) byHostname.set(hostname, new Set());
-                byHostname.get(hostname).add(modernKey);
-            }
-
-            if (customIconUrl) {
-                if (!byIconUrl.has(customIconUrl)) byIconUrl.set(customIconUrl, new Set());
-                byIconUrl.get(customIconUrl).add(modernKey);
-            }
-        }
-
-        return { byHostname, byIconUrl, byPageUrl };
     }
 }
 let _backupManagerInstance = null;

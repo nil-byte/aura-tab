@@ -5,6 +5,123 @@
  */
 
 import { vi } from 'vitest';
+import {
+    LOCAL_DOC_KEYS,
+    applyLegacyLocalPatch,
+    SYNC_SHARDS,
+    applyLegacySyncPatch,
+    buildVirtualLocalSnapshot,
+    buildVirtualSyncSnapshot,
+    getDefaultLocalDocs,
+    getDefaultSyncDocs,
+    getQuicklinksEntityShardKey,
+    stableShardIndex
+} from '../scripts/platform/storage-model.js';
+
+function isPlainObject(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function extractLegacyQuicklinksItems(data = {}) {
+    const itemsById = new Map();
+    for (const [key, value] of Object.entries(data)) {
+        if (key.startsWith('qlink_') || key.startsWith('qfolder_')) {
+            if (isPlainObject(value)) {
+                itemsById.set(key, value);
+            }
+        }
+    }
+    return itemsById;
+}
+
+function convertLegacySyncData(data = {}) {
+    const next = { ...data };
+    const defaults = getDefaultSyncDocs();
+    const hasManagedKeys = Object.keys(data).some((key) => (
+        key === 'backgroundSettings' ||
+        key === 'webdavConfig' ||
+        key === 'quicklinksItems' ||
+        key === 'quicklinksDockPins' ||
+        key === 'quicklinksTags' ||
+        key === 'quicklinksEnabled' ||
+        key === 'quicklinksStyle' ||
+        key === 'quicklinksNewTab' ||
+        key === 'quicklinksDockCount' ||
+        key === 'quicklinksMagnifyScale' ||
+        key === 'quicklinksShowBackdrop' ||
+        key === 'launchpadGridColumns' ||
+        key === 'launchpadGridRows' ||
+        key === 'showSeconds' ||
+        key === 'uiTheme' ||
+        key === 'preferredSearchEngine' ||
+        key === 'interfaceLanguage'
+    ));
+
+    if (hasManagedKeys) {
+        const docs = applyLegacySyncPatch(defaults, data);
+        Object.assign(next, docs);
+    }
+
+    const itemsById = extractLegacyQuicklinksItems(data);
+    if (itemsById.size > 0) {
+        for (let index = 0; index < SYNC_SHARDS.quicklinksEntities; index++) {
+            const shard = {};
+            for (const [id, item] of itemsById.entries()) {
+                if (stableShardIndex(id, SYNC_SHARDS.quicklinksEntities) === index) {
+                    shard[id] = item;
+                }
+            }
+            next[getQuicklinksEntityShardKey(index)] = shard;
+        }
+    }
+
+    return next;
+}
+
+function toVirtualSyncData(data = {}) {
+    const docKeys = Object.keys(getDefaultSyncDocs());
+    const hasDocKeys = docKeys.some((key) => Object.hasOwn(data, key));
+    if (!hasDocKeys) {
+        return { ...data };
+    }
+    const rawDocs = Object.fromEntries(
+        docKeys.filter((key) => Object.hasOwn(data, key)).map((key) => [key, data[key]])
+    );
+    const passthrough = Object.fromEntries(
+        Object.entries(data).filter(([key]) => !docKeys.includes(key))
+    );
+    return {
+        ...passthrough,
+        ...buildVirtualSyncSnapshot(rawDocs)
+    };
+}
+
+function convertLegacyLocalData(data = {}) {
+    const defaults = getDefaultLocalDocs();
+    const { docs, passthrough } = applyLegacyLocalPatch(defaults, data);
+    return {
+        ...passthrough,
+        ...docs
+    };
+}
+
+function toVirtualLocalData(data = {}) {
+    const docKeys = Object.values(LOCAL_DOC_KEYS);
+    const hasDocKeys = docKeys.some((key) => Object.hasOwn(data, key));
+    if (!hasDocKeys) {
+        return { ...data };
+    }
+    const rawDocs = Object.fromEntries(
+        docKeys.filter((key) => Object.hasOwn(data, key)).map((key) => [key, data[key]])
+    );
+    const passthrough = Object.fromEntries(
+        Object.entries(data).filter(([key]) => !docKeys.includes(key))
+    );
+    return {
+        ...passthrough,
+        ...buildVirtualLocalSnapshot(rawDocs)
+    };
+}
 
 // ========== Chrome API Mock ==========
 
@@ -35,6 +152,17 @@ const mockStorage = {
         }),
         set: vi.fn(async (items) => {
             Object.assign(mockStorage.sync._data, items);
+        }),
+        getBytesInUse: vi.fn(async (keys) => {
+            const all = keys === null || typeof keys === 'undefined'
+                ? mockStorage.sync._data
+                : Array.isArray(keys)
+                    ? Object.fromEntries(keys.map((key) => [key, mockStorage.sync._data[key]]))
+                    : typeof keys === 'string'
+                        ? { [keys]: mockStorage.sync._data[keys] }
+                        : Object.fromEntries(Object.keys(keys || {}).map((key) => [key, mockStorage.sync._data[key]]));
+            const json = JSON.stringify(all);
+            return typeof Blob !== 'undefined' ? new Blob([json]).size : json.length * 2;
         }),
         remove: vi.fn(async (keys) => {
             const keyArray = Array.isArray(keys) ? keys : [keys];
@@ -68,6 +196,17 @@ const mockStorage = {
         }),
         set: vi.fn(async (items) => {
             Object.assign(mockStorage.local._data, items);
+        }),
+        getBytesInUse: vi.fn(async (keys) => {
+            const all = keys === null || typeof keys === 'undefined'
+                ? mockStorage.local._data
+                : Array.isArray(keys)
+                    ? Object.fromEntries(keys.map((key) => [key, mockStorage.local._data[key]]))
+                    : typeof keys === 'string'
+                        ? { [keys]: mockStorage.local._data[keys] }
+                        : Object.fromEntries(Object.keys(keys || {}).map((key) => [key, mockStorage.local._data[key]]));
+            const json = JSON.stringify(all);
+            return typeof Blob !== 'undefined' ? new Blob([json]).size : json.length * 2;
         }),
         remove: vi.fn(async (keys) => {
             const keyArray = Array.isArray(keys) ? keys : [keys];
@@ -228,9 +367,11 @@ export function resetMocks() {
  */
 export function setStorageData(data, area = 'sync') {
     if (area === 'sync') {
-        mockStorage.sync._data = { ...data };
+        mockStorage.sync._data = convertLegacySyncData(data);
+    } else if (area === 'session') {
+        mockStorage.session._data = { ...data };
     } else {
-        mockStorage.local._data = { ...data };
+        mockStorage.local._data = convertLegacyLocalData(data);
     }
 }
 
@@ -238,7 +379,9 @@ export function setStorageData(data, area = 'sync') {
  * Get storage data
  */
 export function getStorageData(area = 'sync') {
-    return area === 'sync' ? { ...mockStorage.sync._data } : { ...mockStorage.local._data };
+    if (area === 'sync') return toVirtualSyncData(mockStorage.sync._data);
+    if (area === 'session') return { ...mockStorage.session._data };
+    return toVirtualLocalData(mockStorage.local._data);
 }
 
 /**

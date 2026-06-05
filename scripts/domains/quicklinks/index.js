@@ -9,7 +9,6 @@ import { buildIconCacheKey, getFaviconUrlCandidates, setImageSrcWithFallback } f
 import { modalLayer } from '../../platform/modal-layer.js';
 import { iconCache } from '../../platform/icon-cache.js';
 import { DisposableComponent, createDebounce } from '../../platform/lifecycle.js';
-import { fetchIconBlobViaBackground } from '../../platform/icon-fetch-bridge.js';
 import { getInitial, isValidQuicklinkUrl, normalizeUrlForNavigation } from '../../shared/text.js';
 
 const MODAL_ID = 'quicklink-dialog';
@@ -667,7 +666,12 @@ class QuickLinksApp extends DisposableComponent {
         if (!cacheKey || !url) return false;
 
         try {
-            const blob = await fetchIconBlobViaBackground(url);
+            const response = await fetch(url, {
+                credentials: 'omit',
+                headers: { Accept: 'image/*' }
+            });
+            if (!response.ok) return false;
+            const blob = await response.blob();
             if (!blob) return false;
             return await iconCache.set(cacheKey, blob, url);
         } catch {

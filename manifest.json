@@ -27,10 +27,14 @@
     },
     "default_title": "__MSG_extName__"
   },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
   "background": {
     "scripts": [
-      "background-entry.js"
+      "background-worker.js"
     ],
+    "type": "module",
     "preferred_environment": [
       "document"
     ]

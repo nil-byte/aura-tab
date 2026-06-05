@@ -79,7 +79,7 @@ describe('Store low-level defensive branches', () => {
         store.destroy?.();
     });
 
-    it('should generate a storage revision without crypto.randomUUID', async () => {
+    it('should add item without revision side channels when crypto.randomUUID is unavailable', async () => {
         // Remove randomUUID so Store uses the Date.now/Math.random fallback.
         globalThis.crypto.randomUUID = undefined;
         const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1700000000000);
@@ -88,17 +88,14 @@ describe('Store low-level defensive branches', () => {
         const store = await freshStore();
         await store.init();
 
-        // _generateStorageRevision() is used by _commit(); use a write path that
-        // goes through _commit to cover the fallback branch.
-        await store.addItem({
+        const item = await store.addItem({
             _id: 'qlink_test_revision_fallback',
             title: 'Test',
             url: 'https://example.com'
         });
 
-        const persisted = getStorageData('sync');
-        expect(typeof persisted.quicklinksRevision).toBe('string');
-        expect(persisted.quicklinksRevision).toContain('1700000000000_');
+        expect(item?._id).toBe('qlink_test_revision_fallback');
+        expect(store.getItem('qlink_test_revision_fallback')?._id).toBe('qlink_test_revision_fallback');
 
         randSpy.mockRestore();
         nowSpy.mockRestore();
@@ -148,8 +145,13 @@ describe('Store low-level defensive branches', () => {
         setStorageData({
             quicklinksItems: ['qlink_keep'],
             quicklinksDockPins: ['qlink_keep'],
-            quicklinksChunkSet_seed_index: [],
-            quicklinksActiveSet: 'seed'
+            qlink_keep: {
+                _id: 'qlink_keep',
+                title: 'Keep',
+                url: 'https://example.com/keep',
+                icon: '',
+                createdAt: Date.now()
+            }
         }, 'sync');
 
         const store = await freshStore();

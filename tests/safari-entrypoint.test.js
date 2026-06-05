@@ -1,14 +1,10 @@
+import fs from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     syncGet: vi.fn(),
     syncSet: vi.fn(async () => {}),
-    restoreToolbarIcon: vi.fn(async () => {}),
     tabsCreate: vi.fn(async () => {})
-}));
-
-vi.mock('../scripts/platform/toolbar-icon-service.js', () => ({
-    restoreToolbarIcon: mocks.restoreToolbarIcon
 }));
 
 async function loadWorker() {
@@ -79,8 +75,6 @@ describe('Safari entrypoint', () => {
         mocks.syncGet.mockResolvedValue({ backgroundSettings: undefined });
         mocks.syncSet.mockReset();
         mocks.syncSet.mockResolvedValue(undefined);
-        mocks.restoreToolbarIcon.mockReset();
-        mocks.restoreToolbarIcon.mockResolvedValue(undefined);
         mocks.tabsCreate.mockReset();
         mocks.tabsCreate.mockResolvedValue(undefined);
     });
@@ -96,5 +90,17 @@ describe('Safari entrypoint', () => {
             url: 'safari-web-extension://mock-extension/newtab.html',
             active: true
         });
+    });
+
+    it('loads the module background worker directly from packaged manifest resources', () => {
+        const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+        const packageScript = fs.readFileSync('package_extension.sh', 'utf8');
+
+        expect(manifest.background).toMatchObject({
+            scripts: ['background-worker.js'],
+            type: 'module'
+        });
+        expect(packageScript).toContain('background-worker.js');
+        expect(packageScript).not.toContain('background-entry.js');
     });
 });

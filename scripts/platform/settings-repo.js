@@ -1,6 +1,8 @@
 import { browserServices } from './browser-services.js';
+import { createBackgroundSettingsDefaults } from './settings-contract.js';
+
 function isPlainObject(value) {
-    return value && typeof value === 'object' && !Array.isArray(value);
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function mergeOneLevel(current, patch, nestedKeys = []) {
@@ -16,8 +18,11 @@ function mergeOneLevel(current, patch, nestedKeys = []) {
 }
 
 export async function patchBackgroundSettings(patch) {
-    const { backgroundSettings = {} } = await browserServices.storage.sync.get({ backgroundSettings: {} });
+    const { backgroundSettings } = await browserServices.storage.sync.get({
+        backgroundSettings: createBackgroundSettingsDefaults()
+    });
     const current = mergeOneLevel(backgroundSettings, null, ['texture', 'apiKeys']);
+
     if (!isPlainObject(patch)) {
         return current;
     }
@@ -39,7 +44,7 @@ export async function patchSyncSettings(patch) {
 
     for (const key of keys) {
         updates[key] = isPlainObject(patch[key])
-            ? mergeOneLevel(current?.[key], patch[key])
+            ? mergeOneLevel(current?.[key], patch[key], key === 'backgroundSettings' ? ['texture', 'apiKeys'] : [])
             : patch[key];
     }
 

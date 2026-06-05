@@ -1,4 +1,3 @@
-import './platform/browser-api.js';
 import { initBackgroundSystem, backgroundSystem } from './domains/backgrounds/controller.js';
 import { initLayout } from './domains/layout.js';
 import { initClock } from './domains/clock.js';

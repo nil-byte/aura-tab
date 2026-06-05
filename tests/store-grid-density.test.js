@@ -23,12 +23,11 @@ function seedItems(count) {
         quicklinksDockPins: [],
         quicklinksItems: []
     };
-    const chunk = {};
 
     for (let i = 0; i < count; i++) {
         const id = `qlink_${String(i).padStart(3, '0')}`;
         ids.push(id);
-        chunk[id] = {
+        data[id] = {
             _id: id,
             title: `Item ${i}`,
             url: `https://example.com/${i}`,
@@ -38,11 +37,6 @@ function seedItems(count) {
     }
 
     data.quicklinksItems = ids;
-    data.quicklinksActiveSet = 'seed_grid_density';
-    data.quicklinksChunkSet_seed_grid_density_index = ids.length > 0 ? ['quicklinksChunkSet_seed_grid_density_0'] : [];
-    if (ids.length > 0) {
-        data.quicklinksChunkSet_seed_grid_density_0 = chunk;
-    }
     setStorageData(data, 'sync');
 
     return ids;

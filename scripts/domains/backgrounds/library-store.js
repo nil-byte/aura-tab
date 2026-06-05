@@ -1,9 +1,15 @@
 import { clampNumber } from '../../shared/text.js';
 import { browserServices } from '../../platform/browser-services.js';
+import {
+    buildFavoritesRemoteShardDocs,
+    splitLibraryItemsByKind
+} from '../../platform/storage-model.js';
+import { assertSyncBudget } from '../../platform/sync-budget.js';
 
 const LIBRARY_ITEMS_KEY = 'libraryItems';
 const LIBRARY_ITEMS_WRITE_ID_KEY = 'libraryItemsWriteId';
 const LIBRARY_DOWNLOAD_QUEUE_KEY = 'libraryDownloadQueueV1';
+const rawSyncStorage = browserServices.api.storage?.sync;
 
 function isPlainObject(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -90,12 +96,18 @@ class LibraryStore {
         }
 
         const data = Object.fromEntries(map);
+        const { remoteItems, localItems } = splitLibraryItemsByKind(data);
         const writeId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
         this._lastWriteId = writeId;
         this._pendingSave = (async () => {
             try {
+                if (rawSyncStorage) {
+                    const remoteDocs = buildFavoritesRemoteShardDocs(remoteItems);
+                    await assertSyncBudget(rawSyncStorage, remoteDocs);
+                    await rawSyncStorage.set(remoteDocs);
+                }
                 await browserServices.storage.local.set({
-                    [LIBRARY_ITEMS_KEY]: data,
+                    [LIBRARY_ITEMS_KEY]: localItems,
                     [LIBRARY_ITEMS_WRITE_ID_KEY]: writeId
                 });
             } finally {
@@ -108,8 +120,8 @@ class LibraryStore {
 
     async init({ scheduleDownloads = true } = {}) {
         if (this._initialized) return;
-        const { [LIBRARY_ITEMS_KEY]: data = {} } = await browserServices.storage.local.get({ [LIBRARY_ITEMS_KEY]: {} });
-        this._items = this._toValidatedMap(isPlainObject(data) ? data : {});
+        const data = await this._readStorageObject();
+        this._items = this._toValidatedMap(data);
         this._initialized = true;
         this._initStorageListener();
 

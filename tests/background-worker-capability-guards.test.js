@@ -2,12 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     syncGet: vi.fn(),
-    syncSet: vi.fn(async () => {}),
-    restoreToolbarIcon: vi.fn(async () => {})
-}));
-
-vi.mock('../scripts/platform/toolbar-icon-service.js', () => ({
-    restoreToolbarIcon: mocks.restoreToolbarIcon
+    syncSet: vi.fn(async () => {})
 }));
 
 async function loadWorker({ withStartup = false, withAlarms = false } = {}) {
@@ -72,8 +67,6 @@ describe('background worker capability guards', () => {
         mocks.syncGet.mockReset();
         mocks.syncSet.mockReset();
         mocks.syncSet.mockResolvedValue(undefined);
-        mocks.restoreToolbarIcon.mockReset();
-        mocks.restoreToolbarIcon.mockResolvedValue(undefined);
     });
 
     it('bootstraps without optional startup and alarms APIs', async () => {

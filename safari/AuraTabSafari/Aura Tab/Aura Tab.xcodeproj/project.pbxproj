@@ -17,15 +17,16 @@
 		6B535F2B2FD08E2100493677 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F2A2FD08E2100493677 /* Assets.xcassets */; };
 		6B535F322FD08E2100493677 /* Aura Tab Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6B535F312FD08E2100493677 /* Aura Tab Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6B535F372FD08E2100493677 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B535F362FD08E2100493677 /* SafariWebExtensionHandler.swift */; };
-		6B535F5C2FD08E2100493677 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F452FD08E2100493677 /* LICENSE */; };
 		6B535F5F2FD08E2100493677 /* newtab.html in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F482FD08E2100493677 /* newtab.html */; };
-		6B535F602FD08E2100493677 /* background-entry.js in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F492FD08E2100493677 /* background-entry.js */; };
 		6B535F642FD08E2100493677 /* styles in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F4D2FD08E2100493677 /* styles */; };
 		6B535F6A2FD08E2100493677 /* scripts in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F532FD08E2100493677 /* scripts */; };
 		6B535F6B2FD08E2100493677 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F542FD08E2100493677 /* manifest.json */; };
 		6B535F6D2FD08E2100493677 /* _locales in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F562FD08E2100493677 /* _locales */; };
 		6B535F6E2FD08E2100493677 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F572FD08E2100493677 /* assets */; };
 		6B535F702FD08E2100493677 /* background-worker.js in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F592FD08E2100493677 /* background-worker.js */; };
+		6B535F712FD08E2100493677 /* icon16.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F722FD08E2100493677 /* icon16.png */; };
+		6B535F732FD08E2100493677 /* icon48.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F742FD08E2100493677 /* icon48.png */; };
+		6B535F752FD08E2100493677 /* icon128.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F762FD08E2100493677 /* icon128.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,15 +67,16 @@
 		6B535F312FD08E2100493677 /* Aura Tab Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Aura Tab Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6B535F362FD08E2100493677 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		6B535F382FD08E2100493677 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		6B535F452FD08E2100493677 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = LICENSE; path = ../../../../LICENSE; sourceTree = "<group>"; };
 		6B535F482FD08E2100493677 /* newtab.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = newtab.html; path = ../../../../newtab.html; sourceTree = "<group>"; };
-		6B535F492FD08E2100493677 /* background-entry.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "background-entry.js"; path = "../../../../background-entry.js"; sourceTree = "<group>"; };
 		6B535F4D2FD08E2100493677 /* styles */ = {isa = PBXFileReference; lastKnownFileType = folder; name = styles; path = ../../../../styles; sourceTree = "<group>"; };
 		6B535F532FD08E2100493677 /* scripts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = scripts; path = ../../../../scripts; sourceTree = "<group>"; };
 		6B535F542FD08E2100493677 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = ../../../../manifest.json; sourceTree = "<group>"; };
 		6B535F562FD08E2100493677 /* _locales */ = {isa = PBXFileReference; lastKnownFileType = folder; name = _locales; path = ../../../../_locales; sourceTree = "<group>"; };
 		6B535F572FD08E2100493677 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; name = assets; path = ../../../../assets; sourceTree = "<group>"; };
 		6B535F592FD08E2100493677 /* background-worker.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "background-worker.js"; path = "../../../../background-worker.js"; sourceTree = "<group>"; };
+		6B535F722FD08E2100493677 /* icon16.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon16.png; path = ../../../../assets/icons/icon16.png; sourceTree = "<group>"; };
+		6B535F742FD08E2100493677 /* icon48.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon48.png; path = ../../../../assets/icons/icon48.png; sourceTree = "<group>"; };
+		6B535F762FD08E2100493677 /* icon128.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon128.png; path = ../../../../assets/icons/icon128.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -150,27 +152,15 @@
 		6B535F422FD08E2100493677 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				6B535F432FD08E2100493677 /* CODE_OF_CONDUCT.md */,
-				6B535F442FD08E2100493677 /* icon.icns */,
-				6B535F452FD08E2100493677 /* LICENSE */,
-				6B535F472FD08E2100493677 /* tests */,
 				6B535F482FD08E2100493677 /* newtab.html */,
-				6B535F492FD08E2100493677 /* background-entry.js */,
-				6B535F4A2FD08E2100493677 /* docs */,
-				6B535F4B2FD08E2100493677 /* vitest.config.js */,
-				6B535F4C2FD08E2100493677 /* README.md */,
 				6B535F4D2FD08E2100493677 /* styles */,
-				6B535F4E2FD08E2100493677 /* package-lock.json */,
-				6B535F4F2FD08E2100493677 /* package.json */,
-				6B535F502FD08E2100493677 /* safari */,
-				6B535F512FD08E2100493677 /* CONTRIBUTING.md */,
-				6B535F522FD08E2100493677 /* package_extension.sh */,
+				6B535F722FD08E2100493677 /* icon16.png */,
+				6B535F742FD08E2100493677 /* icon48.png */,
+				6B535F762FD08E2100493677 /* icon128.png */,
 				6B535F532FD08E2100493677 /* scripts */,
 				6B535F542FD08E2100493677 /* manifest.json */,
-				6B535F552FD08E2100493677 /* eslint.config.js */,
 				6B535F562FD08E2100493677 /* _locales */,
 				6B535F572FD08E2100493677 /* assets */,
-				6B535F582FD08E2100493677 /* SECURITY.md */,
 				6B535F592FD08E2100493677 /* background-worker.js */,
 			);
 			name = Resources;
@@ -276,12 +266,13 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				6B535F5C2FD08E2100493677 /* LICENSE in Resources */,
 				6B535F5F2FD08E2100493677 /* newtab.html in Resources */,
 				6B535F6B2FD08E2100493677 /* manifest.json in Resources */,
+				6B535F712FD08E2100493677 /* icon16.png in Resources */,
+				6B535F732FD08E2100493677 /* icon48.png in Resources */,
+				6B535F752FD08E2100493677 /* icon128.png in Resources */,
 				6B535F642FD08E2100493677 /* styles in Resources */,
 				6B535F6E2FD08E2100493677 /* assets in Resources */,
-				6B535F602FD08E2100493677 /* background-entry.js in Resources */,
 				6B535F6A2FD08E2100493677 /* scripts in Resources */,
 				6B535F6D2FD08E2100493677 /* _locales in Resources */,
 				6B535F702FD08E2100493677 /* background-worker.js in Resources */,
@@ -460,8 +451,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
-				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -475,7 +466,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.14;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 3.4.9;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -495,8 +486,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
-				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -510,7 +501,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.14;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 3.4.9;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -532,9 +523,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 7;
+				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
@@ -549,7 +540,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 3.4.9;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -574,9 +565,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 7;
+				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
@@ -591,7 +582,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 3.4.9;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,

@@ -1,5 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetMocks, setStorageData } from './setup.js';
+import { SYNC_DOC_KEYS } from '../scripts/platform/storage-model.js';
+
+function seedSyncDocs({
+    appSettings = {},
+    cloudConfig = {},
+    quicklinksLayout = {}
+} = {}) {
+    setStorageData({
+        [SYNC_DOC_KEYS.appSettings]: appSettings,
+        [SYNC_DOC_KEYS.cloudConfig]: cloudConfig,
+        [SYNC_DOC_KEYS.quicklinksLayout]: quicklinksLayout
+    }, 'sync');
+}
 
 describe('settings-repo', () => {
     beforeEach(() => {
@@ -7,29 +20,44 @@ describe('settings-repo', () => {
     });
 
     it('patchBackgroundSettings should return normalized nested objects', async () => {
-        setStorageData({
-            backgroundSettings: {
-                type: 'files'
+        seedSyncDocs({
+            appSettings: {
+                backgroundSettings: {
+                    type: 'files'
+                }
             }
-        }, 'sync');
+        });
 
         const { patchBackgroundSettings } = await import('../scripts/platform/settings-repo.js');
         const settings = await patchBackgroundSettings(null);
 
         expect(settings.type).toBe('files');
-        expect(settings.texture).toEqual({});
-        expect(settings.apiKeys).toEqual({});
+        expect(settings.texture).toEqual({
+            type: 'none',
+            opacity: 10,
+            size: 30,
+            color: '#ffffff'
+        });
+        expect(settings.apiKeys).toEqual({
+            unsplash: '',
+            pixabay: '',
+            pexels: ''
+        });
     });
 
     it('patchBackgroundSettings should deep-merge texture and apiKeys', async () => {
-        setStorageData({
-            backgroundSettings: {
-                type: 'unsplash',
-                frequency: 'hour',
-                texture: { type: 'grid', opacity: 10 },
+        seedSyncDocs({
+            appSettings: {
+                backgroundSettings: {
+                    type: 'unsplash',
+                    frequency: 'hour',
+                    texture: { type: 'grid', opacity: 10 }
+                }
+            },
+            cloudConfig: {
                 apiKeys: { unsplash: 'u1', pixabay: 'p1' }
             }
-        }, 'sync');
+        });
 
         const { patchBackgroundSettings } = await import('../scripts/platform/settings-repo.js');
         await patchBackgroundSettings({
@@ -41,15 +69,22 @@ describe('settings-repo', () => {
         const next = await patchBackgroundSettings(null);
         expect(next.type).toBe('unsplash');
         expect(next.frequency).toBe('day');
-        expect(next.texture).toEqual({ type: 'grid', opacity: 35 });
-        expect(next.apiKeys).toEqual({ unsplash: 'u2', pixabay: 'p1' });
+        expect(next.texture).toEqual({
+            type: 'grid',
+            opacity: 35,
+            size: 30,
+            color: '#ffffff'
+        });
+        expect(next.apiKeys).toEqual({ unsplash: 'u2', pixabay: 'p1', pexels: '' });
         expect(chrome.storage.sync.set).toHaveBeenCalledTimes(1);
     });
 
     it('patchBackgroundSettings should ignore non-object patch', async () => {
-        setStorageData({
-            backgroundSettings: { type: 'color', color: '#112233' }
-        }, 'sync');
+        seedSyncDocs({
+            appSettings: {
+                backgroundSettings: { type: 'color', color: '#112233' }
+            }
+        });
 
         const { patchBackgroundSettings } = await import('../scripts/platform/settings-repo.js');
         const result = await patchBackgroundSettings(null);
@@ -82,23 +117,25 @@ describe('settings-repo', () => {
     });
 
     it('patchSyncSettings should update non-background keys', async () => {
-        setStorageData({
-            showSeconds: false,
-            uiTheme: 'light'
-        }, 'sync');
+        seedSyncDocs({
+            appSettings: {
+                showSeconds: false,
+                uiTheme: 'light'
+            }
+        });
 
         const { patchSyncSettings } = await import('../scripts/platform/settings-repo.js');
         const result = await patchSyncSettings({ showSeconds: true, uiTheme: 'dark' });
 
-        expect(chrome.storage.sync.set).toHaveBeenCalledWith({
-            showSeconds: true,
-            uiTheme: 'dark'
-        });
         expect(result.ok).toBe(true);
         expect(result.updates).toEqual({
             showSeconds: true,
             uiTheme: 'dark'
         });
+        expect(chrome.storage.sync.set).toHaveBeenCalledTimes(1);
+        const persisted = chrome.storage.sync._data?.[SYNC_DOC_KEYS.appSettings] || chrome.storage.sync._data?.['sync.appSettings.v1'];
+        expect(persisted.showSeconds).toBe(true);
+        expect(persisted.uiTheme).toBe('dark');
     });
 
     it('patchSyncSettings should one-level merge object values', async () => {
@@ -116,11 +153,9 @@ describe('settings-repo', () => {
             }
         });
 
-        expect(chrome.storage.sync.set).toHaveBeenCalledWith({
-            quicklinksConfig: {
-                style: 'medium',
-                dockCount: 8
-            }
+        expect(chrome.storage.sync._data.quicklinksConfig).toEqual({
+            style: 'medium',
+            dockCount: 8
         });
     });
 

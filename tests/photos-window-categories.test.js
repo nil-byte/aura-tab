@@ -74,6 +74,25 @@ describe('photos window categories', () => {
         expect(document.getElementById('count-bing')?.textContent).toBe('1');
     });
 
+    it('renders compact storage status with used size and clear action', () => {
+        const photosWindow = new PhotosWindow();
+        void photosWindow;
+
+        expect(document.querySelector('.photos-storage-stats')).toBeTruthy();
+        expect(document.querySelector('.photos-storage-meta')).toBeTruthy();
+        expect(document.querySelector('.photos-storage-used')).toBeTruthy();
+        expect(document.querySelector('.photos-storage-clear')).toBeTruthy();
+        expect(document.querySelector('.photos-storage-meter')).toBeFalsy();
+    });
+
+    it('renders empty state icon that matches the selected category', async () => {
+        const photosWindow = new PhotosWindow();
+        await photosWindow._renderCategory('bing');
+
+        const emptyIcon = document.querySelector('.photos-empty-icon svg');
+        expect(emptyIcon?.getAttribute('viewBox')).toBe('0 0 1024 1024');
+    });
+
     it('filters bing category to bing favorites only', async () => {
         libraryItems = [
             {

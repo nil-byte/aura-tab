@@ -1,9 +1,14 @@
-import { DEFAULT_SETTINGS as BACKGROUND_DEFAULT_SETTINGS } from '../domains/backgrounds/defaults.js';
-import { SHORTCUT_DEFAULTS, SHORTCUT_SETTING_KEYS } from './shortcut-manager.js';
 import { browserServices } from './browser-services.js';
+import {
+    APP_SETTINGS_DEFAULTS,
+    composeBackgroundSettings,
+    createBackgroundSettingsDefaults as createBackgroundDefaultsFromModel,
+    normalizeAppSettings,
+    normalizeCloudConfig
+} from './storage-model.js';
 
 function isPlainObject(value) {
-    return value && typeof value === 'object' && !Array.isArray(value);
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function cloneShallow(value) {
@@ -13,39 +18,11 @@ function cloneShallow(value) {
 }
 
 export function createBackgroundSettingsDefaults(overrides = {}) {
-    const safeOverrides = isPlainObject(overrides) ? overrides : {};
-    const textureOverrides = isPlainObject(safeOverrides.texture) ? safeOverrides.texture : {};
-    const apiKeysOverrides = isPlainObject(safeOverrides.apiKeys) ? safeOverrides.apiKeys : {};
-
-    return {
-        ...BACKGROUND_DEFAULT_SETTINGS,
-        ...safeOverrides,
-        texture: {
-            ...(BACKGROUND_DEFAULT_SETTINGS.texture || {}),
-            ...textureOverrides
-        },
-        apiKeys: {
-            ...(BACKGROUND_DEFAULT_SETTINGS.apiKeys || {}),
-            ...apiKeysOverrides
-        }
-    };
+    return createBackgroundDefaultsFromModel(overrides);
 }
 
 export const SYNC_SETTINGS_DEFAULTS = Object.freeze({
-    clockFormat: '24',
-    dateFormat: 'en',
-    showSeconds: false,
-    preferredSearchEngine: 'default',
-    searchOpenInNewTab: false,
-    searchActive: false,
-    showSettingsBtn: true,
-    showSearchBtn: true,
-    launchpadShowNames: true,
-    [SHORTCUT_SETTING_KEYS.focusSearch]: SHORTCUT_DEFAULTS[SHORTCUT_SETTING_KEYS.focusSearch],
-    [SHORTCUT_SETTING_KEYS.openLaunchpad]: SHORTCUT_DEFAULTS[SHORTCUT_SETTING_KEYS.openLaunchpad],
-    macSettingsDismissOnOutsideClick: false,
-    uiTheme: 'light',
-    interfaceLanguage: 'auto',
+    ...APP_SETTINGS_DEFAULTS,
     backgroundSettings: Object.freeze(createBackgroundSettingsDefaults())
 });
 
@@ -57,12 +34,16 @@ function cloneDefaultByKey(key) {
 }
 
 export function resolveSyncSettingsDefaults(requestedDefaults = {}) {
-    if (!isPlainObject(requestedDefaults) || Object.keys(requestedDefaults).length === 0) {
-        const all = {};
-        for (const key of Object.keys(SYNC_SETTINGS_DEFAULTS)) {
-            all[key] = cloneDefaultByKey(key);
-        }
-        return all;
+    if (
+        !isPlainObject(requestedDefaults) ||
+        Object.keys(requestedDefaults).length === 0
+    ) {
+        return Object.fromEntries(
+            Object.keys(SYNC_SETTINGS_DEFAULTS).map((key) => [
+                key,
+                cloneDefaultByKey(key)
+            ])
+        );
     }
 
     const resolved = {};
@@ -72,11 +53,10 @@ export function resolveSyncSettingsDefaults(requestedDefaults = {}) {
                 resolved[key] = createBackgroundSettingsDefaults(fallback);
                 continue;
             }
-            if (typeof fallback !== 'undefined') {
-                resolved[key] = fallback;
-                continue;
-            }
-            resolved[key] = createBackgroundSettingsDefaults();
+            resolved[key] =
+                typeof fallback === 'undefined'
+                    ? createBackgroundSettingsDefaults()
+                    : fallback;
             continue;
         }
 
@@ -92,10 +72,20 @@ export function resolveSyncSettingsDefaults(requestedDefaults = {}) {
 
         resolved[key] = undefined;
     }
-
     return resolved;
 }
 
+function normalizeResolvedSettings(raw = {}) {
+    const appSettings = normalizeAppSettings(raw);
+    const cloudConfig = normalizeCloudConfig({ apiKeys: raw?.backgroundSettings?.apiKeys });
+    return {
+        ...appSettings,
+        backgroundSettings: composeBackgroundSettings(appSettings, cloudConfig)
+    };
+}
+
 export async function getSyncSettings(requestedDefaults = {}) {
-    return browserServices.storage.sync.get(resolveSyncSettingsDefaults(requestedDefaults));
+    const resolvedDefaults = resolveSyncSettingsDefaults(requestedDefaults);
+    const data = await browserServices.storage.sync.get(resolvedDefaults);
+    return normalizeResolvedSettings(data);
 }

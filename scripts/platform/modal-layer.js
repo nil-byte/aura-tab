@@ -1,4 +1,6 @@
 
+const MODAL_LAYER_GUARD_SYMBOL = Symbol.for('aura.modalLayer.ignoreMousedown');
+
 class ModalLayerManager {
     #modals = new Map();
 
@@ -244,6 +246,11 @@ class ModalLayerManager {
     }
 
     #handleMousedown(e) {
+        if (e?.[MODAL_LAYER_GUARD_SYMBOL]) {
+            this.#shouldBlockClick = false;
+            return;
+        }
+
         this.#shouldBlockClick = false;
 
         if (this.#maybeBlurActiveTextInput(e)) {

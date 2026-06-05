@@ -11,13 +11,19 @@ async function freshStore() {
     return mod.store;
 }
 
-function createChunkSet(itemIds, setId = 'seedset') {
-    const indexKey = `quicklinksChunkSet_${setId}_index`;
-    const chunkKey = `quicklinksChunkSet_${setId}_0`;
-    const chunk = {};
+function seedV6Items(items, extras = {}) {
+    const itemIds = items.filter((e) => typeof e === 'string' && e !== '__PAGE_BREAK__' && !e.startsWith('__SYSTEM_'));
+
+    const data = {
+        storageVersion: 6,
+        quicklinksItems: items,
+        quicklinksDockPins: extras.dockPins || [],
+        quicklinksTags: extras.quicklinksTags || [],
+        ...extras
+    };
 
     for (const id of itemIds) {
-        chunk[id] = {
+        data[id] = {
             _id: id,
             title: `Title ${id}`,
             url: `https://example.com/${encodeURIComponent(id)}`,
@@ -25,30 +31,6 @@ function createChunkSet(itemIds, setId = 'seedset') {
             createdAt: Date.now()
         };
     }
-
-    return {
-        setId,
-        indexKey,
-        chunkKey,
-        chunk
-    };
-}
-
-function seedV6Items(items, extras = {}) {
-    const itemIds = items.filter((e) => typeof e === 'string' && e !== '__PAGE_BREAK__' && !e.startsWith('__SYSTEM_'));
-    const chunk = createChunkSet(itemIds, extras.setId || 'seedset');
-
-    const data = {
-        storageVersion: 6,
-        quicklinksItems: items,
-        quicklinksDockPins: extras.dockPins || [],
-        quicklinksTags: extras.quicklinksTags || [],
-        quicklinksRevision: extras.quicklinksRevision || 'seed-revision',
-        quicklinksActiveSet: chunk.setId,
-        [chunk.indexKey]: itemIds.length > 0 ? [chunk.chunkKey] : [],
-        ...(itemIds.length > 0 ? { [chunk.chunkKey]: chunk.chunk } : {}),
-        ...extras
-    };
 
     setStorageData(data, 'sync');
     return itemIds;
@@ -88,8 +70,7 @@ describe('Storage change handling', () => {
         });
 
         triggerStorageChange({
-            quicklinksItems: { newValue: [id1] },
-            quicklinksRevision: { newValue: 'external-items-structure' }
+            quicklinksItems: { newValue: [id1] }
         }, 'sync');
 
         await new Promise((r) => setTimeout(r, 120));
@@ -106,21 +87,21 @@ describe('Storage change handling', () => {
         const store = await freshStore();
         await store.init();
 
-        const nextSet = createChunkSet([id1, id2], 'seedset_external_new');
         const newData = {
             ...getStorageData('sync'),
             quicklinksItems: ['__SYSTEM_PHOTOS__', '__SYSTEM_SETTINGS__', id1, id2],
-            quicklinksActiveSet: nextSet.setId,
-            [nextSet.indexKey]: [nextSet.chunkKey],
-            [nextSet.chunkKey]: nextSet.chunk,
-            quicklinksRevision: 'external-revision'
+            [id2]: {
+                _id: id2,
+                title: `Title ${id2}`,
+                url: `https://example.com/${encodeURIComponent(id2)}`,
+                icon: '',
+                createdAt: Date.now()
+            }
         };
         setStorageData(newData, 'sync');
 
         triggerStorageChange({
             quicklinksItems: { newValue: newData.quicklinksItems },
-            quicklinksActiveSet: { newValue: nextSet.setId },
-            quicklinksRevision: { newValue: 'external-revision' }
         }, 'sync');
 
         await new Promise((r) => setTimeout(r, 120));
@@ -129,7 +110,7 @@ describe('Storage change handling', () => {
         store.destroy?.();
     });
 
-    it('should ignore own storage echo via revision', async () => {
+    it('should tolerate same-structure storage echoes without corrupting state', async () => {
         const id1 = 'qlink_own';
         seedV6Items([id1], { setId: 'seedset_own' });
 
@@ -142,15 +123,14 @@ describe('Storage change handling', () => {
         });
 
         const persisted = getStorageData('sync');
-        const ownRevision = persisted.quicklinksRevision;
 
         triggerStorageChange({
             quicklinksItems: { newValue: persisted.quicklinksItems },
-            quicklinksRevision: { newValue: ownRevision }
         }, 'sync');
 
         await new Promise((r) => setTimeout(r, 50));
-        expect(reloadSpy).not.toHaveBeenCalled();
+        expect(store.getAllItems().map((x) => x._id)).toContain(id1);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
 
         store.destroy?.();
     });
@@ -163,33 +143,25 @@ describe('Dock pin snapshot validation', () => {
     it('should allow pinning folder child when child exists in committed snapshot', async () => {
         const folderId = 'qfolder_pin_snapshot_ok';
         const childId = 'qlink_pin_snapshot_ok_child';
-        const setId = 'seedset_pin_snapshot_ok';
-        const indexKey = `quicklinksChunkSet_${setId}_index`;
-        const chunkKey = `quicklinksChunkSet_${setId}_0`;
 
         setStorageData({
             storageVersion: 6,
             quicklinksItems: [PHOTOS_ID, SETTINGS_ID, folderId],
             quicklinksDockPins: [],
             quicklinksTags: [],
-            quicklinksRevision: 'seed-pin-snapshot-ok',
-            quicklinksActiveSet: setId,
-            [indexKey]: [chunkKey],
-            [chunkKey]: {
-                [folderId]: {
-                    _id: folderId,
-                    type: 'folder',
-                    title: 'Folder',
-                    children: [childId],
-                    createdAt: Date.now()
-                },
-                [childId]: {
-                    _id: childId,
-                    title: 'Child',
-                    url: 'https://example.com/pin-snapshot-ok',
-                    icon: '',
-                    createdAt: Date.now()
-                }
+            [folderId]: {
+                _id: folderId,
+                type: 'folder',
+                title: 'Folder',
+                children: [childId],
+                createdAt: Date.now()
+            },
+            [childId]: {
+                _id: childId,
+                title: 'Child',
+                url: 'https://example.com/pin-snapshot-ok',
+                icon: '',
+                createdAt: Date.now()
             }
         }, 'sync');
 
@@ -208,33 +180,25 @@ describe('Dock pin snapshot validation', () => {
     it('should not persist stale dock pin when snapshot no longer contains that item', async () => {
         const folderId = 'qfolder_pin_snapshot_stale';
         const childId = 'qlink_pin_snapshot_stale_child';
-        const oldSetId = 'seedset_pin_snapshot_stale_old';
-        const oldIndexKey = `quicklinksChunkSet_${oldSetId}_index`;
-        const oldChunkKey = `quicklinksChunkSet_${oldSetId}_0`;
 
         setStorageData({
             storageVersion: 6,
             quicklinksItems: [PHOTOS_ID, SETTINGS_ID, folderId],
             quicklinksDockPins: [],
             quicklinksTags: [],
-            quicklinksRevision: 'seed-pin-snapshot-stale-old',
-            quicklinksActiveSet: oldSetId,
-            [oldIndexKey]: [oldChunkKey],
-            [oldChunkKey]: {
-                [folderId]: {
-                    _id: folderId,
-                    type: 'folder',
-                    title: 'Folder',
-                    children: [childId],
-                    createdAt: Date.now()
-                },
-                [childId]: {
-                    _id: childId,
-                    title: 'Child',
-                    url: 'https://example.com/pin-snapshot-stale',
-                    icon: '',
-                    createdAt: Date.now()
-                }
+            [folderId]: {
+                _id: folderId,
+                type: 'folder',
+                title: 'Folder',
+                children: [childId],
+                createdAt: Date.now()
+            },
+            [childId]: {
+                _id: childId,
+                title: 'Child',
+                url: 'https://example.com/pin-snapshot-stale',
+                icon: '',
+                createdAt: Date.now()
             }
         }, 'sync');
 
@@ -243,16 +207,11 @@ describe('Dock pin snapshot validation', () => {
 
         expect(store.getItem(childId)?._id).toBe(childId);
 
-        const newSetId = 'seedset_pin_snapshot_stale_new';
-        const newIndexKey = `quicklinksChunkSet_${newSetId}_index`;
         setStorageData({
             storageVersion: 6,
             quicklinksItems: [PHOTOS_ID, SETTINGS_ID],
             quicklinksDockPins: [],
             quicklinksTags: [],
-            quicklinksRevision: 'seed-pin-snapshot-stale-new',
-            quicklinksActiveSet: newSetId,
-            [newIndexKey]: []
         }, 'sync');
 
         const result = await store.pinToDock(childId);
@@ -336,7 +295,7 @@ describe('Grid density and commit retry', () => {
         store.destroy?.();
     });
 
-    it('should retry on QUOTA_BYTES error and succeed', async () => {
+    it('should surface QUOTA_BYTES errors without hidden retry loops', async () => {
         seedV6Items([PHOTOS_ID, SETTINGS_ID, 'qlink_1'], { setId: 'seedset_retry' });
 
         const store = await freshStore();
@@ -353,46 +312,39 @@ describe('Grid density and commit retry', () => {
             Object.assign(mockStorageData, items);
         });
 
-        await store.addItem({
+        await expect(store.addItem({
             title: 'New Item',
             url: 'https://new.com'
-        });
+        })).rejects.toThrow('QUOTA_BYTES exceeded');
 
-        expect(store.getAllItems().length).toBe(4);
-        expect(setCallCount).toBeGreaterThanOrEqual(2);
+        expect(setCallCount).toBe(1);
 
         store.destroy?.();
     });
 
-    it('should retry when pointer commit fails on quicklinksActiveSet write', async () => {
+    it('should persist directly into fixed sync shards', async () => {
         seedV6Items([PHOTOS_ID, SETTINGS_ID, 'qlink_pointer_retry'], { setId: 'seedset_pointer_retry' });
 
         const store = await freshStore();
         await store.init();
 
-        const before = getStorageData('sync');
-        const previousActiveSet = before.quicklinksActiveSet;
-        let pointerFailCount = 0;
-        const mockStorageData = chrome.storage.sync._data;
-
-        chrome.storage.sync.set.mockImplementation(async (items) => {
-            const isPointerCommit = Object.prototype.hasOwnProperty.call(items, 'quicklinksActiveSet');
-            if (isPointerCommit && pointerFailCount === 0) {
-                pointerFailCount += 1;
-                throw new Error('QUOTA_BYTES pointer commit');
-            }
-            Object.assign(mockStorageData, items);
-        });
-
+        const syncSetSpy = vi.spyOn(chrome.storage.sync, 'set');
         const added = await store.addItem({
             title: 'Pointer Retry Item',
             url: 'https://pointer-retry.example.com'
         });
 
-        const persisted = getStorageData('sync');
-        expect(pointerFailCount).toBe(1);
-        expect(persisted.quicklinksItems).toContain(added._id);
-        expect(persisted.quicklinksActiveSet).not.toBe(previousActiveSet);
+        const lastPayload = syncSetSpy.mock.calls.at(-1)?.[0] || {};
+        const storedInShard = Object.entries(lastPayload).some(([key, value]) => (
+            key.startsWith('sync.quicklinks.entities.v1.')
+            && value
+            && typeof value === 'object'
+            && Object.hasOwn(value, added._id)
+        ));
+
+        expect(added?._id).toBeTruthy();
+        expect(storedInShard).toBe(true);
+        syncSetSpy.mockRestore();
 
         store.destroy?.();
     });

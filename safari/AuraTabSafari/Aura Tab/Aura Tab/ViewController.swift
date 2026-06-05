@@ -19,6 +19,9 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
         super.viewDidLoad()
 
         self.webView.navigationDelegate = self
+        if #available(macOS 15.0, *) {
+            self.webView.configuration.writingToolsBehavior = .none
+        }
 
         self.webView.configuration.userContentController.add(self, name: "controller")
 

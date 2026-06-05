@@ -1,5 +1,4 @@
 import { iconCache } from '../platform/icon-cache.js';
-import { fetchIconBlobViaBackground } from '../platform/icon-fetch-bridge.js';
 import { browserServices } from '../platform/browser-services.js';
 import { normalizeIconCacheUrl } from './text.js';
 
@@ -8,47 +7,10 @@ export { buildIconCacheKey } from './text.js';
 function safeUrl(url) {
   return normalizeIconCacheUrl(url);
 }
-function hostnameFromUrl(url) {
-  try {
-    const u = new URL(url);
-    return u.hostname.replace(/^www\./i, '');
-  } catch {
-    return '';
-  }
-}
-export function getChromeFaviconApiUrl(pageUrl, { size = 64 } = {}) {
-  const normalizedUrl = safeUrl(pageUrl);
-  if (!normalizedUrl) return '';
-  const px = String(Number(size) || 64);
-  try {
-    const url = new URL(browserServices.runtime.getUrl('/_favicon/'));
-    url.searchParams.set('pageUrl', normalizedUrl);
-    url.searchParams.set('size', px);
-    return url.toString();
-  } catch {
-    return '';
-  }
-}
-export function getFaviconUrlCandidates(pageUrl, { size = 64 } = {}) {
+export function getFaviconUrlCandidates(pageUrl, { size: _size = 64 } = {}) {
   const normalizedUrl = safeUrl(pageUrl);
   if (!normalizedUrl) return [];
-  const hostname = hostnameFromUrl(normalizedUrl);
-  const px = Number(size) || 64;
   const candidates = [];
-  if (hostname) {
-    const s2Sizes = [...new Set([px * 2, Math.max(px, 128), px].filter(n => Number.isFinite(n) && n > 0))];
-    for (const s of s2Sizes) {
-      candidates.push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=${s}`);
-    }
-    const vSizes = [...new Set([px * 2, px].filter(n => Number.isFinite(n) && n > 0))];
-    for (const s of vSizes) {
-      candidates.push(`https://favicon.vemetric.com/${encodeURIComponent(hostname)}?size=${s}&format=png`);
-    }
-    const chromeApiBig = getChromeFaviconApiUrl(normalizedUrl, { size: Math.max(px * 2, 128) });
-    const chromeApi = getChromeFaviconApiUrl(normalizedUrl, { size: Math.max(px, 64) });
-    if (chromeApiBig) candidates.push(chromeApiBig);
-    if (chromeApi) candidates.push(chromeApi);
-  }
   try {
     const origin = new URL(normalizedUrl).origin;
     candidates.push(`${origin}/favicon.ico`);
@@ -103,15 +65,11 @@ async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skip
     const entry = await iconCache.get(cacheKey);
     if (!isTokenValid()) return;
     let cacheValid = false;
-    let needsRefresh = false;
     if (entry && _isValidCacheEntry(entry)) {
       if (customIconUrl) {
         cacheValid = entry.sourceUrl && _urlsMatch(entry.sourceUrl, customIconUrl);
-        needsRefresh = !cacheValid;
       } else {
-        const isStale = iconCache.isStale(entry);
-        cacheValid = !isStale;
-        needsRefresh = isStale;
+        cacheValid = true;
       }
     }
     if (cacheValid && entry) {
@@ -139,12 +97,6 @@ async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skip
         img.removeEventListener('error', handleCachedBlobError);
         handleCachedBlobError();
         return;
-      }
-      if (needsRefresh && canWriteCache) {
-        const urlToRefresh = customIconUrl || entry.sourceUrl;
-        if (urlToRefresh) {
-          _fetchAndCacheIcon(cacheKey, urlToRefresh);
-        }
       }
       return;
     }
@@ -340,7 +292,12 @@ function _isValidCacheEntry(entry) {
 async function _fetchAndCacheIcon(cacheKey, url) {
   if (!cacheKey || !url) return null;
   try {
-    const blob = await fetchIconBlobViaBackground(url);
+    const response = await fetch(url, {
+      credentials: 'omit',
+      headers: { Accept: 'image/*' }
+    });
+    if (!response.ok) return null;
+    const blob = await response.blob();
     if (!blob) return null;
     const success = await iconCache.set(cacheKey, blob, url);
     return success ? blob : null;

@@ -1,11 +1,401 @@
-import { capabilityFlags } from './capability-flags.js';
-import { requireExtensionApi } from './browser-api.js';
+import {
+    APP_SETTINGS_DEFAULTS,
+    CLOUD_CONFIG_DEFAULTS,
+    LOCAL_DOC_KEYS,
+    SYNC_DOC_KEYS,
+    applyLegacyLocalPatch,
+    applyLegacySyncPatch,
+    buildVirtualLocalSnapshot,
+    buildVirtualSyncSnapshot,
+    createBackgroundSettingsDefaults,
+    getDefaultLocalDocs,
+    getDefaultSyncDocs,
+    getFavoritesRemoteShardKey,
+    isManagedLocalKey,
+    isManagedSyncKey,
+    mergeLibraryItems,
+    normalizeLocalMediaState,
+    normalizeTransientQueues,
+    pickRequestedValues,
+    readFavoritesRemoteItems,
+    SYNC_SHARDS,
+    translateLocalDocChange,
+    translateSyncDocChange
+} from './storage-model.js';
+import { assertSyncBudget } from './sync-budget.js';
 
-const api = requireExtensionApi();
+const api = globalThis.browser || null;
+if (!api) {
+    throw new Error('Aura Tab requires a browser extension runtime');
+}
+const listenerMap = new WeakMap();
+
+function isPlainObject(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function cloneValue(value) {
+    if (Array.isArray(value)) return value.map((item) => cloneValue(item));
+    if (isPlainObject(value)) {
+        return Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [key, cloneValue(item)])
+        );
+    }
+    return value;
+}
+
+async function loadCurrentRemoteFavorites(rawSyncArea) {
+    if (!rawSyncArea) {
+        return {};
+    }
+    const syncDefaults = Object.fromEntries(
+        Array.from({ length: SYNC_SHARDS.favoritesRemote }, (_, index) => [
+            getFavoritesRemoteShardKey(index),
+            {}
+        ])
+    );
+    const syncDocs = await rawSyncArea.get(syncDefaults);
+    return readFavoritesRemoteItems(syncDocs);
+}
+
+function createManagedSyncArea(rawArea) {
+    if (!rawArea) return null;
+
+    const managedDocKeys = [
+        SYNC_DOC_KEYS.appSettings,
+        SYNC_DOC_KEYS.cloudConfig,
+        SYNC_DOC_KEYS.quicklinksLayout
+    ];
+
+    async function loadManagedDocs() {
+        const defaults = getDefaultSyncDocs();
+        const rawDocs = await rawArea.get({
+            [SYNC_DOC_KEYS.appSettings]: defaults[SYNC_DOC_KEYS.appSettings],
+            [SYNC_DOC_KEYS.cloudConfig]: defaults[SYNC_DOC_KEYS.cloudConfig],
+            [SYNC_DOC_KEYS.quicklinksLayout]:
+                defaults[SYNC_DOC_KEYS.quicklinksLayout]
+        });
+        return {
+            [SYNC_DOC_KEYS.appSettings]:
+                rawDocs[SYNC_DOC_KEYS.appSettings] ??
+                defaults[SYNC_DOC_KEYS.appSettings],
+            [SYNC_DOC_KEYS.cloudConfig]:
+                rawDocs[SYNC_DOC_KEYS.cloudConfig] ??
+                defaults[SYNC_DOC_KEYS.cloudConfig],
+            [SYNC_DOC_KEYS.quicklinksLayout]:
+                rawDocs[SYNC_DOC_KEYS.quicklinksLayout] ??
+                defaults[SYNC_DOC_KEYS.quicklinksLayout]
+        };
+    }
+
+    async function get(request) {
+        if (request === null) {
+            const [rawAll, managedDocs] = await Promise.all([
+                rawArea.get(null),
+                loadManagedDocs()
+            ]);
+            const out = { ...rawAll };
+            for (const key of managedDocKeys) {
+                delete out[key];
+            }
+            return {
+                ...out,
+                ...buildVirtualSyncSnapshot(managedDocs)
+            };
+        }
+
+        const wantedKeys =
+            typeof request === 'string'
+                ? [request]
+                : Array.isArray(request)
+                    ? request
+                    : Object.keys(request || {});
+        const managedKeys = wantedKeys.filter((key) => isManagedSyncKey(key));
+        const passthroughKeys = wantedKeys.filter((key) => !isManagedSyncKey(key));
+
+        const tasks = [];
+        if (managedKeys.length > 0) {
+            tasks.push(
+                loadManagedDocs().then((docs) =>
+                    pickRequestedValues(
+                        buildVirtualSyncSnapshot(docs),
+                        typeof request === 'object' && !Array.isArray(request)
+                            ? Object.fromEntries(
+                                managedKeys.map((key) => [key, request[key]])
+                            )
+                            : managedKeys.length === 1 &&
+                                typeof request === 'string'
+                                ? managedKeys[0]
+                                : managedKeys
+                    )
+                )
+            );
+        }
+        if (passthroughKeys.length > 0) {
+            const passthroughRequest =
+                typeof request === 'string'
+                    ? request
+                    : Array.isArray(request)
+                        ? passthroughKeys
+                        : Object.fromEntries(
+                            passthroughKeys.map((key) => [key, request[key]])
+                        );
+            tasks.push(rawArea.get(passthroughRequest));
+        }
+
+        const parts = await Promise.all(tasks);
+        return Object.assign({}, ...parts);
+    }
+
+    async function set(items) {
+        const patch = isPlainObject(items) ? items : {};
+        const managedPatch = Object.fromEntries(
+            Object.entries(patch).filter(([key]) => isManagedSyncKey(key))
+        );
+        const passthroughPatch = Object.fromEntries(
+            Object.entries(patch).filter(([key]) => !isManagedSyncKey(key))
+        );
+
+        const updates = { ...passthroughPatch };
+        if (Object.keys(managedPatch).length > 0) {
+            const currentDocs = await loadManagedDocs();
+            const nextDocs = applyLegacySyncPatch(currentDocs, managedPatch);
+            updates[SYNC_DOC_KEYS.appSettings] =
+                nextDocs[SYNC_DOC_KEYS.appSettings];
+            updates[SYNC_DOC_KEYS.cloudConfig] =
+                nextDocs[SYNC_DOC_KEYS.cloudConfig];
+            updates[SYNC_DOC_KEYS.quicklinksLayout] =
+                nextDocs[SYNC_DOC_KEYS.quicklinksLayout];
+        }
+
+        if (Object.keys(updates).length === 0) return;
+        await assertSyncBudget(rawArea, updates);
+        await rawArea.set(updates);
+    }
+
+    async function remove(keys) {
+        const keyArray = Array.isArray(keys) ? keys : [keys];
+        const managedKeys = keyArray.filter((key) => isManagedSyncKey(key));
+        const passthroughKeys = keyArray.filter((key) => !isManagedSyncKey(key));
+
+        if (managedKeys.length > 0) {
+            const resets = {};
+            for (const key of managedKeys) {
+                if (key === 'backgroundSettings') {
+                    resets[key] = createBackgroundSettingsDefaults();
+                    continue;
+                }
+                if (key === 'webdavConfig') {
+                    resets[key] = cloneValue(CLOUD_CONFIG_DEFAULTS.webdav);
+                    continue;
+                }
+                if (Object.hasOwn(APP_SETTINGS_DEFAULTS, key)) {
+                    resets[key] = cloneValue(APP_SETTINGS_DEFAULTS[key]);
+                    continue;
+                }
+                resets[key] = buildVirtualSyncSnapshot(
+                    getDefaultSyncDocs()
+                )[key];
+            }
+            await set(resets);
+        }
+
+        if (passthroughKeys.length > 0) {
+            await rawArea.remove(passthroughKeys);
+        }
+    }
+
+    async function getBytesInUse(keys = null) {
+        if (typeof rawArea.getBytesInUse === 'function') {
+            return rawArea.getBytesInUse(keys);
+        }
+        const data = await get(keys);
+        const json = JSON.stringify(data);
+        return typeof Blob !== 'undefined'
+            ? new Blob([json]).size
+            : json.length * 2;
+    }
+
+    return Object.freeze({
+        QUOTA_BYTES: rawArea.QUOTA_BYTES,
+        get,
+        set,
+        remove,
+        getBytesInUse,
+        clear: rawArea.clear?.bind(rawArea)
+    });
+}
+
+function createManagedLocalArea(rawArea, rawSyncArea) {
+    if (!rawArea) return null;
+
+    const managedDocKeys = Object.values(LOCAL_DOC_KEYS);
+
+    async function loadManagedDocs() {
+        const defaults = getDefaultLocalDocs();
+        const rawDocs = await rawArea.get({
+            [LOCAL_DOC_KEYS.deviceState]: defaults[LOCAL_DOC_KEYS.deviceState],
+            [LOCAL_DOC_KEYS.localMediaState]:
+                defaults[LOCAL_DOC_KEYS.localMediaState],
+            [LOCAL_DOC_KEYS.transientQueues]:
+                defaults[LOCAL_DOC_KEYS.transientQueues]
+        });
+        return {
+            [LOCAL_DOC_KEYS.deviceState]:
+                rawDocs[LOCAL_DOC_KEYS.deviceState] ??
+                defaults[LOCAL_DOC_KEYS.deviceState],
+            [LOCAL_DOC_KEYS.localMediaState]:
+                rawDocs[LOCAL_DOC_KEYS.localMediaState] ??
+                defaults[LOCAL_DOC_KEYS.localMediaState],
+            [LOCAL_DOC_KEYS.transientQueues]:
+                rawDocs[LOCAL_DOC_KEYS.transientQueues] ??
+                defaults[LOCAL_DOC_KEYS.transientQueues]
+        };
+    }
+
+    async function loadMergedLibraryItems(localDocs = null) {
+        const docs = localDocs || (await loadManagedDocs());
+        const localItems =
+            normalizeLocalMediaState(docs[LOCAL_DOC_KEYS.localMediaState])
+                .libraryItems || {};
+        if (!rawSyncArea) {
+            return cloneValue(localItems);
+        }
+        const syncDefaults = Object.fromEntries(
+            Array.from({ length: SYNC_SHARDS.favoritesRemote }, (_, index) => [
+                getFavoritesRemoteShardKey(index),
+                {}
+            ])
+        );
+        const syncDocs = await rawSyncArea.get(syncDefaults);
+        const remoteItems = readFavoritesRemoteItems(syncDocs);
+        return mergeLibraryItems(localItems, remoteItems);
+    }
+
+    async function get(request) {
+        if (request === null) {
+            const [rawAll, managedDocs] = await Promise.all([
+                rawArea.get(null),
+                loadManagedDocs()
+            ]);
+            const out = { ...rawAll };
+            for (const key of managedDocKeys) {
+                delete out[key];
+            }
+            const virtualSnapshot = buildVirtualLocalSnapshot(managedDocs);
+            virtualSnapshot.libraryItems = await loadMergedLibraryItems(
+                managedDocs
+            );
+            return {
+                ...out,
+                ...virtualSnapshot
+            };
+        }
+
+        const wantedKeys =
+            typeof request === 'string'
+                ? [request]
+                : Array.isArray(request)
+                    ? request
+                    : Object.keys(request || {});
+        const managedKeys = wantedKeys.filter((key) => isManagedLocalKey(key));
+        const passthroughKeys = wantedKeys.filter((key) => !isManagedLocalKey(key));
+
+        const tasks = [];
+        if (managedKeys.length > 0) {
+            tasks.push(
+                (async () => {
+                    const docs = await loadManagedDocs();
+                    const virtualSnapshot = buildVirtualLocalSnapshot(docs);
+                    if (managedKeys.includes('libraryItems')) {
+                        virtualSnapshot.libraryItems =
+                            await loadMergedLibraryItems(docs);
+                    }
+                    return pickRequestedValues(
+                        virtualSnapshot,
+                        typeof request === 'object' && !Array.isArray(request)
+                            ? Object.fromEntries(
+                                managedKeys.map((key) => [key, request[key]])
+                            )
+                            : managedKeys.length === 1 &&
+                                typeof request === 'string'
+                                ? managedKeys[0]
+                                : managedKeys
+                    );
+                })()
+            );
+        }
+        if (passthroughKeys.length > 0) {
+            const passthroughRequest =
+                typeof request === 'string'
+                    ? request
+                    : Array.isArray(request)
+                        ? passthroughKeys
+                        : Object.fromEntries(
+                            passthroughKeys.map((key) => [key, request[key]])
+                        );
+            tasks.push(rawArea.get(passthroughRequest));
+        }
+        const parts = await Promise.all(tasks);
+        return Object.assign({}, ...parts);
+    }
+
+    async function set(items) {
+        const patch = isPlainObject(items) ? items : {};
+        const managedPatch = Object.fromEntries(
+            Object.entries(patch).filter(([key]) => isManagedLocalKey(key))
+        );
+        const passthroughPatch = Object.fromEntries(
+            Object.entries(patch).filter(([key]) => !isManagedLocalKey(key))
+        );
+
+        const updates = { ...passthroughPatch };
+        if (Object.keys(managedPatch).length > 0) {
+            const currentDocs = await loadManagedDocs();
+            const next = applyLegacyLocalPatch(currentDocs, managedPatch);
+            updates[LOCAL_DOC_KEYS.deviceState] = next.docs[LOCAL_DOC_KEYS.deviceState];
+            updates[LOCAL_DOC_KEYS.localMediaState] =
+                normalizeLocalMediaState(next.docs[LOCAL_DOC_KEYS.localMediaState]);
+            updates[LOCAL_DOC_KEYS.transientQueues] =
+                normalizeTransientQueues(next.docs[LOCAL_DOC_KEYS.transientQueues]);
+            Object.assign(updates, next.passthrough);
+        }
+
+        if (Object.keys(updates).length === 0) return;
+        await rawArea.set(updates);
+    }
+
+    async function remove(keys) {
+        const keyArray = Array.isArray(keys) ? keys : [keys];
+        const managedKeys = keyArray.filter((key) => isManagedLocalKey(key));
+        const passthroughKeys = keyArray.filter((key) => !isManagedLocalKey(key));
+
+        if (managedKeys.length > 0) {
+            const defaults = buildVirtualLocalSnapshot(getDefaultLocalDocs());
+            const patch = Object.fromEntries(
+                managedKeys.map((key) => [key, cloneValue(defaults[key])])
+            );
+            await set(patch);
+        }
+
+        if (passthroughKeys.length > 0) {
+            await rawArea.remove(passthroughKeys);
+        }
+    }
+
+    return Object.freeze({
+        get,
+        set,
+        remove,
+        getBytesInUse: rawArea.getBytesInUse?.bind(rawArea),
+        clear: rawArea.clear?.bind(rawArea)
+    });
+}
+
 const storageAreas = Object.freeze({
-    sync: api.storage?.sync,
-    local: api.storage?.local,
-    session: api.storage?.session || api.storage?.local
+    sync: createManagedSyncArea(api.storage?.sync),
+    local: createManagedLocalArea(api.storage?.local, api.storage?.sync),
+    session: api.storage?.session || null
 });
 
 function requireStorageArea(areaName) {
@@ -23,30 +413,6 @@ function addExtensionListener(event, listener) {
     };
 }
 
-function createFilePicker({ accept = '.html,.htm', multiple = false } = {}) {
-    return new Promise((resolve) => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = accept;
-        input.multiple = multiple;
-        input.style.position = 'fixed';
-        input.style.left = '-9999px';
-
-        const cleanup = () => {
-            input.remove();
-        };
-
-        input.addEventListener('change', () => {
-            const files = Array.from(input.files || []);
-            cleanup();
-            resolve(multiple ? files : (files[0] || null));
-        }, { once: true });
-
-        document.body.appendChild(input);
-        input.click();
-    });
-}
-
 function openUrl(url, { newTab = false } = {}) {
     if (!url) return;
 
@@ -62,7 +428,6 @@ const DEFAULT_SEARCH_ENGINE_KEY = 'google';
 
 export const browserServices = Object.freeze({
     api,
-    capabilities: capabilityFlags,
     storage: Object.freeze({
         sync: storageAreas.sync,
         local: storageAreas.local,
@@ -77,10 +442,137 @@ export const browserServices = Object.freeze({
             return requireStorageArea(areaName).remove(keys);
         },
         addChangeListener(listener) {
-            return addExtensionListener(api.storage?.onChanged, listener);
+            if (typeof listener !== 'function') {
+                return () => {};
+            }
+            const wrapped = (changes, areaName) => {
+                if (areaName === 'sync') {
+                    const translated = {
+                        ...Object.fromEntries(
+                            Object.entries(changes).filter(
+                                ([key]) =>
+                                    ![
+                                        SYNC_DOC_KEYS.appSettings,
+                                        SYNC_DOC_KEYS.cloudConfig,
+                                        SYNC_DOC_KEYS.quicklinksLayout
+                                    ].includes(key)
+                            )
+                        ),
+                        ...translateSyncDocChange(changes)
+                    };
+                    if (Object.keys(translated).length > 0) {
+                        listener(translated, areaName);
+                    }
+                    const favoritesTouched = Object.keys(changes).some((key) =>
+                        key.startsWith(SYNC_DOC_KEYS.favoritesRemotePrefix)
+                    );
+                    if (favoritesTouched && api.storage?.sync && api.storage?.local) {
+                        (async () => {
+                            const syncDefaults = Object.fromEntries(
+                                Array.from(
+                                    { length: SYNC_SHARDS.favoritesRemote },
+                                    (_, index) => [getFavoritesRemoteShardKey(index), {}]
+                                )
+                            );
+                            const localDefaults = getDefaultLocalDocs();
+                            const [currentSync, localDocs] = await Promise.all([
+                                api.storage.sync.get(syncDefaults),
+                                api.storage.local.get({
+                                    [LOCAL_DOC_KEYS.localMediaState]:
+                                        localDefaults[LOCAL_DOC_KEYS.localMediaState]
+                                })
+                            ]);
+                            const currentLocalItems =
+                                normalizeLocalMediaState(
+                                    localDocs[LOCAL_DOC_KEYS.localMediaState]
+                                ).libraryItems || {};
+                            const oldSync = { ...currentSync };
+                            for (const [key, change] of Object.entries(changes)) {
+                                if (!key.startsWith(SYNC_DOC_KEYS.favoritesRemotePrefix)) continue;
+                                oldSync[key] =
+                                    typeof change.oldValue === 'undefined'
+                                        ? {}
+                                        : change.oldValue;
+                            }
+                            listener(
+                                {
+                                    libraryItems: {
+                                        oldValue: mergeLibraryItems(
+                                            currentLocalItems,
+                                            readFavoritesRemoteItems(oldSync)
+                                        ),
+                                        newValue: mergeLibraryItems(
+                                            currentLocalItems,
+                                            readFavoritesRemoteItems(currentSync)
+                                        )
+                                    }
+                                },
+                                'local'
+                            );
+                        })().catch((error) => {
+                            console.warn(
+                                '[browserServices] Failed to synthesize libraryItems sync change:',
+                                error
+                            );
+                        });
+                    }
+                    return;
+                }
+                if (areaName === 'local') {
+                    const translated = {
+                        ...Object.fromEntries(
+                            Object.entries(changes).filter(
+                                ([key]) =>
+                                    !Object.values(LOCAL_DOC_KEYS).includes(key)
+                            )
+                        ),
+                        ...translateLocalDocChange(changes)
+                    };
+                    if (Object.keys(translated).length > 0) {
+                        const libraryItemsChange = translated.libraryItems;
+                        if (libraryItemsChange && api.storage?.sync) {
+                            (async () => {
+                                const remoteItems = await loadCurrentRemoteFavorites(
+                                    api.storage.sync
+                                );
+                                listener(
+                                    {
+                                        ...translated,
+                                        libraryItems: {
+                                            oldValue: mergeLibraryItems(
+                                                libraryItemsChange.oldValue,
+                                                remoteItems
+                                            ),
+                                            newValue: mergeLibraryItems(
+                                                libraryItemsChange.newValue,
+                                                remoteItems
+                                            )
+                                        }
+                                    },
+                                    areaName
+                                );
+                            })().catch((error) => {
+                                console.warn(
+                                    '[browserServices] Failed to merge remote favorites into local libraryItems change:',
+                                    error
+                                );
+                                listener(translated, areaName);
+                            });
+                            return;
+                        }
+                        listener(translated, areaName);
+                    }
+                    return;
+                }
+                listener(changes, areaName);
+            };
+            listenerMap.set(listener, wrapped);
+            return addExtensionListener(api.storage?.onChanged, wrapped);
         },
         removeChangeListener(listener) {
-            api.storage?.onChanged?.removeListener(listener);
+            const wrapped = listenerMap.get(listener) || listener;
+            api.storage?.onChanged?.removeListener(wrapped);
+            listenerMap.delete(listener);
         }
     }),
     search: Object.freeze({
@@ -98,20 +590,6 @@ export const browserServices = Object.freeze({
             openUrl(searchUrl, { newTab: Boolean(openInNewTab) });
         }
     }),
-    bookmarkImportSource: Object.freeze({
-        async pickFile() {
-            return createFilePicker({ accept: '.html,.htm,text/html' });
-        },
-        async readText(file) {
-            if (!file) return '';
-            return file.text();
-        }
-    }),
-    bookmarks: Object.freeze({
-        async getTree() {
-            return api.bookmarks.getTree();
-        }
-    }),
     favicon: Object.freeze({
         async fetchPage(url, init = {}) {
             const response = await fetch(url, {
@@ -125,7 +603,6 @@ export const browserServices = Object.freeze({
         }
     }),
     runtime: Object.freeze({
-        api: api.runtime,
         onInstalled: api.runtime?.onInstalled,
         onStartup: api.runtime?.onStartup,
         onMessage: api.runtime?.onMessage,
@@ -160,7 +637,6 @@ export const browserServices = Object.freeze({
         }
     }),
     alarms: Object.freeze({
-        api: api.alarms,
         addListener(listener) {
             return addExtensionListener(api.alarms?.onAlarm, listener);
         },
@@ -179,9 +655,6 @@ export const browserServices = Object.freeze({
     action: Object.freeze({
         addClickListener(listener) {
             return addExtensionListener(api.action?.onClicked, listener);
-        },
-        setIcon(details) {
-            return api.action.setIcon(details);
         }
     }),
     i18n: Object.freeze({

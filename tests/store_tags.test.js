@@ -22,11 +22,10 @@ function seedItems(items) {
         quicklinksDockPins: [],
         quicklinksItems: []
     };
-    const chunk = {};
 
     for (const item of items) {
         data.quicklinksItems.push(item._id);
-        chunk[item._id] = {
+        data[item._id] = {
             _id: item._id,
             title: item.title,
             url: item.url,
@@ -34,12 +33,6 @@ function seedItems(items) {
             tags: item.tags,
             createdAt: item.createdAt ?? Date.now()
         };
-    }
-
-    data.quicklinksActiveSet = 'seed_tags';
-    data.quicklinksChunkSet_seed_tags_index = items.length > 0 ? ['quicklinksChunkSet_seed_tags_0'] : [];
-    if (items.length > 0) {
-        data.quicklinksChunkSet_seed_tags_0 = chunk;
     }
 
     setStorageData(data, 'sync');

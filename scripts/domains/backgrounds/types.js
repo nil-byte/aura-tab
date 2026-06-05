@@ -1,8 +1,8 @@
-import { t } from '../../platform/i18n.js';
-export { DEFAULT_SETTINGS } from './defaults.js';
+import { t } from "../../platform/i18n.js";
+export { DEFAULT_SETTINGS } from "./defaults.js";
 
 /**
- * @typedef {'files' | 'unsplash' | 'pixabay' | 'pexels' | 'bing' | 'color'} BackgroundType
+ * @typedef {'files' | 'unsplash' | 'pixabay' | 'pexels' | 'bing'} BackgroundType
  */
 
 /**
@@ -43,10 +43,8 @@ export { DEFAULT_SETTINGS } from './defaults.js';
  * @property {BackgroundType} type
  * @property {RefreshFrequency} frequency
  * @property {number} fadein
- * @property {number} brightness
  * @property {number} blur
  * @property {number} overlay
- * @property {string} color
  * @property {TextureSettings} texture
  * @property {ApiKeys} apiKeys
  * @property {boolean} showRefreshButton
@@ -68,38 +66,43 @@ export { DEFAULT_SETTINGS } from './defaults.js';
  * @property {string} pexels
  */
 
-export const TEXTURE_TYPE_KEYS = Object.freeze(['none', 'grain', 'grid', 'lines']);
+export const TEXTURE_TYPE_KEYS = Object.freeze([
+  "none",
+  "grain",
+  "grid",
+  "lines",
+]);
 export function getTextureLabel(type) {
-    const keyMap = {
-        none: 'textureNone',
-        grain: 'textureGrain',
-        grid: 'textureGrid',
-        lines: 'textureLines'
-    };
-    return t(keyMap[type] || keyMap.none);
+  const keyMap = {
+    none: "textureNone",
+    grain: "textureGrain",
+    grid: "textureGrid",
+    lines: "textureLines",
+  };
+  return t(keyMap[type] || keyMap.none);
 }
 
 export const CACHE_CONFIG = Object.freeze({
-    name: 'aura-tab-backgrounds',
-    cacheKeyPrefix: 'https://aura-tab.local/backgrounds',
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-    ttlMs: 14 * 24 * 60 * 60 * 1000,
-    maxEntries: 120,
-    maxBytes: 220 * 1024 * 1024,
-    cleanupDebounceMs: 1500
+  name: "aura-tab-backgrounds",
+  cacheKeyPrefix: "https://aura-tab.local/backgrounds",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+  ttlMs: 14 * 24 * 60 * 60 * 1000,
+  maxEntries: 120,
+  maxBytes: 220 * 1024 * 1024,
+  cleanupDebounceMs: 1500,
 });
 
 export const COMPRESSION_CONFIG = Object.freeze({
-    full: Object.freeze({
-        quality: 0.85,
-        maxHeight: 1440,
-        maxWidth: 2560
-    }),
-    small: Object.freeze({
-        quality: 0.6,
-        maxHeight: 360,
-        maxWidth: 640
-    })
+  full: Object.freeze({
+    quality: 0.85,
+    maxHeight: 1440,
+    maxWidth: 2560,
+  }),
+  small: Object.freeze({
+    quality: 0.6,
+    maxHeight: 360,
+    maxWidth: 640,
+  }),
 });
 
 // Canvas max dimension limits (conservative values for browser compatibility)
@@ -108,14 +111,14 @@ export const CANVAS_MAX_AREA = 268435456; // 16384 * 16384
 
 // Local file limits
 export const LOCAL_FILES_CONFIG = Object.freeze({
-    maxCount: 50,
-    maxTotalBytes: 200 * 1024 * 1024, // 200MB
-    maxSingleFileBytes: 20 * 1024 * 1024 // 20MB
+  maxCount: 50,
+  maxTotalBytes: 200 * 1024 * 1024, // 200MB
+  maxSingleFileBytes: 20 * 1024 * 1024, // 20MB
 });
 
 // API request configuration
 export const API_CONFIG = Object.freeze({
-    timeout: 15000,
-    retryCount: 2,
-    retryDelay: 1000
+  timeout: 15000,
+  retryCount: 2,
+  retryDelay: 1000,
 });

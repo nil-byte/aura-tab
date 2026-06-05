@@ -1,7 +1,5 @@
 import { idbRequest, idbBatch, idbCursorAll, idbCursorEach } from '../shared/storage.js';
 import { buildIconCacheKey } from '../shared/text.js';
-import { fetchIconBlobViaBackground } from './icon-fetch-bridge.js';
-import { browserServices } from './browser-services.js';
 
 /**
  * Naming convention:
@@ -16,28 +14,18 @@ class IconCacheManager {
     MAX_TOTAL_SIZE: 20 * 1024 * 1024,
     MAX_SINGLE_SIZE: 500 * 1024,
     MAX_ENTRIES: 1000,
-    DEFAULT_TTL: 7 * 24 * 60 * 60 * 1000,
     EVICTION_BATCH: 50,
     NEGATIVE_CACHE_TTL: 24 * 60 * 60 * 1000,
     MAX_NEGATIVE_CACHE_SIZE: 200
   };
-
-  static TTL_OPTIONS = {
-    SEVEN_DAYS: 7 * 24 * 60 * 60 * 1000,
-    THIRTY_DAYS: 30 * 24 * 60 * 60 * 1000,
-    PERMANENT: -1
-  };
-
-  static STORAGE_KEY = 'iconCacheSettings';
   static DEGRADED_THRESHOLD = 3;
 
   #db = null;
   #dbPromise = null;
   #destroyed = false;
-  #ttl = IconCacheManager.CONFIG.DEFAULT_TTL;
-  #ttlLoaded = false;
   #storeUnsubscribe = null;
   #quicklinkDeleteTimers = new Map();
+  #pruneTimer = null;
   #initPromise = null;
   #initialized = false;
   #negativeCache = new Map();
@@ -64,7 +52,6 @@ class IconCacheManager {
 
   async _doInit() {
     await this._openDb();
-    await this._loadTTLSettings();
     await this._repairCacheData();
   }
 
@@ -91,47 +78,6 @@ class IconCacheManager {
     }
   }
 
-  async _loadTTLSettings() {
-    if (this.#ttlLoaded) return;
-    try {
-      const result = await browserServices.storage.sync.get({ [IconCacheManager.STORAGE_KEY]: null });
-      const settings = result[IconCacheManager.STORAGE_KEY];
-      if (settings && typeof settings.ttl === 'number') {
-        const validTTLs = Object.values(IconCacheManager.TTL_OPTIONS);
-        if (validTTLs.includes(settings.ttl)) {
-          this.#ttl = settings.ttl;
-        } else {
-          console.warn('[IconCacheManager] Invalid TTL value in storage, using default');
-        }
-      }
-    } catch (error) {
-      console.error('[IconCacheManager] Failed to load TTL settings:', error);
-    } finally {
-      this.#ttlLoaded = true;
-    }
-  }
-
-  async setTTL(ttl) {
-    const validTTLs = Object.values(IconCacheManager.TTL_OPTIONS);
-    if (!validTTLs.includes(ttl)) {
-      console.warn('[IconCacheManager] Invalid TTL value:', ttl);
-      return false;
-    }
-
-    try {
-      await browserServices.storage.sync.set({ [IconCacheManager.STORAGE_KEY]: { ttl } });
-      this.#ttl = ttl;
-      return true;
-    } catch (error) {
-      console.error('[IconCacheManager] Failed to save TTL settings:', error);
-      return false;
-    }
-  }
-
-  getTTL() {
-    return this.#ttl;
-  }
-
   isDegraded() {
     return this.#initFailed || this.#consecutiveFailures >= IconCacheManager.DEGRADED_THRESHOLD;
   }
@@ -145,22 +91,6 @@ class IconCacheManager {
     if (this.#consecutiveFailures === IconCacheManager.DEGRADED_THRESHOLD) {
       console.warn('[IconCacheManager] Entering degraded mode after consecutive failures');
     }
-  }
-
-  _isStale(entry) {
-    if (!entry || typeof entry.cachedAt !== 'number') {
-      return true;
-    }
-    if (this.#ttl === IconCacheManager.TTL_OPTIONS.PERMANENT) {
-      return false;
-    }
-    const now = Date.now();
-    const age = now - entry.cachedAt;
-    return age > this.#ttl;
-  }
-
-  isStale(entry) {
-    return this._isStale(entry);
   }
 
   async _openDb() {
@@ -439,7 +369,12 @@ class IconCacheManager {
   async _fetchViaBackground(url) {
     if (!url || typeof url !== 'string') return null;
     try {
-      return await fetchIconBlobViaBackground(url);
+      const response = await fetch(url, {
+        credentials: 'omit',
+        headers: { Accept: 'image/*' }
+      });
+      if (!response.ok) return null;
+      return await response.blob();
     } catch (error) {
       console.error('[IconCacheManager] _fetchViaBackground error:', error);
       return null;
@@ -495,6 +430,13 @@ class IconCacheManager {
       if (event === 'itemDeleted' && data?.item?.url) {
         this._scheduleQuicklinkDeletedCleanup(data.item, store);
       }
+      if (event === 'itemUpdated' && data?.previousItem?.url) {
+        const previousCacheKey = this._buildCacheKeyFromItem(data.previousItem);
+        const nextCacheKey = this._buildCacheKeyFromItem(data.item);
+        if (previousCacheKey && previousCacheKey !== nextCacheKey) {
+          this._scheduleQuicklinkDeletedCleanup(data.previousItem, store);
+        }
+      }
       if (event === 'itemsBulkDeleted' && Array.isArray(data?.items)) {
         for (const item of data.items) {
           if (item?.url) {
@@ -502,7 +444,13 @@ class IconCacheManager {
           }
         }
       }
+
+      if (event === 'itemDeleted' || event === 'itemUpdated' || event === 'itemsBulkDeleted') {
+        this._scheduleOrphanPrune(store);
+      }
     });
+
+    this._scheduleOrphanPrune(store, { delay: 800 });
   }
 
   _buildCacheKeyFromItem(item) {
@@ -547,6 +495,69 @@ class IconCacheManager {
     }
   }
 
+  _scheduleOrphanPrune(store, { delay = 2500 } = {}) {
+    if (this.#destroyed || !store) return;
+
+    if (this.#pruneTimer) {
+      clearTimeout(this.#pruneTimer);
+      this.#pruneTimer = null;
+    }
+
+    this.#pruneTimer = setTimeout(() => {
+      this.#pruneTimer = null;
+      void this.pruneUnreferencedQuicklinkIcons(store);
+    }, delay);
+  }
+
+  async pruneUnreferencedQuicklinkIcons(store) {
+    if (this.#destroyed || !store?.getAllItems) return 0;
+
+    try {
+      const referencedKeys = new Set(
+        (store.getAllItems?.() || [])
+          .map((item) => this._buildCacheKeyFromItem(item))
+          .filter(Boolean)
+      );
+
+      for (const cacheKey of [...this.#negativeCache.keys()]) {
+        if (!referencedKeys.has(cacheKey)) {
+          this.#negativeCache.delete(cacheKey);
+        }
+      }
+
+      const db = await this._openDb();
+      const entries = await idbRequest(
+        db,
+        IconCacheManager.CONFIG.STORE_NAME,
+        'readonly',
+        (objectStore) => objectStore.getAllKeys()
+      ) || [];
+
+      const orphanKeys = entries.filter((cacheKey) => (
+        typeof cacheKey === 'string' &&
+        cacheKey &&
+        !referencedKeys.has(cacheKey)
+      ));
+
+      if (orphanKeys.length === 0) return 0;
+
+      await idbBatch(db, IconCacheManager.CONFIG.STORE_NAME, (objectStore) => {
+        for (const cacheKey of orphanKeys) {
+          objectStore.delete(cacheKey);
+        }
+      });
+
+      for (const cacheKey of orphanKeys) {
+        this.#negativeCache.delete(cacheKey);
+      }
+
+      return orphanKeys.length;
+    } catch (error) {
+      console.error('[IconCacheManager] pruneUnreferencedQuicklinkIcons error:', error);
+      return 0;
+    }
+  }
+
   destroy() {
     if (this.#destroyed) return;
     this.#destroyed = true;
@@ -559,6 +570,10 @@ class IconCacheManager {
       clearTimeout(timerId);
     }
     this.#quicklinkDeleteTimers.clear();
+    if (this.#pruneTimer) {
+      clearTimeout(this.#pruneTimer);
+      this.#pruneTimer = null;
+    }
 
     this.#negativeCache.clear();
     if (this.#db) {

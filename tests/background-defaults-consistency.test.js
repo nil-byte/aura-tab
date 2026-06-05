@@ -1,14 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../scripts/domains/backgrounds/defaults.js';
+import { SYNC_DOC_KEYS } from '../scripts/platform/storage-model.js';
 
 const mocks = vi.hoisted(() => ({
     syncGet: vi.fn(),
-    syncSet: vi.fn(async () => {}),
-    restoreToolbarIcon: vi.fn(async () => {})
-}));
-
-vi.mock('../scripts/platform/toolbar-icon-service.js', () => ({
-    restoreToolbarIcon: mocks.restoreToolbarIcon
+    syncSet: vi.fn(async () => {})
 }));
 
 function expectedInstallDefaults() {
@@ -76,12 +72,10 @@ describe('background-defaults-consistency', () => {
         mocks.syncGet.mockReset();
         mocks.syncSet.mockReset();
         mocks.syncSet.mockResolvedValue(undefined);
-        mocks.restoreToolbarIcon.mockReset();
-        mocks.restoreToolbarIcon.mockResolvedValue(undefined);
     });
 
     it('install seed should use canonical background defaults when sync value is missing', async () => {
-        mocks.syncGet.mockResolvedValue({ backgroundSettings: undefined });
+        mocks.syncGet.mockResolvedValue({ [SYNC_DOC_KEYS.appSettings]: undefined });
 
         const listeners = await loadWorker();
         expect(typeof listeners.onInstalled).toBe('function');
@@ -89,9 +83,14 @@ describe('background-defaults-consistency', () => {
         await listeners.onInstalled({ reason: 'install' });
 
         expect(mocks.syncSet).toHaveBeenCalledTimes(1);
-        expect(mocks.syncSet).toHaveBeenCalledWith({
-            backgroundSettings: expectedInstallDefaults()
+        const call = mocks.syncSet.mock.calls[0][0];
+        expect(call[SYNC_DOC_KEYS.appSettings].backgroundSettings).toEqual({
+            ...expectedInstallDefaults(),
+            apiKeys: undefined
         });
+        expect(call[SYNC_DOC_KEYS.cloudConfig].apiKeys).toEqual(
+            DEFAULT_SETTINGS.apiKeys
+        );
     });
 
     it('install should not overwrite existing background settings', async () => {
@@ -101,7 +100,14 @@ describe('background-defaults-consistency', () => {
             texture: { type: 'grid' },
             apiKeys: { unsplash: 'key' }
         };
-        mocks.syncGet.mockResolvedValue({ backgroundSettings: existing });
+        mocks.syncGet.mockResolvedValue({
+            [SYNC_DOC_KEYS.appSettings]: {
+                backgroundSettings: {
+                    ...existing,
+                    apiKeys: undefined
+                }
+            }
+        });
 
         const listeners = await loadWorker();
         await listeners.onInstalled({ reason: 'install' });

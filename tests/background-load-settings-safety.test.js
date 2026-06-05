@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { getStorageData, setStorageData } from './setup.js';
 import { DEFAULT_SETTINGS } from '../scripts/domains/backgrounds/types.js';
+import { SYNC_DOC_KEYS } from '../scripts/platform/storage-model.js';
 
 async function freshBackgroundSystem() {
     vi.resetModules();
@@ -34,7 +35,12 @@ describe('Background loadSettings safety', () => {
         const backgroundSystem = await freshBackgroundSystem();
         const originalGet = chrome.storage.sync.get.bind(chrome.storage.sync);
         const getSpy = vi.spyOn(chrome.storage.sync, 'get').mockImplementation(async (keys) => {
-            if (keys === 'backgroundSettings') {
+            if (
+                keys &&
+                typeof keys === 'object' &&
+                !Array.isArray(keys) &&
+                Reflect.has(keys, SYNC_DOC_KEYS.appSettings)
+            ) {
                 throw new Error('temporary sync read failure');
             }
             return originalGet(keys);
@@ -44,7 +50,7 @@ describe('Background loadSettings safety', () => {
         await backgroundSystem.loadSettings();
 
         const persisted = getStorageData('sync');
-        expect(persisted.backgroundSettings).toEqual(existing);
+        expect(persisted.backgroundSettings).toMatchObject(existing);
         expect(setSpy).not.toHaveBeenCalled();
         expect(backgroundSystem.settings.type).toBe(DEFAULT_SETTINGS.type);
 
