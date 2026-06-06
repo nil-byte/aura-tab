@@ -3,6 +3,16 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { backgroundApplyMethods } from '../scripts/domains/backgrounds/image-pipeline.js';
 
+function readPngSize(filePath) {
+    const buffer = require('node:fs').readFileSync(filePath);
+    expect(buffer.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+
+    return {
+        width: buffer.readUInt32BE(16),
+        height: buffer.readUInt32BE(20)
+    };
+}
+
 async function loadFirstPaintScript() {
     vi.resetModules();
     delete globalThis.__AURA_FIRST_PAINT__;
@@ -293,5 +303,35 @@ describe('newtab first paint markup', () => {
         const bodyTag = html.match(/<body\b[^>]*>/i)?.[0] ?? '';
 
         expect(bodyTag).not.toMatch(/\bstyle\s*=\s*["'][^"']*\bbackground(?:-color)?\s*:/i);
+    });
+
+    it('declares packaged favicon links for Safari tab sidebar rendering', async () => {
+        const filePath = path.join(process.cwd(), 'newtab.html');
+        const html = await fs.readFile(filePath, 'utf8');
+
+        expect(html).toMatch(/<link[^>]+rel=["']icon["'][^>]+href=["']assets\/icons\/icon16\.png["']/i);
+        expect(html).toMatch(/<link[^>]+rel=["']icon["'][^>]+href=["']assets\/icons\/icon48\.png["']/i);
+        expect(html).toMatch(/<link[^>]+rel=["']apple-touch-icon["'][^>]+href=["']assets\/icons\/icon128\.png["']/i);
+    });
+
+    it('references icon assets that exist in the packaged extension bundle', async () => {
+        const filePath = path.join(process.cwd(), 'newtab.html');
+        const html = await fs.readFile(filePath, 'utf8');
+        const hrefs = Array.from(
+            html.matchAll(/<link[^>]+href=["']([^"']+)["'][^>]*>/gi),
+            (match) => match[1]
+        ).filter((href) => href.startsWith('assets/icons/'));
+
+        expect(hrefs).toEqual(expect.arrayContaining([
+            'assets/icons/icon16.png',
+            'assets/icons/icon48.png',
+            'assets/icons/icon128.png'
+        ]));
+
+        await Promise.all(
+            hrefs.map(async (href) => {
+                await expect(fs.access(path.join(process.cwd(), href))).resolves.toBeUndefined();
+            })
+        );
     });
 });

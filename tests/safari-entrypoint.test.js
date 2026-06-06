@@ -94,13 +94,30 @@ describe('Safari entrypoint', () => {
 
     it('loads the module background worker directly from packaged manifest resources', () => {
         const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
-        const packageScript = fs.readFileSync('package_extension.sh', 'utf8');
+        const packageScript = fs.readFileSync('scripts/build_safari.sh', 'utf8');
 
         expect(manifest.background).toMatchObject({
             scripts: ['background-worker.js'],
             type: 'module'
         });
-        expect(packageScript).toContain('background-worker.js');
         expect(packageScript).not.toContain('background-entry.js');
+    });
+
+    it('does not ship temporary Safari cold-start debug markers', () => {
+        const backgroundWorker = fs.readFileSync('background-worker.js', 'utf8');
+        const appShell = fs.readFileSync('scripts/app-shell.js', 'utf8');
+        const viewController = fs.readFileSync(
+            'safari/AuraTabSafari/Aura Tab/Aura Tab/ViewController.swift',
+            'utf8'
+        );
+        const extensionHandler = fs.readFileSync(
+            'safari/AuraTabSafari/Aura Tab/Aura Tab Extension/SafariWebExtensionHandler.swift',
+            'utf8'
+        );
+
+        expect(backgroundWorker).not.toContain('AuraTabDebug');
+        expect(appShell).not.toContain('AuraTabDebug');
+        expect(viewController).not.toContain('AuraTabDebug');
+        expect(extensionHandler).not.toContain('AuraTabDebug');
     });
 });

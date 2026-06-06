@@ -85,8 +85,9 @@ browserServices.alarms.addListener(async (alarm) => {
 
 browserServices.action.addClickListener(async () => {
   try {
+    const url = browserServices.runtime.getUrl(NEWTAB_PAGE_PATH);
     await browserServices.tabs.create({
-      url: browserServices.runtime.getUrl(NEWTAB_PAGE_PATH),
+      url,
       active: true,
     });
   } catch (error) {

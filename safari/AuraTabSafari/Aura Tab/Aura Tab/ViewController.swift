@@ -25,13 +25,17 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
 
         self.webView.configuration.userContentController.add(self, name: "controller")
 
-        self.webView.loadFileURL(Bundle.main.url(forResource: "Main", withExtension: "html")!, allowingReadAccessTo: Bundle.main.resourceURL!)
+        guard let mainUrl = Bundle.main.url(forResource: "Main", withExtension: "html"),
+              let resourceUrl = Bundle.main.resourceURL else {
+            return
+        }
+
+        self.webView.loadFileURL(mainUrl, allowingReadAccessTo: resourceUrl)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionBundleIdentifier) { (state, error) in
             guard let state = state, error == nil else {
-                // Insert code to inform the user that something went wrong.
                 return
             }
 

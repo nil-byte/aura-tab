@@ -77,6 +77,8 @@
 		6B535F722FD08E2100493677 /* icon16.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon16.png; path = ../../../../assets/icons/icon16.png; sourceTree = "<group>"; };
 		6B535F742FD08E2100493677 /* icon48.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon48.png; path = ../../../../assets/icons/icon48.png; sourceTree = "<group>"; };
 		6B535F762FD08E2100493677 /* icon128.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon128.png; path = ../../../../assets/icons/icon128.png; sourceTree = "<group>"; };
+		6BAA00012FD09A0000493677 /* Aura Tab.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Aura Tab.entitlements"; sourceTree = "<group>"; };
+		6BAA00022FD09A0000493677 /* Aura Tab Extension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Aura Tab Extension.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -123,6 +125,7 @@
 				6B535F272FD08E2100493677 /* Main.storyboard */,
 				6B535F2A2FD08E2100493677 /* Assets.xcassets */,
 				6B535F2C2FD08E2100493677 /* Info.plist */,
+				6BAA00012FD09A0000493677 /* Aura Tab.entitlements */,
 				6B535F1B2FD08E2100493677 /* Resources */,
 			);
 			path = "Aura Tab";
@@ -145,6 +148,7 @@
 				6B535F422FD08E2100493677 /* Resources */,
 				6B535F362FD08E2100493677 /* SafariWebExtensionHandler.swift */,
 				6B535F382FD08E2100493677 /* Info.plist */,
+				6BAA00022FD09A0000493677 /* Aura Tab Extension.entitlements */,
 			);
 			path = "Aura Tab Extension";
 			sourceTree = "<group>";
@@ -450,6 +454,7 @@
 		6B535F3C2FD08E2100493677 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Aura Tab Extension/Aura Tab Extension.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
@@ -485,6 +490,7 @@
 		6B535F3D2FD08E2100493677 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Aura Tab Extension/Aura Tab Extension.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
@@ -522,6 +528,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Aura Tab/Aura Tab.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 7;
@@ -532,6 +539,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Aura Tab/Info.plist";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_CFBundleDisplayName = "Aura Tab";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSMainStoryboardFile = Main;
@@ -549,7 +557,6 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.nilbyte.auratab.safari;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -564,6 +571,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Aura Tab/Aura Tab.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 7;
@@ -574,6 +582,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Aura Tab/Info.plist";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_CFBundleDisplayName = "Aura Tab";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSMainStoryboardFile = Main;
@@ -591,7 +600,6 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.nilbyte.auratab.safari;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
