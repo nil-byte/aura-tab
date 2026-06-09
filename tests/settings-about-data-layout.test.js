@@ -80,6 +80,21 @@ describe("settings about/data layout", () => {
         'a[href="https://nil-byte.github.io/aura-tab/"] .mac-about-link-icon--homepage',
       ),
     ).toBeTruthy();
+    expect(
+      container.querySelector(
+        'a[href="https://nil-byte.github.io/aura-tab-privacy-policy/"] .mac-about-link-icon--privacy',
+      ),
+    ).toBeTruthy();
+
+    const resourceIcons = Array.from(container.querySelectorAll(".mac-about-link-icon"));
+    expect(resourceIcons).toHaveLength(3);
+    expect(
+      resourceIcons.every(
+        (icon) =>
+          icon.getAttribute("width") === "16" &&
+          icon.getAttribute("height") === "16",
+      ),
+    ).toBe(true);
 
     const shortcutButtons = Array.from(
       container.querySelectorAll(".mac-shortcut-btn[data-shortcut-action]"),

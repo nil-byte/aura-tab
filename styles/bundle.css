@@ -5304,7 +5304,10 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 }
 
 .mac-about-link-icon {
-    flex-shrink: 0;
+    display: block;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
     color: var(--mac-text-secondary);
 }
 
