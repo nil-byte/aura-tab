@@ -493,11 +493,15 @@ export const browserServices = Object.freeze({
                 return () => {};
             }
             let managedSyncChangeSequence = 0;
+            let remoteFavoritesChangeSequence = 0;
+            let localLibraryItemsChangeSequence = 0;
             const wrapped = (changes, areaName) => {
                 if (areaName === 'sync') {
                     const passthroughChanges = Object.fromEntries(
                         Object.entries(changes).filter(
-                            ([key]) => !SYNC_MANAGED_DOC_KEYS.includes(key)
+                            ([key]) =>
+                                !SYNC_MANAGED_DOC_KEYS.includes(key) &&
+                                !key.startsWith(SYNC_DOC_KEYS.favoritesRemotePrefix)
                         )
                     );
                     const managedTouched = SYNC_MANAGED_DOC_KEYS.some((key) =>
@@ -539,6 +543,7 @@ export const browserServices = Object.freeze({
                         key.startsWith(SYNC_DOC_KEYS.favoritesRemotePrefix)
                     );
                     if (favoritesTouched && api.storage?.sync && api.storage?.local) {
+                        const sequence = ++remoteFavoritesChangeSequence;
                         (async () => {
                             const syncDefaults = Object.fromEntries(
                                 Array.from(
@@ -566,6 +571,7 @@ export const browserServices = Object.freeze({
                                         ? {}
                                         : change.oldValue;
                             }
+                            if (sequence !== remoteFavoritesChangeSequence) return;
                             listener(
                                 {
                                     libraryItems: {
@@ -582,6 +588,7 @@ export const browserServices = Object.freeze({
                                 'local'
                             );
                         })().catch((error) => {
+                            if (sequence !== remoteFavoritesChangeSequence) return;
                             console.warn(
                                 '[browserServices] Failed to synthesize libraryItems sync change:',
                                 error
@@ -603,10 +610,12 @@ export const browserServices = Object.freeze({
                     if (Object.keys(translated).length > 0) {
                         const libraryItemsChange = translated.libraryItems;
                         if (libraryItemsChange && api.storage?.sync) {
+                            const sequence = ++localLibraryItemsChangeSequence;
                             (async () => {
                                 const remoteItems = await loadCurrentRemoteFavorites(
                                     api.storage.sync
                                 );
+                                if (sequence !== localLibraryItemsChangeSequence) return;
                                 listener(
                                     {
                                         ...translated,
@@ -624,6 +633,7 @@ export const browserServices = Object.freeze({
                                     areaName
                                 );
                             })().catch((error) => {
+                                if (sequence !== localLibraryItemsChangeSequence) return;
                                 console.warn(
                                     '[browserServices] Failed to merge remote favorites into local libraryItems change:',
                                     error
@@ -704,12 +714,6 @@ export const browserServices = Object.freeze({
         },
         addStartupListener(listener) {
             return addExtensionListener(api.runtime?.onStartup, listener);
-        },
-        addMessageListener(listener) {
-            return addExtensionListener(api.runtime?.onMessage, listener);
-        },
-        removeMessageListener(listener) {
-            api.runtime?.onMessage?.removeListener?.(listener);
         },
         getUrl(path = '') {
             return api.runtime.getURL(path);

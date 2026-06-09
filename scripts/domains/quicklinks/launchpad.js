@@ -764,7 +764,7 @@ class Launchpad {
 
         if (item?._id === '__SYSTEM_SETTINGS__') {
             import('../settings/window.js').then((m) => {
-                m.macSettingsWindow?.open();
+                m.initMacSettings?.()?.open?.();
             }).catch((err) => {
                 console.error('[Launchpad] Failed to open Mac settings:', err);
             });

@@ -138,25 +138,27 @@ describe('settings-repo', () => {
         expect(persisted.uiTheme).toBe('dark');
     });
 
-    it('patchSyncSettings should one-level merge object values', async () => {
+    it('patchSyncSettings should ignore unmanaged keys', async () => {
         setStorageData({
-            quicklinksConfig: {
+            unmanagedSettingsDoc: {
                 style: 'medium',
                 dockCount: 6
             }
         }, 'sync');
 
         const { patchSyncSettings } = await import('../scripts/platform/settings-repo.js');
-        await patchSyncSettings({
-            quicklinksConfig: {
+        const result = await patchSyncSettings({
+            unmanagedSettingsDoc: {
                 dockCount: 8
             }
         });
 
-        expect(chrome.storage.sync._data.quicklinksConfig).toEqual({
+        expect(result).toEqual({ ok: true, updates: {} });
+        expect(chrome.storage.sync._data.unmanagedSettingsDoc).toEqual({
             style: 'medium',
-            dockCount: 8
+            dockCount: 6
         });
+        expect(chrome.storage.sync.set).not.toHaveBeenCalled();
     });
 
 });

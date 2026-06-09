@@ -59,6 +59,8 @@ class BackgroundSystem {
     this._instanceId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     this._lastStorageWrite = 0;
     this._storageWriteDebounce = 100;
+    this._pendingBackgroundState = null;
+    this._backgroundStateSaveTimeout = null;
 
     this._loadMutex = new Mutex();
 
@@ -573,9 +575,25 @@ class BackgroundSystem {
   async _saveBackgroundState(background) {
     const now = Date.now();
     if (now - this._lastStorageWrite < this._storageWriteDebounce) {
+      this._pendingBackgroundState = background;
+      if (!this._backgroundStateSaveTimeout) {
+        const delay = Math.max(
+          0,
+          this._storageWriteDebounce - (now - this._lastStorageWrite),
+        );
+        this._backgroundStateSaveTimeout = setTimeout(() => {
+          this._backgroundStateSaveTimeout = null;
+          const pending = this._pendingBackgroundState;
+          this._pendingBackgroundState = null;
+          if (pending) {
+            void this._saveBackgroundState(pending);
+          }
+        }, delay);
+      }
       return;
     }
     this._lastStorageWrite = now;
+    this._pendingBackgroundState = null;
 
     try {
       await browserServices.storage.local.set({
@@ -1170,7 +1188,13 @@ class BackgroundSystem {
 
     if (this._saveTimeout) {
       clearTimeout(this._saveTimeout);
+      this._saveTimeout = null;
     }
+    if (this._backgroundStateSaveTimeout) {
+      clearTimeout(this._backgroundStateSaveTimeout);
+      this._backgroundStateSaveTimeout = null;
+    }
+    this._pendingBackgroundState = null;
     if (this._visibilityHandler) {
       document.removeEventListener("visibilitychange", this._visibilityHandler);
       this._visibilityHandler = null;
@@ -1179,6 +1203,10 @@ class BackgroundSystem {
       browserServices.storage.removeChangeListener(this._storageChangeHandler);
       this._storageChangeHandler = null;
     }
+    this.initialized = false;
+    this._readyPromise = new Promise((resolve) => {
+      this._readyResolve = resolve;
+    });
   }
 }
 

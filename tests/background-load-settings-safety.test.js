@@ -58,4 +58,49 @@ describe('Background loadSettings safety', () => {
         setSpy.mockRestore();
         backgroundSystem.destroy();
     });
+
+    it('coalesces rapid background state saves to the latest value', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-06-09T00:00:00.000Z'));
+
+        try {
+            setStorageData({}, 'local');
+            const backgroundSystem = await freshBackgroundSystem();
+            chrome.storage.local.set.mockClear();
+
+            backgroundSystem.lastChange = 'first-change';
+            await backgroundSystem._saveBackgroundState({
+                format: 'image',
+                id: 'bg-1',
+                urls: {
+                    full: 'https://example.com/one-full.jpg',
+                    small: 'https://example.com/one-small.jpg'
+                },
+                color: '#111111'
+            });
+
+            backgroundSystem.lastChange = 'second-change';
+            await backgroundSystem._saveBackgroundState({
+                format: 'image',
+                id: 'bg-2',
+                urls: {
+                    full: 'https://example.com/two-full.jpg',
+                    small: 'https://example.com/two-small.jpg'
+                },
+                color: '#222222'
+            });
+
+            expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
+
+            await vi.advanceTimersByTimeAsync(100);
+
+            expect(chrome.storage.local.set).toHaveBeenCalledTimes(2);
+            expect(getStorageData('local').currentBackground.id).toBe('bg-2');
+            expect(getStorageData('local').lastBackgroundChange).toBe('second-change');
+
+            backgroundSystem.destroy();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

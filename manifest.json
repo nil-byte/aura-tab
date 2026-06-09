@@ -30,6 +30,6 @@
     "preferred_environment": ["document"]
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' data: blob: https:;"
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' data: blob: https: http:;"
   }
 }

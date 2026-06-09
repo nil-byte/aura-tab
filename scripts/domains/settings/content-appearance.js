@@ -677,10 +677,6 @@ async function _loadAppearanceSettings(container) {
       autoRefreshSelect.value = effectiveFrequency;
     }
 
-    if (currentSource === "bing" && backgroundSettings.frequency !== "day") {
-      await patchBackgroundSettings({ frequency: "day" });
-    }
-
     _loadApiKeys(container, backgroundSettings.apiKeys || {});
 
     if (currentSource === "files") {

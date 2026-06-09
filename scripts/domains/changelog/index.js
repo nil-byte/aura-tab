@@ -1,7 +1,7 @@
 import { browserServices } from '../../platform/browser-services.js';
 import { normalizeLocaleForChangelog, loadChangelogData, pickChangelogItems } from './utils.js'
 import { mount, isVisible, updateContent } from './view.js'
-import { macSettingsWindow } from '../settings/window.js'
+import { initMacSettings } from '../settings/window.js'
 
 const LAST_SEEN_VERSION_KEY = 'changelog:lastSeenVersion'
 const SHOW_CHANGELOG_MESSAGE = 'showChangelog'
@@ -89,6 +89,7 @@ export async function initChangelog() {
 
 function openChangelogTab() {
   try {
+    const macSettingsWindow = initMacSettings()
     macSettingsWindow.open()
     // Prefer menu click selection to avoid calling private methods directly
     const clickSelect = () => {

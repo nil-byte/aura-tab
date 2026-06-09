@@ -458,10 +458,11 @@ async function _initShortcutEditors(container) {
 }
 
 export function registerChangelogContent(window) {
-  window.registerContentRenderer("changelog", async (container) => {
+  window.registerContentRenderer("changelog", async (container, context = {}) => {
     const currentLocale = getLocale();
     const uiLang = normalizeLocaleForChangelog(currentLocale);
     const data = await loadChangelogData();
+    if (context.isCurrent && !context.isCurrent()) return;
     const versions = Object.keys(data)
       .sort((a, b) =>
         b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" }),

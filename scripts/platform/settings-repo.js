@@ -1,5 +1,6 @@
 import { browserServices } from './browser-services.js';
 import { createBackgroundSettingsDefaults } from './settings-contract.js';
+import { isManagedSyncKey } from './storage-model.js';
 
 function isPlainObject(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -37,7 +38,11 @@ export async function patchSyncSettings(patch) {
         return { ok: true, updates: {} };
     }
 
-    const keys = Object.keys(patch);
+    const keys = Object.keys(patch).filter((key) => isManagedSyncKey(key));
+    if (keys.length === 0) {
+        return { ok: true, updates: {} };
+    }
+
     const defaults = Object.fromEntries(keys.map((key) => [key, undefined]));
     const current = await browserServices.storage.sync.get(defaults);
     const updates = {};

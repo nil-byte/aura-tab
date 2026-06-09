@@ -3,16 +3,6 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { backgroundApplyMethods } from '../scripts/domains/backgrounds/image-pipeline.js';
 
-function readPngSize(filePath) {
-    const buffer = require('node:fs').readFileSync(filePath);
-    expect(buffer.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-
-    return {
-        width: buffer.readUInt32BE(16),
-        height: buffer.readUInt32BE(20)
-    };
-}
-
 async function loadFirstPaintScript() {
     vi.resetModules();
     delete globalThis.__AURA_FIRST_PAINT__;
@@ -334,4 +324,5 @@ describe('newtab first paint markup', () => {
             })
         );
     });
+
 });

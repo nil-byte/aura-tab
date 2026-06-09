@@ -10,7 +10,7 @@ let _backupProtectionOverlay = null;
 let _backupProtectionBeforeUnload = null;
 
 export function registerDataContent(window) {
-    window.registerContentRenderer('data', async (container) => {
+    window.registerContentRenderer('data', async (container, context = {}) => {
         container.innerHTML = `
             <div class="data-page-layout">
                 <section class="data-settings-section data-settings-section--manager">
@@ -122,11 +122,11 @@ export function registerDataContent(window) {
 
         _bindDataEvents(container);
 
-        await _initLinkManager(container);
+        await _initLinkManager(container, context);
     });
 }
 
-async function _initLinkManager(container) {
+async function _initLinkManager(container, context = {}) {
     const managerContainer = container.querySelector('#linkManagerContainer');
     if (!managerContainer) return;
 
@@ -137,8 +137,10 @@ async function _initLinkManager(container) {
 
     try {
         const { LinkManagerComponent } = await import('../quicklinks/link-manager.js');
+        if (context.isCurrent && !context.isCurrent()) return;
         _linkManagerInstance = new LinkManagerComponent(managerContainer);
     } catch (error) {
+        if (context.isCurrent && !context.isCurrent()) return;
         console.error('[DataSettings] Failed to init Link Manager:', error);
         managerContainer.innerHTML = `<p style="color: var(--text-tertiary); font-size: 13px;">${t('linkManagerLoadError') || 'Failed to load link manager'}</p>`;
     }

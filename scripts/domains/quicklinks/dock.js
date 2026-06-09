@@ -145,7 +145,7 @@ class Dock extends DisposableComponent {
             this._events.add(this.macSettingsDockBtn, 'click', () => {
                 this._resetMagnifierImmediate();
                 import('../settings/window.js').then(m => {
-                    m.macSettingsWindow?.open();
+                    m.initMacSettings?.()?.open?.();
                 }).catch(err => {
                     console.error('[Dock] Failed to open Mac settings:', err);
                 });
@@ -805,7 +805,7 @@ class Dock extends DisposableComponent {
         this._bounceIcon(id);
         if (item._id === '__SYSTEM_SETTINGS__') {
             import('../settings/window.js').then(m => {
-                m.macSettingsWindow?.open();
+                m.initMacSettings?.()?.open?.();
             }).catch(err => {
                 console.error('[Dock] Failed to open Mac settings:', err);
             });

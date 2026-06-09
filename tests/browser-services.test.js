@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStorageData, triggerStorageChange } from './setup.js';
-import { SYNC_DOC_KEYS } from '../scripts/platform/storage-model.js';
+import { SYNC_DOC_KEYS, getFavoritesRemoteShardKey } from '../scripts/platform/storage-model.js';
 
 describe('browserServices.search.execute', () => {
     beforeEach(() => {
@@ -120,5 +120,80 @@ describe('browserServices.storage.addChangeListener', () => {
         }, 'sync');
 
         expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('drops stale remote favorite shard synthesis when a newer change wins', async () => {
+        vi.resetModules();
+        const shardKey = getFavoritesRemoteShardKey(0);
+        const originalGet = chrome.storage.sync.get.bind(chrome.storage.sync);
+        let releaseFirstShardRead;
+        let shardReadCount = 0;
+
+        vi.spyOn(chrome.storage.sync, 'get').mockImplementation(async (keys) => {
+            const isFavoriteShardRead = Boolean(
+                keys &&
+                typeof keys === 'object' &&
+                Object.hasOwn(keys, shardKey)
+            );
+            if (isFavoriteShardRead) {
+                shardReadCount += 1;
+                if (shardReadCount === 1) {
+                    await new Promise((resolve) => {
+                        releaseFirstShardRead = resolve;
+                    });
+                }
+            }
+            return originalGet(keys);
+        });
+
+        const { browserServices } = await import('../scripts/platform/browser-services.js');
+        const listener = vi.fn();
+        browserServices.storage.addChangeListener(listener);
+
+        const firstShard = {
+            remote_1: {
+                id: 'remote_1',
+                kind: 'remote',
+                provider: 'bing',
+                favoritedAt: '2026-06-04T00:00:00.000Z'
+            }
+        };
+        const secondShard = {
+            remote_2: {
+                id: 'remote_2',
+                kind: 'remote',
+                provider: 'bing',
+                favoritedAt: '2026-06-04T01:00:00.000Z'
+            }
+        };
+
+        chrome.storage.sync._data[shardKey] = firstShard;
+        triggerStorageChange({
+            [shardKey]: {
+                oldValue: {},
+                newValue: firstShard
+            }
+        }, 'sync');
+
+        while (!releaseFirstShardRead) {
+            await Promise.resolve();
+        }
+
+        chrome.storage.sync._data[shardKey] = secondShard;
+        triggerStorageChange({
+            [shardKey]: {
+                oldValue: firstShard,
+                newValue: secondShard
+            }
+        }, 'sync');
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(Object.keys(listener.mock.calls[0][0].libraryItems.newValue)).toEqual(['remote_2']);
+
+        releaseFirstShardRead();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(listener).toHaveBeenCalledTimes(1);
     });
 });

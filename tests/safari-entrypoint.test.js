@@ -124,6 +124,12 @@ describe('Safari entrypoint', () => {
             'unlimitedStorage',
             'alarms'
         ]);
+        expect(manifest.permissions).not.toContain('tabs');
+        expect(manifest.permissions).not.toContain('nativeMessaging');
+        expect(manifest.content_scripts).toBeUndefined();
+        expect(manifest.web_accessible_resources).toBeUndefined();
+        expect(manifest.host_permissions).toEqual(['https://*/*', 'http://*/*']);
+        expect(manifest.content_security_policy.extension_pages).toContain('http:');
     });
 
     it('keeps network client entitlement only on the WKWebView container app', () => {
