@@ -24,9 +24,6 @@
 		6B535F6D2FD08E2100493677 /* _locales in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F562FD08E2100493677 /* _locales */; };
 		6B535F6E2FD08E2100493677 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F572FD08E2100493677 /* assets */; };
 		6B535F702FD08E2100493677 /* background-worker.js in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F592FD08E2100493677 /* background-worker.js */; };
-		6B535F712FD08E2100493677 /* icon16.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F722FD08E2100493677 /* icon16.png */; };
-		6B535F732FD08E2100493677 /* icon48.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F742FD08E2100493677 /* icon48.png */; };
-		6B535F752FD08E2100493677 /* icon128.png in Resources */ = {isa = PBXBuildFile; fileRef = 6B535F762FD08E2100493677 /* icon128.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,9 +71,6 @@
 		6B535F562FD08E2100493677 /* _locales */ = {isa = PBXFileReference; lastKnownFileType = folder; name = _locales; path = ../../../../_locales; sourceTree = "<group>"; };
 		6B535F572FD08E2100493677 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; name = assets; path = ../../../../assets; sourceTree = "<group>"; };
 		6B535F592FD08E2100493677 /* background-worker.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "background-worker.js"; path = "../../../../background-worker.js"; sourceTree = "<group>"; };
-		6B535F722FD08E2100493677 /* icon16.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon16.png; path = ../../../../assets/icons/icon16.png; sourceTree = "<group>"; };
-		6B535F742FD08E2100493677 /* icon48.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon48.png; path = ../../../../assets/icons/icon48.png; sourceTree = "<group>"; };
-		6B535F762FD08E2100493677 /* icon128.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = icon128.png; path = ../../../../assets/icons/icon128.png; sourceTree = "<group>"; };
 		6BAA00012FD09A0000493677 /* Aura Tab.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Aura Tab.entitlements"; sourceTree = "<group>"; };
 		6BAA00022FD09A0000493677 /* Aura Tab Extension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Aura Tab Extension.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -158,9 +152,6 @@
 			children = (
 				6B535F482FD08E2100493677 /* newtab.html */,
 				6B535F4D2FD08E2100493677 /* styles */,
-				6B535F722FD08E2100493677 /* icon16.png */,
-				6B535F742FD08E2100493677 /* icon48.png */,
-				6B535F762FD08E2100493677 /* icon128.png */,
 				6B535F532FD08E2100493677 /* scripts */,
 				6B535F542FD08E2100493677 /* manifest.json */,
 				6B535F562FD08E2100493677 /* _locales */,
@@ -272,9 +263,6 @@
 			files = (
 				6B535F5F2FD08E2100493677 /* newtab.html in Resources */,
 				6B535F6B2FD08E2100493677 /* manifest.json in Resources */,
-				6B535F712FD08E2100493677 /* icon16.png in Resources */,
-				6B535F732FD08E2100493677 /* icon48.png in Resources */,
-				6B535F752FD08E2100493677 /* icon128.png in Resources */,
 				6B535F642FD08E2100493677 /* styles in Resources */,
 				6B535F6E2FD08E2100493677 /* assets in Resources */,
 				6B535F6A2FD08E2100493677 /* scripts in Resources */,
@@ -460,7 +448,6 @@
 				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Aura Tab Extension/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Aura Tab Extension";
@@ -496,7 +483,6 @@
 				DEVELOPMENT_TEAM = 4M3KWHTVFJ;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Aura Tab Extension/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Aura Tab Extension";
@@ -536,7 +522,6 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Aura Tab/Info.plist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
@@ -579,7 +564,6 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Aura Tab/Info.plist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";

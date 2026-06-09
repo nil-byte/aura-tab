@@ -78,8 +78,7 @@ describe('StorageListenerManager singleton bus', () => {
                     oldValue: {
                         backgroundFiles: {},
                         libraryItems: {},
-                        libraryItemsWriteId: null,
-                        currentLocalFileId: null
+                        libraryItemsWriteId: null
                     },
                     newValue: {
                         backgroundFiles: {},
@@ -93,8 +92,7 @@ describe('StorageListenerManager singleton bus', () => {
                                 downloadState: 'ready'
                             }
                         },
-                        libraryItemsWriteId: 'write-1',
-                        currentLocalFileId: null
+                        libraryItemsWriteId: 'write-1'
                     }
                 }
             },

@@ -3,29 +3,7 @@ import { BackupManager } from '../scripts/platform/backup-manager.js';
 import { getFavoritesRemoteShardKey } from '../scripts/platform/storage-model.js';
 import { resetMocks, setStorageData } from './setup.js';
 
-describe('backup-manager legacy backup path compatibility', () => {
-    it('accepts legacy local-files backup paths during integrity validation', async () => {
-        const manager = new BackupManager();
-        manager._parseStagingJsonFile = vi.fn(async (_db, path) => {
-            if (path === 'storage/sync.json' || path === 'storage/local.json') {
-                return {};
-            }
-            return null;
-        });
-        manager._getStagingFile = vi.fn(async (_db, path) => {
-            if (path === 'idb/local-files/index.json') {
-                return {
-                    async text() {
-                        return '[]';
-                    }
-                };
-            }
-            return null;
-        });
-
-        await expect(manager._validateStagingIntegrity({})).resolves.toBe(true);
-    });
-
+describe('backup-manager export', () => {
     it('exports only local favorites into storage/local.json', async () => {
         resetMocks();
 

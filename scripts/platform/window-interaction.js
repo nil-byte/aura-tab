@@ -4,6 +4,11 @@ let interactPromise = null;
 function getInteract() {
     if (interactPromise) return interactPromise;
 
+    const clearFailedLoad = (script) => {
+        script?.remove?.();
+        interactPromise = null;
+    };
+
     interactPromise = new Promise((resolve, reject) => {
         if (globalThis.interact) {
             resolve(globalThis.interact);
@@ -18,9 +23,13 @@ function getInteract() {
                 resolve(globalThis.interact);
                 return;
             }
+            clearFailedLoad(script);
             reject(new Error('interact.js loaded but global interact was not found'));
         };
-        script.onerror = () => reject(new Error('Failed to load interact.js'));
+        script.onerror = () => {
+            clearFailedLoad(script);
+            reject(new Error('Failed to load interact.js'));
+        };
         document.head.appendChild(script);
     });
 

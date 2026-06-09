@@ -119,8 +119,6 @@ export const DEVICE_STATE_DEFAULTS = Object.freeze({
   lastBackgroundColor: null,
   currentBackground: null,
   lastBackgroundChange: null,
-  syncBudgetWarning: null,
-  restoreStatus: null,
   assetsHealthCheckLastRun: null,
 });
 
@@ -128,14 +126,10 @@ export const LOCAL_MEDIA_STATE_DEFAULTS = Object.freeze({
   backgroundFiles: {},
   libraryItems: {},
   libraryItemsWriteId: null,
-  currentLocalFileId: null,
 });
 
 export const TRANSIENT_QUEUES_DEFAULTS = Object.freeze({
   libraryDownloadQueueV1: {},
-  faviconRebuildQueue: {},
-  backgroundRebuildQueue: {},
-  restoreTasks: {},
 });
 
 export function getQuicklinksEntityShardKey(index) {
@@ -285,29 +279,31 @@ export function normalizeQuicklinksLayout(value) {
 
 export function normalizeDeviceState(value) {
   const next = isPlainObject(value) ? value : {};
-  return {
-    ...cloneJsonish(DEVICE_STATE_DEFAULTS),
-    ...next,
-  };
+  const normalized = cloneJsonish(DEVICE_STATE_DEFAULTS);
+  for (const key of Object.keys(DEVICE_STATE_DEFAULTS)) {
+    if (Object.hasOwn(next, key)) {
+      normalized[key] = cloneJsonish(next[key]);
+    }
+  }
+  return normalized;
 }
 
 export function normalizeLocalMediaState(value) {
   const next = isPlainObject(value) ? value : {};
   return {
-    ...cloneJsonish(LOCAL_MEDIA_STATE_DEFAULTS),
-    ...next,
     backgroundFiles: isPlainObject(next.backgroundFiles)
       ? next.backgroundFiles
       : {},
     libraryItems: isPlainObject(next.libraryItems) ? next.libraryItems : {},
+    libraryItemsWriteId: Object.hasOwn(next, "libraryItemsWriteId")
+      ? cloneJsonish(next.libraryItemsWriteId)
+      : LOCAL_MEDIA_STATE_DEFAULTS.libraryItemsWriteId,
   };
 }
 
 export function normalizeTransientQueues(value) {
   const next = isPlainObject(value) ? value : {};
   return {
-    ...cloneJsonish(TRANSIENT_QUEUES_DEFAULTS),
-    ...next,
     libraryDownloadQueueV1: isPlainObject(next.libraryDownloadQueueV1)
       ? next.libraryDownloadQueueV1
       : {},
@@ -516,7 +512,6 @@ export function applyLegacyLocalPatch(rawDocs, patch) {
       case "backgroundFiles":
       case "libraryItems":
       case "libraryItemsWriteId":
-      case "currentLocalFileId":
         localMediaState[key] = cloneJsonish(value);
         break;
       case "libraryDownloadQueueV1":

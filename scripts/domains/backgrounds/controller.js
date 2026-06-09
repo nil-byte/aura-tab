@@ -27,14 +27,16 @@ import { localFilesManager } from "./source-local.js";
 import { getProvider } from "./source-remote.js";
 import { DEFAULT_SETTINGS } from "./types.js";
 import { resolveEffectiveFrequency } from "./refresh-policy.js";
+import {
+  BACKGROUND_REFRESH_REQUEST_KEY,
+  getBackgroundRefreshRequestId,
+} from "./refresh-request.js";
 import { browserServices } from "../../platform/browser-services.js";
 import {
   SYNC_DOC_KEYS,
   composeBackgroundSettings,
   getDefaultSyncDocs,
 } from "../../platform/storage-model.js";
-
-const REFRESH_BACKGROUND_MESSAGE = "refreshBackground";
 
 export const RUNTIME_KEYS = {
   overlay: "bgRuntimeOverlay",
@@ -73,16 +75,29 @@ class BackgroundSystem {
     this._visibilityHandler = null;
     this._startupPhaseResetTimer = null;
     this._pendingStartupRefreshOnVisible = false;
-    this._runtimeMessageHandler = null;
     this._storageChangeHandler = null;
+    this._initPromise = null;
+    this._pendingRefreshRequest = null;
+    this._lastHandledRefreshRequestId = null;
   }
 
   async init() {
     if (this.initialized) return;
+    if (this._initPromise) return this._initPromise;
 
+    this._initPromise = this._initOnce();
+    try {
+      await this._initPromise;
+    } finally {
+      this._initPromise = null;
+    }
+  }
+
+  async _initOnce() {
+    if (this.initialized) return;
     if (document.readyState === "loading") {
       await new Promise((resolve) => {
-        document.addEventListener("DOMContentLoaded", resolve);
+        document.addEventListener("DOMContentLoaded", resolve, { once: true });
       });
     }
 
@@ -170,7 +185,6 @@ class BackgroundSystem {
 
     await localFilesInitPromise;
 
-    this.initMessageListener();
     this.initVisibilityListener();
     this.initStorageListener();
 
@@ -179,7 +193,9 @@ class BackgroundSystem {
       this._readyResolve();
     }
 
-    if (shouldRefreshAfterInit) {
+    const handledPendingRefreshRequest = await this._handlePendingRefreshRequest();
+
+    if (shouldRefreshAfterInit && !handledPendingRefreshRequest) {
       if (document.hidden) {
         this._pendingStartupRefreshOnVisible = true;
       } else {
@@ -202,6 +218,26 @@ class BackgroundSystem {
   }
 
   createDOMStructure() {
+    const existingWrapper = document.getElementById("background-wrapper");
+    if (existingWrapper) {
+      this.wrapper = existingWrapper;
+
+      const ensureLayer = (id) => {
+        let layer = this.wrapper.querySelector(`#${id}`);
+        if (!layer) {
+          layer = document.createElement("div");
+          layer.id = id;
+          this.wrapper.appendChild(layer);
+        }
+        return layer;
+      };
+
+      this.mediaContainer = ensureLayer("background-media");
+      this.colorContainer = ensureLayer("background-color");
+      this.textureContainer = ensureLayer("background-texture");
+      return;
+    }
+
     this.wrapper = document.createElement("div");
     this.wrapper.id = "background-wrapper";
     // No 'hidden' class — color layer is visible immediately via CSS defaults.
@@ -763,20 +799,93 @@ class BackgroundSystem {
     }, 500);
   }
 
-  initMessageListener() {
-    if (this._runtimeMessageHandler) return;
-    this._runtimeMessageHandler = (message) => {
-      if (message?.type !== REFRESH_BACKGROUND_MESSAGE) return false;
-      void this.refresh();
+  async _handlePendingRefreshRequest() {
+    try {
+      const data = await browserServices.storage.local.get({
+        [BACKGROUND_REFRESH_REQUEST_KEY]: null,
+      });
+      return await this._handleRefreshRequest(
+        data?.[BACKGROUND_REFRESH_REQUEST_KEY],
+      );
+    } catch (error) {
+      logWithDedup(
+        "warn",
+        "[Background] Failed to read pending refresh request:",
+        error,
+        { skipIfRecoverable: true },
+      );
       return false;
-    };
-    browserServices.runtime.onMessage.addListener(this._runtimeMessageHandler);
+    }
+  }
+
+  async _handleRefreshRequest(request) {
+    const requestId = getBackgroundRefreshRequestId(request);
+    if (!requestId) return false;
+    if (requestId === this._lastHandledRefreshRequestId) return true;
+
+    const effectiveFrequency = this._getEffectiveFrequency();
+    if (this.settings.type === "files" || effectiveFrequency === "never") {
+      this._lastHandledRefreshRequestId = requestId;
+      this._pendingRefreshRequest = null;
+      await this._clearRefreshRequest(requestId);
+      return true;
+    }
+
+    if (document.hidden || document.visibilityState !== "visible") {
+      this._pendingRefreshRequest = request;
+      return true;
+    }
+
+    this._pendingRefreshRequest = null;
+    this._pendingStartupRefreshOnVisible = false;
+    this._lastHandledRefreshRequestId = requestId;
+
+    try {
+      await this.refresh();
+    } catch (error) {
+      logWithDedup(
+        "error",
+        "[Background] Failed to handle refresh request:",
+        error,
+        { skipIfRecoverable: true },
+      );
+    } finally {
+      await this._clearRefreshRequest(requestId);
+    }
+
+    return true;
+  }
+
+  async _clearRefreshRequest(requestId) {
+    try {
+      const data = await browserServices.storage.local.get({
+        [BACKGROUND_REFRESH_REQUEST_KEY]: null,
+      });
+      if (
+        getBackgroundRefreshRequestId(data?.[BACKGROUND_REFRESH_REQUEST_KEY]) ===
+        requestId
+      ) {
+        await browserServices.storage.local.remove(BACKGROUND_REFRESH_REQUEST_KEY);
+      }
+    } catch (error) {
+      logWithDedup(
+        "warn",
+        "[Background] Failed to clear refresh request:",
+        error,
+        { skipIfRecoverable: true },
+      );
+    }
   }
 
   initVisibilityListener() {
     if (this._visibilityHandler) return;
     this._visibilityHandler = () => {
       if (document.visibilityState !== "visible" || !this.initialized) {
+        return;
+      }
+
+      if (this._pendingRefreshRequest) {
+        void this._handleRefreshRequest(this._pendingRefreshRequest);
         return;
       }
 
@@ -921,6 +1030,19 @@ class BackgroundSystem {
   }
 
   async _handleLocalStorageChange(changes) {
+    const refreshRequestChange = changes[BACKGROUND_REFRESH_REQUEST_KEY];
+    if (refreshRequestChange?.newValue) {
+      await this._handleRefreshRequest(
+        refreshRequestChange.newValue,
+      );
+    } else if (
+      refreshRequestChange &&
+      getBackgroundRefreshRequestId(this._pendingRefreshRequest) ===
+        getBackgroundRefreshRequestId(refreshRequestChange.oldValue)
+    ) {
+      this._pendingRefreshRequest = null;
+    }
+
     if (changes._writeSource?.newValue === this._instanceId) {
       return;
     }
@@ -1044,15 +1166,10 @@ class BackgroundSystem {
       this._startupPhaseResetTimer = null;
     }
     this._pendingStartupRefreshOnVisible = false;
+    this._pendingRefreshRequest = null;
 
     if (this._saveTimeout) {
       clearTimeout(this._saveTimeout);
-    }
-    if (this._runtimeMessageHandler) {
-      browserServices.runtime.onMessage.removeListener(
-        this._runtimeMessageHandler,
-      );
-      this._runtimeMessageHandler = null;
     }
     if (this._visibilityHandler) {
       document.removeEventListener("visibilitychange", this._visibilityHandler);

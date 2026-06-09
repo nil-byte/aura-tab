@@ -27,6 +27,7 @@ class Search extends DisposableComponent {
         this.openInNewTab = false;
         this.selectedIndex = 0;
         this.isOpen = false;
+        this._preferenceVersion = 0;
 
         // Storage listener manager
         this._storageManager = null;
@@ -154,24 +155,29 @@ class Search extends DisposableComponent {
             if (areaName !== 'sync') return;
 
             if (changes.searchOpenInNewTab) {
+                this._preferenceVersion++;
                 this.setOpenInNewTab(Boolean(changes.searchOpenInNewTab.newValue), false);
             }
 
             if (changes.preferredSearchEngine) {
                 const engine = changes.preferredSearchEngine.newValue;
                 if (typeof engine === 'string') {
-                    this.setSearchEngine(engine);
+                    this._preferenceVersion++;
+                    this.setSearchEngine(engine, false);
                 }
             }
         });
     }
 
     async loadSavedPreferences() {
+        const preferenceVersion = this._preferenceVersion;
         try {
             const settings = await getSyncSettings({
                 preferredSearchEngine: SYNC_SETTINGS_DEFAULTS.preferredSearchEngine,
                 searchOpenInNewTab: SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab
             });
+            if (this.isDestroyed || preferenceVersion !== this._preferenceVersion) return;
+
             this.openInNewTab = settings.searchOpenInNewTab;
 
             const engines = Array.from(this.engineBtns).map(btn => btn.dataset.engine);
@@ -179,7 +185,7 @@ class Search extends DisposableComponent {
 
             if (savedIndex !== -1) {
                 this.selectedIndex = savedIndex;
-                this.setSearchEngine(settings.preferredSearchEngine);
+                this.setSearchEngine(settings.preferredSearchEngine, false);
             }
         } catch {
             // Ignore storage errors
@@ -187,6 +193,9 @@ class Search extends DisposableComponent {
     }
 
     setOpenInNewTab(openInNewTab, persist = false) {
+        if (persist) {
+            this._preferenceVersion++;
+        }
         this.openInNewTab = Boolean(openInNewTab);
 
         if (persist) {
@@ -194,9 +203,12 @@ class Search extends DisposableComponent {
         }
     }
 
-    setSearchEngine(engine) {
+    setSearchEngine(engine, persist = true) {
         if (!this.searchEngines[engine]) return;
 
+        if (persist) {
+            this._preferenceVersion++;
+        }
         this.currentEngine = engine;
 
         this.engineBtns.forEach((btn, index) => {
@@ -209,9 +221,11 @@ class Search extends DisposableComponent {
             btn.setAttribute('aria-pressed', btn.dataset.engine === engine ? 'true' : 'false');
         });
 
-        this.services.storage.sync.set({
-            preferredSearchEngine: engine
-        }).catch(() => {});
+        if (persist) {
+            this.services.storage.sync.set({
+                preferredSearchEngine: engine
+            }).catch(() => {});
+        }
     }
 
     openSwitcher() {

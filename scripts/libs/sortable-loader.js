@@ -16,6 +16,11 @@ function captureAndCleanupGlobalSortable() {
 export function getSortable() {
     if (sortablePromise) return sortablePromise;
 
+    const clearFailedLoad = (script) => {
+        script?.remove?.();
+        sortablePromise = null;
+    };
+
     sortablePromise = new Promise((resolve, reject) => {
         const existing = captureAndCleanupGlobalSortable();
         if (existing) {
@@ -30,6 +35,7 @@ export function getSortable() {
         script.onload = () => {
             const Sortable = captureAndCleanupGlobalSortable();
             if (!Sortable) {
+                clearFailedLoad(script);
                 reject(new Error('SortableJS loaded but global Sortable was not found'));
                 return;
             }
@@ -37,6 +43,7 @@ export function getSortable() {
         };
 
         script.onerror = () => {
+            clearFailedLoad(script);
             reject(new Error('Failed to load SortableJS'));
         };
 

@@ -93,4 +93,35 @@ describe('main first paint disarm timing', () => {
         flushRafFrame();
         expect(api.disarmFirstPaint).toHaveBeenCalledTimes(1);
     });
+
+    it('keeps the settings entry available when quicklinks init fails', async () => {
+        document.body.innerHTML = '<button id="settingsBtn" type="button"></button>';
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            const { initQuickLinks } = await import('../scripts/domains/quicklinks/index.js');
+            initQuickLinks.mockRejectedValueOnce(new Error('quicklinks failed'));
+
+            const { AppShell } = await import('../scripts/app-shell.js');
+            const appShell = new AppShell();
+            await appShell.init();
+
+            await vi.advanceTimersByTimeAsync(0);
+            await Promise.resolve();
+
+            const { initMacSettings } = await import('../scripts/domains/settings/window.js');
+            expect(initMacSettings).toHaveBeenCalledTimes(1);
+
+            const macWindow = initMacSettings.mock.results[0].value;
+            document.getElementById('settingsBtn').click();
+
+            expect(macWindow.toggle).toHaveBeenCalledTimes(1);
+            expect(consoleError).toHaveBeenCalledWith(
+                '[Aura Tab] quicklinks init failed:',
+                expect.any(Error)
+            );
+        } finally {
+            consoleError.mockRestore();
+        }
+    });
 });

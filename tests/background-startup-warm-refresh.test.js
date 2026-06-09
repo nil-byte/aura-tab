@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setStorageData, triggerStorageChange } from './setup.js';
+import { getStorageData, setStorageData, triggerStorageChange } from './setup.js';
+import { BACKGROUND_REFRESH_REQUEST_KEY } from '../scripts/domains/backgrounds/refresh-request.js';
 
 const runBackgroundTransitionMock = vi.fn(async () => ({}));
 const refreshMock = vi.fn(async () => {});
@@ -19,7 +20,8 @@ vi.mock('../scripts/domains/backgrounds/image-pipeline.js', () => ({
             refresh: refreshMock,
             _applyBackgroundInternal: vi.fn(async () => {}),
             preloadNextBackground: vi.fn(async () => {}),
-            applyDefaultBackground: vi.fn(async () => {})
+            applyDefaultBackground: vi.fn(async () => {}),
+            _ensurePlaceholderBackground: vi.fn()
         });
     }),
     analyzeCropForBackground: vi.fn(async () => null),
@@ -83,6 +85,44 @@ describe('Background startup warm render path', () => {
         }, 'local');
     }
 
+    function seedFreshOnlineStorage(localPatch = {}) {
+        setStorageData({
+            backgroundSettings: {
+                type: 'unsplash',
+                frequency: 'hour',
+                texture: { type: 'none' },
+                apiKeys: {}
+            }
+        }, 'sync');
+        setStorageData({
+            currentBackground: {
+                format: 'image',
+                id: 'fresh-bg-1',
+                urls: {
+                    full: 'https://example.com/fresh-full.jpg',
+                    small: 'https://example.com/fresh-small.jpg'
+                },
+                color: '#445566'
+            },
+            lastBackgroundChange: FRESH_LAST_CHANGE,
+            ...localPatch
+        }, 'local');
+    }
+
+    function createRefreshRequest(id = 'refresh-request-1') {
+        return {
+            id,
+            reason: 'alarm',
+            createdAt: Date.now()
+        };
+    }
+
+    async function flushAsyncStorageWork() {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+    }
+
     it('applies stored background first and refreshes asynchronously when frequency is tabs', async () => {
         seedTabsWarmStorage();
 
@@ -96,6 +136,110 @@ describe('Background startup warm render path', () => {
         await vi.runAllTimersAsync();
 
         expect(refreshMock).toHaveBeenCalledTimes(1);
+
+        backgroundSystem.destroy();
+    });
+
+    it('consumes persisted refresh requests after startup', async () => {
+        seedFreshOnlineStorage({
+            [BACKGROUND_REFRESH_REQUEST_KEY]: createRefreshRequest()
+        });
+
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+
+        await backgroundSystem.init();
+
+        expect(refreshMock).toHaveBeenCalledTimes(1);
+        expect(getStorageData('local')[BACKGROUND_REFRESH_REQUEST_KEY]).toBeUndefined();
+
+        backgroundSystem.destroy();
+    });
+
+    it('defers persisted refresh requests until the tab is visible', async () => {
+        seedFreshOnlineStorage({
+            [BACKGROUND_REFRESH_REQUEST_KEY]: createRefreshRequest()
+        });
+        const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+
+        await backgroundSystem.init();
+
+        expect(refreshMock).not.toHaveBeenCalled();
+        expect(getStorageData('local')[BACKGROUND_REFRESH_REQUEST_KEY]).toEqual(
+            expect.objectContaining({ id: 'refresh-request-1' })
+        );
+
+        hiddenSpy.mockReturnValue(false);
+        visibilitySpy.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flushAsyncStorageWork();
+
+        expect(refreshMock).toHaveBeenCalledTimes(1);
+        expect(getStorageData('local')[BACKGROUND_REFRESH_REQUEST_KEY]).toBeUndefined();
+
+        hiddenSpy.mockRestore();
+        visibilitySpy.mockRestore();
+        backgroundSystem.destroy();
+    });
+
+    it('drops deferred refresh requests when another tab clears them', async () => {
+        const request = createRefreshRequest();
+        seedFreshOnlineStorage({
+            [BACKGROUND_REFRESH_REQUEST_KEY]: request
+        });
+        const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+
+        await backgroundSystem.init();
+
+        expect(refreshMock).not.toHaveBeenCalled();
+
+        seedFreshOnlineStorage();
+        triggerStorageChange({
+            [BACKGROUND_REFRESH_REQUEST_KEY]: {
+                oldValue: request,
+                newValue: undefined
+            }
+        }, 'local');
+        await flushAsyncStorageWork();
+
+        hiddenSpy.mockReturnValue(false);
+        visibilitySpy.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flushAsyncStorageWork();
+
+        expect(refreshMock).not.toHaveBeenCalled();
+
+        hiddenSpy.mockRestore();
+        visibilitySpy.mockRestore();
+        backgroundSystem.destroy();
+    });
+
+    it('handles refresh requests delivered through local storage changes', async () => {
+        seedFreshOnlineStorage();
+
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+        await backgroundSystem.init();
+        refreshMock.mockClear();
+
+        const request = createRefreshRequest('refresh-request-2');
+        seedFreshOnlineStorage({
+            [BACKGROUND_REFRESH_REQUEST_KEY]: request
+        });
+        triggerStorageChange({
+            [BACKGROUND_REFRESH_REQUEST_KEY]: {
+                oldValue: null,
+                newValue: request
+            }
+        }, 'local');
+        await flushAsyncStorageWork();
+
+        expect(refreshMock).toHaveBeenCalledTimes(1);
+        expect(getStorageData('local')[BACKGROUND_REFRESH_REQUEST_KEY]).toBeUndefined();
 
         backgroundSystem.destroy();
     });

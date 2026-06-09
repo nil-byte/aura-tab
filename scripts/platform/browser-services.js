@@ -29,6 +29,12 @@ if (!api) {
     throw new Error('Aura Tab requires a browser extension runtime');
 }
 const listenerMap = new WeakMap();
+const SYNC_MANAGED_DOC_KEYS = Object.freeze([
+    SYNC_DOC_KEYS.appSettings,
+    SYNC_DOC_KEYS.cloudConfig,
+    SYNC_DOC_KEYS.quicklinksLayout
+]);
+const LOCAL_MANAGED_DOC_KEYS = Object.freeze(Object.values(LOCAL_DOC_KEYS));
 
 function isPlainObject(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -42,6 +48,55 @@ function cloneValue(value) {
         );
     }
     return value;
+}
+
+async function translateSyncDocChangeWithCurrentDocs(rawSyncArea, rawChanges) {
+    const touched = SYNC_MANAGED_DOC_KEYS.some((key) =>
+        Object.hasOwn(rawChanges, key)
+    );
+    if (!touched) return {};
+    if (!rawSyncArea) return translateSyncDocChange(rawChanges);
+
+    const defaults = getDefaultSyncDocs();
+    const request = Object.fromEntries(
+        SYNC_MANAGED_DOC_KEYS.map((key) => [key, defaults[key]])
+    );
+    const currentRaw = await rawSyncArea.get(request);
+    const currentDocs = Object.fromEntries(
+        SYNC_MANAGED_DOC_KEYS.map((key) => [
+            key,
+            currentRaw?.[key] ?? defaults[key]
+        ])
+    );
+    const completeChanges = Object.fromEntries(
+        SYNC_MANAGED_DOC_KEYS.map((key) => {
+            const change = rawChanges[key];
+            if (!change) {
+                return [
+                    key,
+                    {
+                        oldValue: currentDocs[key],
+                        newValue: currentDocs[key]
+                    }
+                ];
+            }
+            return [
+                key,
+                {
+                    oldValue:
+                        typeof change.oldValue === 'undefined'
+                            ? defaults[key]
+                            : change.oldValue,
+                    newValue:
+                        typeof change.newValue === 'undefined'
+                            ? defaults[key]
+                            : change.newValue
+                }
+            ];
+        })
+    );
+
+    return translateSyncDocChange(completeChanges);
 }
 
 async function loadCurrentRemoteFavorites(rawSyncArea) {
@@ -60,12 +115,6 @@ async function loadCurrentRemoteFavorites(rawSyncArea) {
 
 function createManagedSyncArea(rawArea) {
     if (!rawArea) return null;
-
-    const managedDocKeys = [
-        SYNC_DOC_KEYS.appSettings,
-        SYNC_DOC_KEYS.cloudConfig,
-        SYNC_DOC_KEYS.quicklinksLayout
-    ];
 
     async function loadManagedDocs() {
         const defaults = getDefaultSyncDocs();
@@ -95,7 +144,7 @@ function createManagedSyncArea(rawArea) {
                 loadManagedDocs()
             ]);
             const out = { ...rawAll };
-            for (const key of managedDocKeys) {
+            for (const key of SYNC_MANAGED_DOC_KEYS) {
                 delete out[key];
             }
             return {
@@ -229,8 +278,6 @@ function createManagedSyncArea(rawArea) {
 function createManagedLocalArea(rawArea, rawSyncArea) {
     if (!rawArea) return null;
 
-    const managedDocKeys = Object.values(LOCAL_DOC_KEYS);
-
     async function loadManagedDocs() {
         const defaults = getDefaultLocalDocs();
         const rawDocs = await rawArea.get({
@@ -279,7 +326,7 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
                 loadManagedDocs()
             ]);
             const out = { ...rawAll };
-            for (const key of managedDocKeys) {
+            for (const key of LOCAL_MANAGED_DOC_KEYS) {
                 delete out[key];
             }
             const virtualSnapshot = buildVirtualLocalSnapshot(managedDocs);
@@ -445,23 +492,48 @@ export const browserServices = Object.freeze({
             if (typeof listener !== 'function') {
                 return () => {};
             }
+            let managedSyncChangeSequence = 0;
             const wrapped = (changes, areaName) => {
                 if (areaName === 'sync') {
-                    const translated = {
-                        ...Object.fromEntries(
-                            Object.entries(changes).filter(
-                                ([key]) =>
-                                    ![
-                                        SYNC_DOC_KEYS.appSettings,
-                                        SYNC_DOC_KEYS.cloudConfig,
-                                        SYNC_DOC_KEYS.quicklinksLayout
-                                    ].includes(key)
-                            )
-                        ),
-                        ...translateSyncDocChange(changes)
-                    };
-                    if (Object.keys(translated).length > 0) {
-                        listener(translated, areaName);
+                    const passthroughChanges = Object.fromEntries(
+                        Object.entries(changes).filter(
+                            ([key]) => !SYNC_MANAGED_DOC_KEYS.includes(key)
+                        )
+                    );
+                    const managedTouched = SYNC_MANAGED_DOC_KEYS.some((key) =>
+                        Object.hasOwn(changes, key)
+                    );
+
+                    if (managedTouched) {
+                        const sequence = ++managedSyncChangeSequence;
+                        (async () => {
+                            const translated = {
+                                ...passthroughChanges,
+                                ...(await translateSyncDocChangeWithCurrentDocs(
+                                    api.storage?.sync,
+                                    changes
+                                ))
+                            };
+                            if (sequence !== managedSyncChangeSequence) return;
+                            if (Object.keys(translated).length > 0) {
+                                listener(translated, areaName);
+                            }
+                        })().catch((error) => {
+                            if (sequence !== managedSyncChangeSequence) return;
+                            console.warn(
+                                '[browserServices] Failed to translate managed sync change:',
+                                error
+                            );
+                            const translated = {
+                                ...passthroughChanges,
+                                ...translateSyncDocChange(changes)
+                            };
+                            if (Object.keys(translated).length > 0) {
+                                listener(translated, areaName);
+                            }
+                        });
+                    } else if (Object.keys(passthroughChanges).length > 0) {
+                        listener(passthroughChanges, areaName);
                     }
                     const favoritesTouched = Object.keys(changes).some((key) =>
                         key.startsWith(SYNC_DOC_KEYS.favoritesRemotePrefix)
@@ -523,7 +595,7 @@ export const browserServices = Object.freeze({
                         ...Object.fromEntries(
                             Object.entries(changes).filter(
                                 ([key]) =>
-                                    !Object.values(LOCAL_DOC_KEYS).includes(key)
+                                    !LOCAL_MANAGED_DOC_KEYS.includes(key)
                             )
                         ),
                         ...translateLocalDocChange(changes)
@@ -566,12 +638,33 @@ export const browserServices = Object.freeze({
                 }
                 listener(changes, areaName);
             };
-            listenerMap.set(listener, wrapped);
-            return addExtensionListener(api.storage?.onChanged, wrapped);
+            let wrappers = listenerMap.get(listener);
+            if (!wrappers) {
+                wrappers = new Set();
+                listenerMap.set(listener, wrappers);
+            }
+            wrappers.add(wrapped);
+            const unregister = addExtensionListener(api.storage?.onChanged, wrapped);
+            return () => {
+                unregister();
+                const currentWrappers = listenerMap.get(listener);
+                if (!currentWrappers) return;
+                currentWrappers.delete(wrapped);
+                if (currentWrappers.size === 0) {
+                    listenerMap.delete(listener);
+                }
+            };
         },
         removeChangeListener(listener) {
-            const wrapped = listenerMap.get(listener) || listener;
-            api.storage?.onChanged?.removeListener(wrapped);
+            const wrappers = listenerMap.get(listener);
+            if (wrappers) {
+                for (const wrapped of wrappers) {
+                    api.storage?.onChanged?.removeListener(wrapped);
+                }
+                listenerMap.delete(listener);
+                return;
+            }
+            api.storage?.onChanged?.removeListener(listener);
             listenerMap.delete(listener);
         }
     }),

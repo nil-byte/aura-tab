@@ -23,9 +23,6 @@ const IDB_CONFIGS = {
 const IDB_PATH_MAP = {
     localFiles: 'local-media'
 };
-const LEGACY_IDB_PATHS = {
-    localFiles: ['local-files']
-};
 export class BackupManager {
     async createBackup(options = {}) {
         const { onProgress } = options;
@@ -666,20 +663,10 @@ export class BackupManager {
         const cleaned = s.replace(/[/\\:\0]/g, '_').replace(/\s+/g, '_').replace(/[^a-zA-Z0-9._-]/g, '_');
         return cleaned ? cleaned.slice(0, 128) : 'entry';
     }
-    _getCandidateBasePaths(configKey) {
-        const primary = IDB_PATH_MAP[configKey] || configKey;
-        const legacy = LEGACY_IDB_PATHS[configKey] || [];
-        return [...new Set([primary, ...legacy])].map((segment) => `idb/${segment}`);
-    }
     async _resolveExistingStagingBasePath(db, configKey) {
-        const candidates = this._getCandidateBasePaths(configKey);
-        for (const basePath of candidates) {
-            const indexData = await this._getStagingFile(db, `${basePath}/index.json`);
-            if (indexData) {
-                return { basePath, indexData };
-            }
-        }
-        return { basePath: candidates[0], indexData: null };
+        const basePath = `idb/${IDB_PATH_MAP[configKey] || configKey}`;
+        const indexData = await this._getStagingFile(db, `${basePath}/index.json`);
+        return { basePath, indexData };
     }
     async _validateStagingIntegrity(db) {
         const syncData = await this._parseStagingJsonFile(db, 'storage/sync.json');

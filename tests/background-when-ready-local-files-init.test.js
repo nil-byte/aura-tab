@@ -82,4 +82,63 @@ describe('Background whenReady local files init gating', () => {
         localGetSpy.mockRestore();
         backgroundSystem.destroy();
     });
+
+    it('coalesces concurrent init calls and creates one background wrapper', async () => {
+        vi.resetModules();
+        document.body.innerHTML = '';
+
+        setStorageData({
+            backgroundSettings: {
+                type: 'color',
+                color: '#101010',
+                frequency: 'never',
+                texture: { type: 'none' },
+                apiKeys: {}
+            }
+        }, 'sync');
+
+        const originalLocalGet = chrome.storage.local.get.bind(chrome.storage.local);
+        let releaseLocalMediaGet;
+        const localMediaGate = new Promise((resolve) => {
+            releaseLocalMediaGet = resolve;
+        });
+
+        vi.spyOn(chrome.storage.local, 'get').mockImplementation(async (keys) => {
+            if (
+                keys &&
+                typeof keys === 'object' &&
+                !Array.isArray(keys) &&
+                Reflect.has(keys, LOCAL_DOC_KEYS.localMediaState)
+            ) {
+                await localMediaGate;
+            }
+            return originalLocalGet(keys);
+        });
+
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+        const createDomSpy = vi.spyOn(backgroundSystem, 'createDOMStructure');
+        const loadBackgroundSpy = vi
+            .spyOn(backgroundSystem, 'loadBackground')
+            .mockResolvedValue(undefined);
+
+        const initA = backgroundSystem.init();
+        const initB = backgroundSystem.init();
+        document.dispatchEvent(new Event('DOMContentLoaded'));
+
+        await vi.waitFor(() => {
+            expect(createDomSpy).toHaveBeenCalledTimes(1);
+        });
+
+        releaseLocalMediaGet();
+        await Promise.all([initA, initB]);
+
+        expect(createDomSpy).toHaveBeenCalledTimes(1);
+        expect(document.querySelectorAll('#background-wrapper')).toHaveLength(1);
+        expect(loadBackgroundSpy).toHaveBeenCalledTimes(1);
+
+        loadBackgroundSpy.mockRestore();
+        createDomSpy.mockRestore();
+        backgroundSystem.destroy();
+        document.body.innerHTML = '';
+    });
 });

@@ -25,7 +25,26 @@ async function whenDomReady() {
 }
 
 export class AppShell {
+    constructor() {
+        this._initialized = false;
+        this._initPromise = null;
+        this._settingsButtonBound = false;
+    }
+
     async init() {
+        if (this._initialized) return;
+        if (this._initPromise) return this._initPromise;
+
+        this._initPromise = this.#runInit();
+        try {
+            await this._initPromise;
+            this._initialized = true;
+        } finally {
+            this._initPromise = null;
+        }
+    }
+
+    async #runInit() {
         const firstPaintApi = getFirstPaintApi();
         firstPaintApi?.armFirstPaint?.();
 
@@ -66,16 +85,17 @@ export class AppShell {
 
         this.#schedule(() => {
             void (async () => {
+                const macWindow = initMacSettings();
+                this.#bindSettingsButton(macWindow);
+            })().catch((error) => {
+                console.error('[Aura Tab] settings init failed:', error);
+            });
+
+            void (async () => {
                 await initQuickLinks();
                 void libraryStore.init().catch(() => {});
-                const macWindow = initMacSettings();
-                const settingsBtn = document.getElementById('settingsBtn');
-                settingsBtn?.addEventListener('click', (event) => {
-                    event.preventDefault();
-                    macWindow?.toggle?.();
-                });
             })().catch((error) => {
-                console.error('[Aura Tab] quicklinks/settings init failed:', error);
+                console.error('[Aura Tab] quicklinks init failed:', error);
             });
         });
     }
@@ -95,6 +115,18 @@ export class AppShell {
         browserServices.storage.addChangeListener((changes, areaName) => {
             if (areaName !== 'sync' || !changes.uiTheme) return;
             apply(changes.uiTheme.newValue);
+        });
+    }
+
+    #bindSettingsButton(macWindow) {
+        if (this._settingsButtonBound) return;
+        const settingsBtn = document.getElementById('settingsBtn');
+        if (!settingsBtn) return;
+
+        this._settingsButtonBound = true;
+        settingsBtn.addEventListener('click', (event) => {
+            event.preventDefault();
+            macWindow?.toggle?.();
         });
     }
 

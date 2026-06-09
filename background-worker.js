@@ -3,6 +3,10 @@ import {
   getSyncSettings,
 } from "./scripts/platform/settings-contract.js";
 import { resolveEffectiveFrequency } from "./scripts/domains/backgrounds/refresh-policy.js";
+import {
+  BACKGROUND_REFRESH_REQUEST_KEY,
+  createBackgroundRefreshRequest,
+} from "./scripts/domains/backgrounds/refresh-request.js";
 import { browserServices } from "./scripts/platform/browser-services.js";
 import { SYNC_DOC_KEYS } from "./scripts/platform/storage-model.js";
 
@@ -126,13 +130,9 @@ function isExpectedConnectionError(error) {
 }
 
 async function notifyRefreshBackground() {
-  try {
-    await browserServices.runtime.sendMessage({ type: ALARM_NAME });
-  } catch (error) {
-    if (!isExpectedConnectionError(error)) {
-      throw error;
-    }
-  }
+  await browserServices.storage.local.set({
+    [BACKGROUND_REFRESH_REQUEST_KEY]: createBackgroundRefreshRequest("alarm"),
+  });
 }
 
 async function syncAutoRefresh() {

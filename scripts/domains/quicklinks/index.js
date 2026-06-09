@@ -697,18 +697,38 @@ class QuickLinksApp extends DisposableComponent {
     }
 }
 
+let quickLinksInitPromise = null;
+let quickLinksRuntime = null;
+
 export async function initQuickLinks() {
-    const app = new QuickLinksApp();
-    await app.init();
+    if (quickLinksRuntime?.app && !quickLinksRuntime.app.isDestroyed) {
+        return quickLinksRuntime;
+    }
+    if (quickLinksInitPromise) return quickLinksInitPromise;
 
-    const api = Object.freeze({
-        show: () => store.updateSettings({ enabled: true }),
-        hide: () => store.updateSettings({ enabled: false }),
-        updateStyle: (style) => store.updateSettings({ style }),
-        setDockCount: (dockCount) => store.updateSettings({ dockCount }),
-        setNewTab: (newTab) => store.updateSettings({ newTab }),
-        setShowBackdrop: (showBackdrop) => store.updateSettings({ showBackdrop })
-    });
+    quickLinksInitPromise = (async () => {
+        const app = new QuickLinksApp();
+        await app.init();
 
-    return { app, api };
+        const api = Object.freeze({
+            show: () => store.updateSettings({ enabled: true }),
+            hide: () => store.updateSettings({ enabled: false }),
+            updateStyle: (style) => store.updateSettings({ style }),
+            setDockCount: (dockCount) => store.updateSettings({ dockCount }),
+            setNewTab: (newTab) => store.updateSettings({ newTab }),
+            setShowBackdrop: (showBackdrop) => store.updateSettings({ showBackdrop })
+        });
+
+        quickLinksRuntime = { app, api };
+        return quickLinksRuntime;
+    })();
+
+    try {
+        const runtime = await quickLinksInitPromise;
+        quickLinksInitPromise = null;
+        return runtime;
+    } catch (error) {
+        quickLinksInitPromise = null;
+        throw error;
+    }
 }
