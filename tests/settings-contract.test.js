@@ -76,20 +76,6 @@ describe('settings-contract', () => {
         });
     });
 
-    it('getSyncSettings should return contract defaults when storage keys are missing', async () => {
-        setStorageData({}, 'sync');
-
-        const data = await getSyncSettings({
-            showSearchBtn: undefined,
-            showSettingsBtn: undefined,
-            backgroundSettings: undefined
-        });
-
-        expect(data.showSearchBtn).toBe(true);
-        expect(data.showSettingsBtn).toBe(true);
-        expect(data.backgroundSettings.showRefreshButton).toBe(BACKGROUND_DEFAULT_SETTINGS.showRefreshButton);
-    });
-
     it('getSyncSettings should return contract defaults for all primary settings keys', async () => {
         setStorageData({}, 'sync');
 

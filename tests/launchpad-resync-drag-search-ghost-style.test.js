@@ -1,7 +1,7 @@
 /**
  * Launchpad targeted coverage tests
  *
- * Focus (as requested):
+ * Focus:
  * - resize reflow: no re-render during drag (deferred retry) + no re-render if unchanged
  * - search state: close() should prioritize clearing search over closing
  * - ghost page: close() swallows removePage rejection when cleaning trailing empty pages (avoid unhandled Promise)
@@ -106,7 +106,48 @@ async function freshModules() {
     return { store: storeMod.store, launchpad: launchpadMod.launchpad };
 }
 
-describe('Launchpad resync + drag/search/ghost/style defensive branches', () => {
+function seedLaunchpadStorage() {
+    setStorageData({
+        quicklinksItems: [],
+        quicklinksDockPins: [],
+        launchpadGridColumns: 6,
+        launchpadGridRows: 4
+    }, 'sync');
+}
+
+async function setupLaunchpad() {
+    seedLaunchpadStorage();
+
+    const mounted = mountLaunchpadDom();
+    const { store, launchpad } = await freshModules();
+
+    await store.init();
+    await launchpad.init();
+
+    return {
+        ...mounted,
+        store,
+        launchpad,
+        teardown() {
+            launchpad.close();
+            launchpad.destroy?.();
+            store.destroy?.();
+            mounted.cleanup();
+        }
+    };
+}
+
+function stubLaunchpadRendering(launchpad, { rerender = false } = {}) {
+    launchpad._renderPages = vi.fn();
+    launchpad._renderIndicator = vi.fn();
+    launchpad._goToPage = vi.fn();
+    launchpad._initSortables = vi.fn();
+    if (rerender) {
+        launchpad._rerenderPages = vi.fn();
+    }
+}
+
+describe('Launchpad resync + drag/search/ghost/style behavior', () => {
     beforeEach(() => {
         vi.useFakeTimers();
     });
@@ -116,25 +157,8 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
     });
 
     it('resize: should defer rerender while dragging and retry after drag ends', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup, container } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
-        launchpad._rerenderPages = vi.fn();
+        const { container, launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad, { rerender: true });
 
         await launchpad.open();
 
@@ -158,32 +182,12 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         // Restore drag state machine
         launchpad._dragState = originalDragState;
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('resize: should not rerender when capacity does not change', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
-        launchpad._rerenderPages = vi.fn();
+        const { launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad, { rerender: true });
 
         await launchpad.open();
 
@@ -191,31 +195,12 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         vi.advanceTimersByTime(200);
         expect(launchpad._rerenderPages).not.toHaveBeenCalled();
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('search: close() should clear search first (layered exit) and keep Launchpad open', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
+        const { launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad);
 
         const clearSpy = vi.spyOn(launchpad, '_clearSearch');
 
@@ -235,30 +220,12 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         launchpad.close();
         expect(launchpad._state.isOpen).toBe(false);
 
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('ghost page: close() should swallow removePage rejection (no unhandledRejection)', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
+        const { store, launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad);
 
         // Force ghost last page shape for cleanupEmptyGhostPage()
         store.getPageCount = vi.fn(() => 2);
@@ -283,25 +250,11 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         expect(unhandled.length).toBe(0);
         expect(store.removePage).toHaveBeenCalledTimes(1);
 
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('drag mirror: prepare/restore should lock dimensions and restore CSS vars', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup, container } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
+        const { launchpad, teardown } = await setupLaunchpad();
 
         // Provide container css var that should be copied to the dragged item.
         // JSDOM's getComputedStyle() may not expose custom properties reliably,
@@ -341,30 +294,12 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
 
         getComputedStyleSpy.mockRestore();
 
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('store event: settingsChanged should apply grid density and schedule resync when open', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
+        const { launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad);
 
         await launchpad.open();
 
@@ -382,32 +317,12 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         expect(syncSpy).toHaveBeenCalledTimes(1);
         expect(scheduleSpy).toHaveBeenCalledWith('settings');
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('store event: when paused, itemUpdated should update incrementally and not rerender', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
-        launchpad._rerenderPages = vi.fn();
+        const { launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad, { rerender: true });
 
         const updateSpy = vi.spyOn(launchpad, '_updateItemIncremental');
 
@@ -419,31 +334,12 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         expect(updateSpy).toHaveBeenCalledTimes(1);
         expect(launchpad._rerenderPages).not.toHaveBeenCalled();
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('swipe: should navigate pages on horizontal swipe when not dragging/searching', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
+        const { launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad);
 
         await launchpad.open();
 
@@ -474,32 +370,12 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         launchpad._handleTouchEnd({ changedTouches: [{ clientX: 50, clientY: 12 }] });
         expect(launchpad._goToPage).not.toHaveBeenCalled();
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('store event: pageRemoved should clear ghost created flag when last page is empty', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
-        launchpad._rerenderPages = vi.fn();
+        const { store, launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad, { rerender: true });
 
         await launchpad.open();
 
@@ -512,31 +388,12 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         expect(launchpad._ghostPageState.created).toBe(false);
         expect(launchpad._rerenderPages).toHaveBeenCalledTimes(1);
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('store event: settingsChanged should no-op when columns/rows are invalid', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
-
-        launchpad._renderPages = vi.fn();
-        launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
-        launchpad._initSortables = vi.fn();
+        const { launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad);
 
         await launchpad.open();
 
@@ -549,26 +406,11 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
 
         expect(scheduleSpy).not.toHaveBeenCalled();
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('search input: Escape should clear search (and stop propagation) only when query exists', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        await launchpad.init();
+        const { launchpad, teardown } = await setupLaunchpad();
 
         const clearSpy = vi.spyOn(launchpad, '_clearSearch');
 
@@ -585,32 +427,18 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         expect(clearSpy).toHaveBeenCalledTimes(1);
         expect(stopSpy).toHaveBeenCalledTimes(1);
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('item click: should toast and not navigate when URL is unsafe', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
+        const { store, launchpad, teardown } = await setupLaunchpad();
         const toastMod = await import('../scripts/shared/toast.js');
-
-        await store.init();
-        await launchpad.init();
 
         await launchpad.open();
 
         const closeSpy = vi.spyOn(launchpad, 'close');
         const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         store.getSafeUrl = vi.fn(() => null);
         toastMod.toast.mockClear();
@@ -621,11 +449,9 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         expect(openSpy).not.toHaveBeenCalled();
         expect(closeSpy).not.toHaveBeenCalled();
 
+        warnSpy.mockRestore();
         openSpy.mockRestore();
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 });

@@ -19,7 +19,6 @@ async function freshStore() {
 function seedItems(count) {
     const ids = [];
     const data = {
-        storageVersion: 6,
         quicklinksDockPins: [],
         quicklinksItems: []
     };

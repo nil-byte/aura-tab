@@ -60,6 +60,34 @@ vi.mock("../scripts/domains/backgrounds/source-remote.js", () => ({
   })),
 }));
 
+function silenceConsole() {
+  return {
+    errorSpy: vi.spyOn(console, "error").mockImplementation(() => {}),
+    warnSpy: vi.spyOn(console, "warn").mockImplementation(() => {}),
+  };
+}
+
+async function loadStartupBackground() {
+  const { backgroundSystem } =
+    await import("../scripts/domains/backgrounds/controller.js");
+  backgroundSystem.settings = {
+    ...backgroundSystem.settings,
+    type: "unsplash",
+    apiKeys: {
+      ...backgroundSystem.settings.apiKeys,
+      unsplash: "test-key-1234567890",
+    },
+  };
+
+  await expect(
+    backgroundSystem.loadBackground({
+      force: true,
+      phase: "startup",
+      suppressRecoverableErrors: true,
+    }),
+  ).resolves.toBeUndefined();
+}
+
 describe("Background load resilience", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -73,27 +101,9 @@ describe("Background load resilience", () => {
   });
 
   it("keeps startup load non-throwing when recoverable errors happen across primary and default fallback", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { errorSpy, warnSpy } = silenceConsole();
 
-    const { backgroundSystem } =
-      await import("../scripts/domains/backgrounds/controller.js");
-    backgroundSystem.settings = {
-      ...backgroundSystem.settings,
-      type: "unsplash",
-      apiKeys: {
-        ...backgroundSystem.settings.apiKeys,
-        unsplash: "test-key-1234567890",
-      },
-    };
-
-    await expect(
-      backgroundSystem.loadBackground({
-        force: true,
-        phase: "startup",
-        suppressRecoverableErrors: true,
-      }),
-    ).resolves.toBeUndefined();
+    await loadStartupBackground();
 
     expect(providerFetchRandomMock).toHaveBeenCalledTimes(1);
     expect(runBackgroundTransitionMock).toHaveBeenCalledTimes(1);
@@ -108,29 +118,11 @@ describe("Background load resilience", () => {
   });
 
   it("suppresses recoverable provider fetch notifications during startup", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { errorSpy, warnSpy } = silenceConsole();
 
     providerFetchRandomMock.mockRejectedValueOnce(new Error("请求超时"));
 
-    const { backgroundSystem } =
-      await import("../scripts/domains/backgrounds/controller.js");
-    backgroundSystem.settings = {
-      ...backgroundSystem.settings,
-      type: "unsplash",
-      apiKeys: {
-        ...backgroundSystem.settings.apiKeys,
-        unsplash: "test-key-1234567890",
-      },
-    };
-
-    await expect(
-      backgroundSystem.loadBackground({
-        force: true,
-        phase: "startup",
-        suppressRecoverableErrors: true,
-      }),
-    ).resolves.toBeUndefined();
+    await loadStartupBackground();
 
     expect(providerFetchRandomMock).toHaveBeenCalledTimes(1);
     expect(showNotificationMock).not.toHaveBeenCalled();
@@ -144,31 +136,13 @@ describe("Background load resilience", () => {
   it.each(["圖片載入超時", "圖片載入失敗"])(
     "suppresses recoverable zh-TW provider fetch notification during startup (%s)",
     async (recoverableMessage) => {
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { errorSpy, warnSpy } = silenceConsole();
 
       providerFetchRandomMock.mockRejectedValueOnce(
         new Error(recoverableMessage),
       );
 
-      const { backgroundSystem } =
-        await import("../scripts/domains/backgrounds/controller.js");
-      backgroundSystem.settings = {
-        ...backgroundSystem.settings,
-        type: "unsplash",
-        apiKeys: {
-          ...backgroundSystem.settings.apiKeys,
-          unsplash: "test-key-1234567890",
-        },
-      };
-
-      await expect(
-        backgroundSystem.loadBackground({
-          force: true,
-          phase: "startup",
-          suppressRecoverableErrors: true,
-        }),
-      ).resolves.toBeUndefined();
+      await loadStartupBackground();
 
       expect(providerFetchRandomMock).toHaveBeenCalledTimes(1);
       expect(showNotificationMock).not.toHaveBeenCalled();

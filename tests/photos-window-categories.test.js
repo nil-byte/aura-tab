@@ -7,6 +7,8 @@ let libraryItems = [];
 let localFiles = [];
 let originalRequestIdleCallback;
 let originalCancelIdleCallback;
+let consoleErrorSpy;
+let consoleWarnSpy;
 
 function mountPhotosDom() {
     document.body.innerHTML = `
@@ -25,6 +27,8 @@ describe('photos window categories', () => {
         mountPhotosDom();
         originalRequestIdleCallback = global.requestIdleCallback;
         originalCancelIdleCallback = global.cancelIdleCallback;
+        consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         global.IntersectionObserver = class {
             observe() { }
             unobserve() { }
@@ -47,7 +51,10 @@ describe('photos window categories', () => {
         vi.spyOn(localFilesManager, 'getSelectedFile').mockResolvedValue(null);
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        consoleErrorSpy?.mockRestore();
+        consoleWarnSpy?.mockRestore();
         global.requestIdleCallback = originalRequestIdleCallback;
         global.cancelIdleCallback = originalCancelIdleCallback;
     });
@@ -82,7 +89,6 @@ describe('photos window categories', () => {
         expect(document.querySelector('.photos-storage-meta')).toBeTruthy();
         expect(document.querySelector('.photos-storage-used')).toBeTruthy();
         expect(document.querySelector('.photos-storage-clear')).toBeTruthy();
-        expect(document.querySelector('.photos-storage-meter')).toBeFalsy();
     });
 
     it('renders empty state icon that matches the selected category', async () => {

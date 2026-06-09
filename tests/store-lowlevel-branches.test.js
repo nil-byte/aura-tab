@@ -38,12 +38,12 @@ describe('Store low-level defensive branches', () => {
     });
 
     it('should fall back when Web Locks request throws', async () => {
-        // Make Web Locks exist but fail.
         globalThis.navigator.locks = {
             request: vi.fn(async () => {
                 throw new Error('locks unavailable');
             })
         };
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         const store = await freshStore();
         await store.init();
@@ -53,7 +53,9 @@ describe('Store low-level defensive branches', () => {
         const persisted = getStorageData('sync');
         expect(persisted.launchpadGridColumns).toBe(7);
         expect(persisted.launchpadGridRows).toBe(3);
+        expect(warnSpy.mock.calls.some(([msg]) => String(msg).includes('Web Locks unavailable'))).toBe(true);
 
+        warnSpy.mockRestore();
         store.destroy?.();
     });
 

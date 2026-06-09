@@ -105,6 +105,15 @@ async function freshModules() {
     return { store: storeMod.store, launchpad: launchpadMod.launchpad };
 }
 
+function seedLaunchpadStorage({ columns = 6, rows = 4 } = {}) {
+    setStorageData({
+        quicklinksItems: [],
+        quicklinksDockPins: [],
+        launchpadGridColumns: columns,
+        launchpadGridRows: rows
+    }, 'sync');
+}
+
 describe('Launchpad grid density', () => {
     beforeEach(() => {
         vi.useFakeTimers();
@@ -116,13 +125,7 @@ describe('Launchpad grid density', () => {
 
     it('init should apply Store grid settings to CSS variables and sync Store pageSizeHint', async () => {
         // Store settings are loaded from chrome.storage.sync via Store.loadSettings()
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 8,
-            launchpadGridRows: 5
-        }, 'sync');
+        seedLaunchpadStorage({ columns: 8, rows: 5 });
 
         const { cleanup, container } = mountLaunchpadDom();
         const { store, launchpad } = await freshModules();
@@ -145,13 +148,7 @@ describe('Launchpad grid density', () => {
     });
 
     it('open should re-sync capacity on resize and rerender when capacity changes', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
+        seedLaunchpadStorage();
 
         const { cleanup, container } = mountLaunchpadDom();
         const { store, launchpad } = await freshModules();
@@ -185,13 +182,7 @@ describe('Launchpad grid density', () => {
     });
 
     it('when searching, layout resync should defer rerender until search cleared', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
+        seedLaunchpadStorage();
 
         const { cleanup, container } = mountLaunchpadDom();
         const { store, launchpad } = await freshModules();

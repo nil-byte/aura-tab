@@ -1,5 +1,5 @@
 /**
- * Store resilience tests (latest-only runtime, v6)
+ * Store resilience tests
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -11,11 +11,10 @@ async function freshStore() {
     return mod.store;
 }
 
-function seedV6Items(items, extras = {}) {
+function seedItems(items, extras = {}) {
     const itemIds = items.filter((e) => typeof e === 'string' && e !== '__PAGE_BREAK__' && !e.startsWith('__SYSTEM_'));
 
     const data = {
-        storageVersion: 6,
         quicklinksItems: items,
         quicklinksDockPins: extras.dockPins || [],
         quicklinksTags: extras.quicklinksTags || [],
@@ -36,19 +35,18 @@ function seedV6Items(items, extras = {}) {
     return itemIds;
 }
 
-describe('Store latest-only schema', () => {
+describe('Store current schema', () => {
     const SETTINGS_ID = '__SYSTEM_SETTINGS__';
     const PHOTOS_ID = '__SYSTEM_PHOTOS__';
 
-    it('v6_data_unchanged_on_init', async () => {
+    it('does not rewrite current quicklink structure on init', async () => {
         const id1 = 'qlink_keep';
-        seedV6Items([id1], { setId: 'seedset_keep' });
+        seedItems([id1]);
 
         const store = await freshStore();
         await store.init();
 
         const persisted = getStorageData('sync');
-        expect(persisted.storageVersion).toBe(6);
         expect(persisted.quicklinksItems).toEqual([PHOTOS_ID, SETTINGS_ID, id1]);
         expect(store.getAllItems().map((x) => x._id)).toEqual([PHOTOS_ID, SETTINGS_ID, id1]);
 
@@ -59,7 +57,7 @@ describe('Store latest-only schema', () => {
 describe('Storage change handling', () => {
     it('storage_change_structure_detects_quicklinksItems_only', async () => {
         const id1 = 'qlink_structure_detect';
-        seedV6Items([id1], { setId: 'seedset_detect' });
+        seedItems([id1]);
 
         const store = await freshStore();
         await store.init();
@@ -79,10 +77,10 @@ describe('Storage change handling', () => {
         store.destroy?.();
     });
 
-    it('should handle external v6 updates', async () => {
+    it('should handle external quicklink structure updates', async () => {
         const id1 = 'qlink_1';
         const id2 = 'qlink_2';
-        seedV6Items([id1], { setId: 'seedset_external_old' });
+        seedItems([id1]);
 
         const store = await freshStore();
         await store.init();
@@ -112,7 +110,7 @@ describe('Storage change handling', () => {
 
     it('should tolerate same-structure storage echoes without corrupting state', async () => {
         const id1 = 'qlink_own';
-        seedV6Items([id1], { setId: 'seedset_own' });
+        seedItems([id1]);
 
         const store = await freshStore();
         await store.init();
@@ -145,7 +143,6 @@ describe('Dock pin snapshot validation', () => {
         const childId = 'qlink_pin_snapshot_ok_child';
 
         setStorageData({
-            storageVersion: 6,
             quicklinksItems: [PHOTOS_ID, SETTINGS_ID, folderId],
             quicklinksDockPins: [],
             quicklinksTags: [],
@@ -182,7 +179,6 @@ describe('Dock pin snapshot validation', () => {
         const childId = 'qlink_pin_snapshot_stale_child';
 
         setStorageData({
-            storageVersion: 6,
             quicklinksItems: [PHOTOS_ID, SETTINGS_ID, folderId],
             quicklinksDockPins: [],
             quicklinksTags: [],
@@ -208,7 +204,6 @@ describe('Dock pin snapshot validation', () => {
         expect(store.getItem(childId)?._id).toBe(childId);
 
         setStorageData({
-            storageVersion: 6,
             quicklinksItems: [PHOTOS_ID, SETTINGS_ID],
             quicklinksDockPins: [],
             quicklinksTags: [],
@@ -234,7 +229,7 @@ describe('Undo restore', () => {
         const a = 'qlink_a';
         const b = 'qlink_b';
         const c = 'qlink_c';
-        seedV6Items([PHOTOS_ID, SETTINGS_ID, a, b, c], { dockPins: [b, a], setId: 'seedset_restore' });
+        seedItems([PHOTOS_ID, SETTINGS_ID, a, b, c], { dockPins: [b, a] });
 
         const store = await freshStore();
         await store.init();
@@ -255,48 +250,12 @@ describe('Undo restore', () => {
     });
 });
 
-describe('Grid density and commit retry', () => {
+describe('Commit retry and shard persistence', () => {
     const SETTINGS_ID = '__SYSTEM_SETTINGS__';
     const PHOTOS_ID = '__SYSTEM_PHOTOS__';
 
-    it('should sync pageSizeHint with grid density on init', async () => {
-        seedV6Items(['qlink_1', 'qlink_2', 'qlink_3'], {
-            launchpadGridColumns: 3,
-            launchpadGridRows: 2,
-            setId: 'seedset_grid_init'
-        });
-
-        const store = await freshStore();
-        await store.init();
-
-        const pages = store.getPages(6);
-        expect(pages.length).toBe(1);
-        expect(pages[0].length).toBe(5);
-
-        store.destroy?.();
-    });
-
-    it('should handle grid density change and rebuild pages', async () => {
-        const items = Array.from({ length: 10 }, (_, i) => `qlink_${i}`);
-        seedV6Items(items, {
-            launchpadGridColumns: 5,
-            launchpadGridRows: 2,
-            setId: 'seedset_grid_change'
-        });
-
-        const store = await freshStore();
-        await store.init();
-
-        expect(store.getPages(10).length).toBe(2);
-
-        await store.updateSettings({ launchpadGridColumns: 2, launchpadGridRows: 2 });
-        expect(store.getPages(4).length).toBe(3);
-
-        store.destroy?.();
-    });
-
     it('should surface QUOTA_BYTES errors without hidden retry loops', async () => {
-        seedV6Items([PHOTOS_ID, SETTINGS_ID, 'qlink_1'], { setId: 'seedset_retry' });
+        seedItems([PHOTOS_ID, SETTINGS_ID, 'qlink_1']);
 
         const store = await freshStore();
         await store.init();
@@ -323,7 +282,7 @@ describe('Grid density and commit retry', () => {
     });
 
     it('should persist directly into fixed sync shards', async () => {
-        seedV6Items([PHOTOS_ID, SETTINGS_ID, 'qlink_pointer_retry'], { setId: 'seedset_pointer_retry' });
+        seedItems([PHOTOS_ID, SETTINGS_ID, 'qlink_pointer_retry']);
 
         const store = await freshStore();
         await store.init();

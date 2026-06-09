@@ -34,6 +34,7 @@ describe('Background loadSettings safety', () => {
 
         const backgroundSystem = await freshBackgroundSystem();
         const originalGet = chrome.storage.sync.get.bind(chrome.storage.sync);
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         const getSpy = vi.spyOn(chrome.storage.sync, 'get').mockImplementation(async (keys) => {
             if (
                 keys &&
@@ -53,7 +54,12 @@ describe('Background loadSettings safety', () => {
         expect(persisted.backgroundSettings).toMatchObject(existing);
         expect(setSpy).not.toHaveBeenCalled();
         expect(backgroundSystem.settings.type).toBe(DEFAULT_SETTINGS.type);
+        expect(errorSpy).toHaveBeenCalledWith(
+            '[Background] Failed to read sync backgroundSettings:',
+            expect.any(Error)
+        );
 
+        errorSpy.mockRestore();
         getSpy.mockRestore();
         setSpy.mockRestore();
         backgroundSystem.destroy();

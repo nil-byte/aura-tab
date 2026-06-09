@@ -30,6 +30,35 @@ async function flushAsync() {
   await Promise.resolve();
 }
 
+function isManagedSyncDocsRequest(keys) {
+  return (
+    keys &&
+    typeof keys === "object" &&
+    !Array.isArray(keys) &&
+    Reflect.has(keys, SYNC_DOC_KEYS.appSettings)
+  );
+}
+
+function createManagedSyncDocs({
+  appSettings = {},
+  cloudConfig = {},
+  quicklinksLayout = {},
+} = {}) {
+  return {
+    [SYNC_DOC_KEYS.appSettings]: appSettings,
+    [SYNC_DOC_KEYS.cloudConfig]: cloudConfig,
+    [SYNC_DOC_KEYS.quicklinksLayout]: quicklinksLayout,
+  };
+}
+
+function mockSyncWithManagedDocs(appSettings, passthrough = {}) {
+  mocks.syncGet.mockImplementation(async (keys) => (
+    isManagedSyncDocsRequest(keys)
+      ? createManagedSyncDocs({ appSettings })
+      : passthrough
+  ));
+}
+
 describe("settings-builder", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
@@ -111,76 +140,13 @@ describe("settings-builder", () => {
   });
 
   it("load should read values from sync/local storage and apply control state", async () => {
-    mocks.syncGet.mockImplementation(async (keys) => {
-      if (
-        keys &&
-        typeof keys === "object" &&
-        !Array.isArray(keys) &&
-        Reflect.has(keys, SYNC_DOC_KEYS.appSettings)
-      ) {
-        return {
-          [SYNC_DOC_KEYS.appSettings]: {
-            clockFormat: "24",
-            dateFormat: "en",
-            showSeconds: false,
-            preferredSearchEngine: "default",
-            searchOpenInNewTab: true,
-            searchActive: false,
-            showSettingsBtn: true,
-            showSearchBtn: true,
-            launchpadShowNames: true,
-            "shortcuts.focusSearch": "Mod+KeyK",
-            "shortcuts.openLaunchpad": "Mod+Period",
-            macSettingsDismissOnOutsideClick: true,
-            uiTheme: "dark",
-            interfaceLanguage: "auto",
-            backgroundSettings: {
-              type: "files",
-              frequency: "never",
-              fadein: 400,
-              blur: 0,
-              overlay: 0,
-              color: "#1a1a2e",
-              texture: {
-                type: "none",
-                opacity: 10,
-                size: 30,
-                color: "#ffffff",
-              },
-              showRefreshButton: true,
-              showPhotoInfo: true,
-              smartCropEnabled: true,
-            },
-          },
-          [SYNC_DOC_KEYS.cloudConfig]: {
-            apiKeys: { unsplash: "", pexels: "", pixabay: "" },
-            webdav: {
-              baseUrl: "",
-              remoteDir: "AuraTabBackups",
-              username: "",
-              password: "",
-            },
-          },
-          [SYNC_DOC_KEYS.quicklinksLayout]: {
-            enabled: true,
-            style: "medium",
-            newTab: true,
-            dockCount: 15,
-            magnifyScale: 50,
-            showBackdrop: false,
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4,
-            items: ["__SYSTEM_PHOTOS__", "__SYSTEM_SETTINGS__"],
-            dockPins: [],
-            tags: [],
-          },
-        };
-      }
-      return {
+    mockSyncWithManagedDocs(
+      { showSeconds: false },
+      {
         layoutMode: "list",
         magnifyScale: 40,
-      };
-    });
+      },
+    );
     mocks.localGet.mockResolvedValue({
       dismissOutside: true,
     });
@@ -253,73 +219,7 @@ describe("settings-builder", () => {
   });
 
   it("change should persist sync/local values via settings-repo or chrome.storage", async () => {
-    mocks.syncGet.mockImplementation(async (keys) => {
-      if (
-        keys &&
-        typeof keys === "object" &&
-        !Array.isArray(keys) &&
-        Reflect.has(keys, SYNC_DOC_KEYS.appSettings)
-      ) {
-        return {
-          [SYNC_DOC_KEYS.appSettings]: {
-            clockFormat: "24",
-            dateFormat: "en",
-            showSeconds: false,
-            preferredSearchEngine: "default",
-            searchOpenInNewTab: true,
-            searchActive: false,
-            showSettingsBtn: true,
-            showSearchBtn: true,
-            launchpadShowNames: true,
-            "shortcuts.focusSearch": "Mod+KeyK",
-            "shortcuts.openLaunchpad": "Mod+Period",
-            macSettingsDismissOnOutsideClick: true,
-            uiTheme: "dark",
-            interfaceLanguage: "auto",
-            backgroundSettings: {
-              type: "files",
-              frequency: "never",
-              fadein: 400,
-              blur: 0,
-              overlay: 0,
-              color: "#1a1a2e",
-              texture: {
-                type: "none",
-                opacity: 10,
-                size: 30,
-                color: "#ffffff",
-              },
-              showRefreshButton: true,
-              showPhotoInfo: true,
-              smartCropEnabled: true,
-            },
-          },
-          [SYNC_DOC_KEYS.cloudConfig]: {
-            apiKeys: { unsplash: "", pexels: "", pixabay: "" },
-            webdav: {
-              baseUrl: "",
-              remoteDir: "AuraTabBackups",
-              username: "",
-              password: "",
-            },
-          },
-          [SYNC_DOC_KEYS.quicklinksLayout]: {
-            enabled: true,
-            style: "medium",
-            newTab: true,
-            dockCount: 15,
-            magnifyScale: 50,
-            showBackdrop: false,
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4,
-            items: ["__SYSTEM_PHOTOS__", "__SYSTEM_SETTINGS__"],
-            dockPins: [],
-            tags: [],
-          },
-        };
-      }
-      return {};
-    });
+    mockSyncWithManagedDocs({ showSeconds: false });
     mocks.localGet.mockResolvedValue({
       localMode: "grid",
     });

@@ -109,6 +109,29 @@ describe('Background startup warm render path', () => {
         }, 'local');
     }
 
+    function seedStaleOnlineStorage() {
+        setStorageData({
+            backgroundSettings: {
+                type: 'unsplash',
+                frequency: 'hour',
+                texture: { type: 'none' },
+                apiKeys: {}
+            }
+        }, 'sync');
+        setStorageData({
+            currentBackground: {
+                format: 'image',
+                id: 'warm-bg-hour-1',
+                urls: {
+                    full: 'https://example.com/hour-full.jpg',
+                    small: 'https://example.com/hour-small.jpg'
+                },
+                color: '#223344'
+            },
+            lastBackgroundChange: '2026-01-01T00:00:00.000Z'
+        }, 'local');
+    }
+
     function createRefreshRequest(id = 'refresh-request-1') {
         return {
             id,
@@ -320,26 +343,7 @@ describe('Background startup warm render path', () => {
     });
 
     it('skips pending startup refresh when a hidden tab receives fresh synced background', async () => {
-        setStorageData({
-            backgroundSettings: {
-                type: 'unsplash',
-                frequency: 'hour',
-                texture: { type: 'none' },
-                apiKeys: {}
-            }
-        }, 'sync');
-        setStorageData({
-            currentBackground: {
-                format: 'image',
-                id: 'warm-bg-hour-1',
-                urls: {
-                    full: 'https://example.com/hour-full.jpg',
-                    small: 'https://example.com/hour-small.jpg'
-                },
-                color: '#223344'
-            },
-            lastBackgroundChange: '2026-01-01T00:00:00.000Z'
-        }, 'local');
+        seedStaleOnlineStorage();
 
         const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
         const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
@@ -389,26 +393,7 @@ describe('Background startup warm render path', () => {
     });
 
     it('keeps visibility auto-refresh for time-based frequencies', async () => {
-        setStorageData({
-            backgroundSettings: {
-                type: 'unsplash',
-                frequency: 'hour',
-                texture: { type: 'none' },
-                apiKeys: {}
-            }
-        }, 'sync');
-        setStorageData({
-            currentBackground: {
-                format: 'image',
-                id: 'warm-bg-hour-1',
-                urls: {
-                    full: 'https://example.com/hour-full.jpg',
-                    small: 'https://example.com/hour-small.jpg'
-                },
-                color: '#223344'
-            },
-            lastBackgroundChange: '2026-01-01T00:00:00.000Z'
-        }, 'local');
+        seedStaleOnlineStorage();
 
         const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
         const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');

@@ -139,6 +139,66 @@ async function waitFor(predicate, timeoutMs = 3000, stepMs = 20) {
     return false;
 }
 
+function seedLaunchpadStorage() {
+    setStorageData({
+        quicklinksItems: [],
+        quicklinksDockPins: [],
+        launchpadGridColumns: 6,
+        launchpadGridRows: 4
+    }, 'sync');
+}
+
+async function setupStoreAndDom() {
+    seedLaunchpadStorage();
+
+    const { cleanup } = mountLaunchpadDom();
+    const { store, launchpad } = await freshModules();
+
+    await store.init();
+
+    return {
+        store,
+        launchpad,
+        teardown() {
+            launchpad.close();
+            launchpad.destroy?.();
+            store.destroy?.();
+            cleanup();
+        }
+    };
+}
+
+async function setupFolderOverlay(count = 13) {
+    const context = await setupStoreAndDom();
+    const folder = await createFolderWithChildren(context.store, count);
+
+    await context.launchpad.init();
+    await context.launchpad.open();
+    await context.launchpad._folderSortableManager.preload();
+
+    context.launchpad._openFolderOverlay(folder._id);
+    await flushDragLifecycle();
+
+    return { ...context, folder };
+}
+
+function getFolderSortableInstances() {
+    return sortableInstances.filter((instance) =>
+        instance.pageEl.classList.contains('launchpad-folder-content')
+    );
+}
+
+function getFolderDragContext(instance = getFolderSortableInstances()[0]) {
+    const sourcePage = instance.pageEl;
+    const dragItem = sourcePage.querySelector('.launchpad-item');
+    return {
+        sourceInst: instance,
+        sourcePage,
+        dragItem,
+        evt: { item: dragItem, from: sourcePage, to: sourcePage }
+    };
+}
+
 describe('Launchpad folder drag', () => {
     beforeEach(() => {
         sortableInstances.length = 0;
@@ -150,36 +210,11 @@ describe('Launchpad folder drag', () => {
     });
 
     it('should allow consecutive drags in folder overlay without reopening', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        const folder = await createFolderWithChildren(store, 13);
-
-        await launchpad.init();
-        await launchpad.open();
-        await launchpad._folderSortableManager.preload();
-
-        launchpad._openFolderOverlay(folder._id);
-        await flushDragLifecycle();
-
-        const folderInstances = sortableInstances.filter((instance) =>
-            instance.pageEl.classList.contains('launchpad-folder-content')
-        );
+        const { launchpad, folder, teardown } = await setupFolderOverlay();
+        const folderInstances = getFolderSortableInstances();
         expect(folderInstances.length).toBeGreaterThan(1);
 
-        const sourceInst = folderInstances[0];
-        const sourcePage = sourceInst.pageEl;
-        const dragItem = sourcePage.querySelector('.launchpad-item');
-        const evt = { item: dragItem, from: sourcePage, to: sourcePage };
+        const { sourceInst, evt } = getFolderDragContext(folderInstances[0]);
 
         sourceInst.config.onStart(evt);
         expect(launchpad._isFolderDragActive(folder._id)).toBe(true);
@@ -193,43 +228,14 @@ describe('Launchpad folder drag', () => {
         sourceInst.config.onEnd(evt);
         expect(await waitFor(() => !launchpad._isFolderDragActive(folder._id))).toBe(true);
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('should not rerender base launchpad pages when reordering inside folder overlay', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        const folder = await createFolderWithChildren(store, 13);
-
-        await launchpad.init();
-        await launchpad.open();
-        await launchpad._folderSortableManager.preload();
-
-        launchpad._openFolderOverlay(folder._id);
-        await flushDragLifecycle();
+        const { launchpad, folder, teardown } = await setupFolderOverlay();
 
         const rerenderSpy = vi.spyOn(launchpad, '_rerenderPages');
-
-        const folderInstances = sortableInstances.filter((instance) =>
-            instance.pageEl.classList.contains('launchpad-folder-content')
-        );
-        const sourceInst = folderInstances[0];
-        const sourcePage = sourceInst.pageEl;
-        const dragItem = sourcePage.querySelector('.launchpad-item');
-        const evt = { item: dragItem, from: sourcePage, to: sourcePage };
+        const { sourceInst, evt } = getFolderDragContext();
 
         sourceInst.config.onStart(evt);
         sourceInst.config.onEnd(evt);
@@ -237,44 +243,15 @@ describe('Launchpad folder drag', () => {
         expect(await waitFor(() => !launchpad._isFolderDragActive(folder._id))).toBe(true);
         expect(rerenderSpy).not.toHaveBeenCalled();
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('should defer base grid update until folder overlay closes after reorder', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        const folder = await createFolderWithChildren(store, 13);
-
-        await launchpad.init();
-        await launchpad.open();
-        await launchpad._folderSortableManager.preload();
-
-        launchpad._openFolderOverlay(folder._id);
-        await flushDragLifecycle();
+        const { launchpad, folder, teardown } = await setupFolderOverlay();
 
         const rerenderSpy = vi.spyOn(launchpad, '_rerenderPages');
         const folderIconUpdateSpy = vi.spyOn(launchpad, '_updateFolderElementInGrid');
-
-        const folderInstances = sortableInstances.filter((instance) =>
-            instance.pageEl.classList.contains('launchpad-folder-content')
-        );
-        const sourceInst = folderInstances[0];
-        const sourcePage = sourceInst.pageEl;
-        const dragItem = sourcePage.querySelector('.launchpad-item');
-        const evt = { item: dragItem, from: sourcePage, to: sourcePage };
+        const { sourceInst, evt } = getFolderDragContext();
 
         sourceInst.config.onStart(evt);
         sourceInst.config.onEnd(evt);
@@ -289,41 +266,12 @@ describe('Launchpad folder drag', () => {
         expect(folderIconUpdateSpy).toHaveBeenCalledWith(folder._id);
         expect(rerenderSpy).not.toHaveBeenCalled();
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('should use folder-specific dragging class without toggling launchpad-dragging', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        const folder = await createFolderWithChildren(store, 13);
-
-        await launchpad.init();
-        await launchpad.open();
-        await launchpad._folderSortableManager.preload();
-
-        launchpad._openFolderOverlay(folder._id);
-        await flushDragLifecycle();
-
-        const folderInstances = sortableInstances.filter((instance) =>
-            instance.pageEl.classList.contains('launchpad-folder-content')
-        );
-        const sourceInst = folderInstances[0];
-        const sourcePage = sourceInst.pageEl;
-        const dragItem = sourcePage.querySelector('.launchpad-item');
-        const evt = { item: dragItem, from: sourcePage, to: sourcePage };
+        const { launchpad, folder, teardown } = await setupFolderOverlay();
+        const { sourceInst, evt } = getFolderDragContext();
 
         sourceInst.config.onStart(evt);
         await flushDragLifecycle();
@@ -340,25 +288,12 @@ describe('Launchpad folder drag', () => {
         expect(document.body.classList.contains('launchpad-dragging')).toBe(false);
         expect(document.body.classList.contains('app-dragging')).toBe(false);
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('should support pin and unpin to Dock from folder child context callbacks', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
+        const { store, launchpad, teardown } = await setupStoreAndDom();
 
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
         const child = await store.addItem({
             title: 'Child Item',
             url: 'https://example.com',
@@ -379,33 +314,11 @@ describe('Launchpad folder drag', () => {
         await callbacks.onRemoveFromDock();
         expect(store.isPinned(child._id)).toBe(false);
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 
     it('should auto-page across folder pages and create ghost page on full last page', async () => {
-        setStorageData({
-            storageVersion: 4,
-            quicklinksItems: [],
-            quicklinksDockPins: [],
-            launchpadGridColumns: 6,
-            launchpadGridRows: 4
-        }, 'sync');
-
-        const { cleanup } = mountLaunchpadDom();
-        const { store, launchpad } = await freshModules();
-
-        await store.init();
-        const folder = await createFolderWithChildren(store, 13);
-
-        await launchpad.init();
-        await launchpad.open();
-        await launchpad._folderSortableManager.preload();
-
-        launchpad._openFolderOverlay(folder._id);
-        await flushDragLifecycle();
+        const { launchpad, folder, teardown } = await setupFolderOverlay();
 
         const overlay = document.querySelector(`.launchpad-folder-overlay[data-folder-id="${folder._id}"]`);
         expect(overlay).not.toBeNull();
@@ -418,13 +331,9 @@ describe('Launchpad folder drag', () => {
             height: 600
         });
 
-        const folderInstances = sortableInstances.filter((instance) =>
-            instance.pageEl.classList.contains('launchpad-folder-content')
-        );
-        const sourceInst = folderInstances.find((instance) => instance.pageEl.dataset.page === '0');
-        const sourcePage = sourceInst.pageEl;
-        const dragItem = sourcePage.querySelector('.launchpad-item');
-        const evt = { item: dragItem, from: sourcePage, to: sourcePage };
+        const sourceInstance = getFolderSortableInstances()
+            .find((instance) => instance.pageEl.dataset.page === '0');
+        const { sourceInst, evt } = getFolderDragContext(sourceInstance);
 
         sourceInst.config.onStart(evt);
         launchpad._handleFolderPointerMove({ clientX: 995, clientY: 200 });
@@ -444,9 +353,6 @@ describe('Launchpad folder drag', () => {
         sourceInst.config.onEnd(evt);
         expect(await waitFor(() => !launchpad._isFolderDragActive(folder._id))).toBe(true);
 
-        launchpad.close();
-        launchpad.destroy?.();
-        store.destroy?.();
-        cleanup();
+        teardown();
     });
 });

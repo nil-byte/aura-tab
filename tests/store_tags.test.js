@@ -18,7 +18,6 @@ async function freshStore() {
 
 function seedItems(items) {
     const data = {
-        storageVersion: 6,
         quicklinksDockPins: [],
         quicklinksItems: []
     };

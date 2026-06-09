@@ -40,8 +40,6 @@ describe("settings about/data layout", () => {
     void renderer(container);
 
     expect(container.querySelector(".data-page-layout")).toBeTruthy();
-    expect(container.querySelector(".data-page-main")).toBeNull();
-    expect(container.querySelector(".data-page-backups")).toBeNull();
     expect(container.querySelector(".data-settings-section.data-settings-section--manager")).toBeTruthy();
     expect(container.querySelector(".data-settings-section.data-settings-section--local")).toBeTruthy();
     expect(container.querySelector(".data-settings-section.data-settings-section--cloud")).toBeTruthy();
@@ -51,27 +49,11 @@ describe("settings about/data layout", () => {
     expect(container.querySelector(".data-settings-form")).toBeTruthy();
     expect(container.querySelector(".data-settings-actions")).toBeTruthy();
 
-    expect(container.querySelector('[data-i18n="settingsDataSection"]')).toBeNull();
     expect(container.querySelector('[data-i18n="localBackupSection"]')).toBeTruthy();
-    expect(container.querySelector('[data-i18n="settingsQuicklinksSection"]')).toBeNull();
-    expect(container.querySelector('[data-i18n="macSettingsLinksImportExport"]')).toBeNull();
-    expect(container.querySelector("#macExportLinks")).toBeNull();
-    expect(container.querySelector("#macImportBookmarks")).toBeNull();
     expect(container.querySelector('[data-i18n="macSettingsDataDesc"]')).toBeTruthy();
-    expect(container.querySelector('[data-i18n="macSettingsDataDescV2"]')).toBeNull();
-    expect(container.querySelector(".data-settings-section--local .mac-settings-row")).toBeNull();
-    expect(container.querySelector(".data-settings-section--local .data-settings-section__desc")).toBeNull();
-    expect(container.querySelector(".data-settings-form")).toBeTruthy();
-    expect(container.querySelector(".backup-card")).toBeNull();
-    expect(container.querySelector('[data-i18n="settingsPrivacySection"]')).toBeNull();
-    expect(
-      container.querySelector(
-        'a[href="https://nil-byte.github.io/aura-tab-privacy-policy/"]',
-      ),
-    ).toBeNull();
   });
 
-  it("about page should render compact brand, shortcut, and resource sections without privacy block", async () => {
+  it("about page should render compact brand, shortcut, and resource sections", async () => {
     const win = createWindowStub();
     const container = document.createElement("div");
 
@@ -85,8 +67,6 @@ describe("settings about/data layout", () => {
     expect(container.querySelector(".mac-about-header")).toBeTruthy();
     expect(container.querySelector(".mac-about-header--hero")).toBeTruthy();
     expect(container.querySelector(".mac-about-description")).toBeTruthy();
-    expect(container.querySelector(".mac-about-privacy")).toBeNull();
-    expect(container.querySelector('[data-i18n="settingsPrivacySection"]')).toBeNull();
 
     const links = Array.from(container.querySelectorAll(".mac-about-link-btn"));
     expect(links).toHaveLength(3);

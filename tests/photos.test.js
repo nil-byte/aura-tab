@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LayoutManager } from '../scripts/domains/layout.js';
 import { favoriteToWallpaperItem, libraryRemoteToWallpaperItem } from '../scripts/domains/photos/mappers.js';
 
@@ -81,6 +81,8 @@ describe('photos domain', () => {
     it('does not throw when PhotosWindow opens from fresh state', async () => {
         mountPhotosDom();
         const { photosWindow } = await import('../scripts/domains/photos/window.js');
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         expect(() => photosWindow.open()).not.toThrow();
 
@@ -88,6 +90,10 @@ describe('photos domain', () => {
         expect(overlay).toBeTruthy();
         expect(overlay.classList.contains('visible')).toBe(true);
         expect(overlay.getAttribute('aria-hidden')).toBe('false');
+
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        errorSpy.mockRestore();
+        warnSpy.mockRestore();
     });
 
     describe('photo info visibility', () => {
