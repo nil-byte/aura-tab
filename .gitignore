@@ -15,3 +15,6 @@ build/
 # Xcode user-specific data
 **/xcuserdata/
 *.xcuserstate
+
+# qoder
+.qoder/

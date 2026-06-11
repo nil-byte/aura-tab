@@ -34,7 +34,7 @@ export function registerDataContent(window) {
                                 <span class="data-settings-inline-row__desc" data-i18n="macSettingsDataDesc"></span>
                             </div>
                             <div class="data-settings-inline-row__actions">
-                                <div class="mac-button-group">
+                                <div class="mac-button-group mac-button-group--fixed">
                                     <button class="mac-button" id="macExportData" data-i18n="settingsDataExport"></button>
                                     <button class="mac-button mac-button--primary" id="macImportData" data-i18n="settingsDataImport"></button>
                                 </div>
@@ -90,7 +90,7 @@ export function registerDataContent(window) {
 
                         <div class="data-settings-actions data-settings-actions--stacked">
                             <span class="data-settings-meta" data-i18n="webdavCredentialsHint"></span>
-                            <div class="mac-button-group">
+                            <div class="mac-button-group mac-button-group--fixed">
                                 <button class="mac-button" id="webdavTestConnection" data-i18n="webdavTestConnection"></button>
                                 <button class="mac-button mac-button--primary" id="webdavBackupNow" data-i18n="webdavBackupNow"></button>
                             </div>

@@ -1691,7 +1691,6 @@ html[data-first-paint="disarming"] #background-media .background-image {
     margin: 0;
     user-select: none;
     -webkit-user-select: none;
-    touch-action: manipulation;
 
     --fisheye-scale: 1;
     --fisheye-translate-y: 0px;
@@ -2033,7 +2032,6 @@ html[data-first-paint="disarming"] #background-media .background-image {
 }
 
 .quicklinks-list.in-drag {
-    touch-action: none;
     user-select: none;
     -webkit-user-select: none;
 }
@@ -2538,8 +2536,6 @@ body.launchpad-dragging .launchpad-pages {
 }
 
 .launchpad-page.in-drag {
-    touch-action: none;
-
     user-select: none;
     -webkit-user-select: none;
 
@@ -3205,32 +3201,6 @@ body.launchpad-dragging .launchpad-container {
     100% {
         opacity: 1;
         transform: scale(1);
-    }
-}
-
-@media (hover: none) and (pointer: coarse) {
-    .context-menu,
-    .quicklink-context-menu {
-        min-width: 220px;
-        padding: 6px;
-    }
-
-    .context-menu-item,
-    .quicklink-context-menu-item {
-        min-height: 40px;
-        padding: 10px 14px;
-        gap: var(--space-3);
-        font-size: var(--text-base);
-    }
-
-    .context-menu-item svg,
-    .quicklink-context-menu-item svg {
-        width: 18px;
-        height: 18px;
-    }
-
-    .context-menu-separator {
-        margin: 6px 14px;
     }
 }
 
@@ -4066,18 +4036,6 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
         outline: 2px solid
             color-mix(in srgb, var(--toast-accent) 65%, transparent);
         outline-offset: 2px;
-    }
-}
-
-@media (hover: none) and (pointer: coarse) {
-    .toast {
-        padding: var(--space-3) var(--space-4);
-        font-size: var(--text-sm);
-        min-height: 44px;
-    }
-
-    .toast-container {
-        bottom: calc(var(--space-10) + 100px);
     }
 }
 
@@ -5370,7 +5328,7 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 .mac-about-footer {
     margin-top: auto;
     padding-top: var(--space-5);
-    padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--space-5);
     border-top: 1px solid var(--mac-divider-color);
     text-align: center;
 }
@@ -6523,6 +6481,10 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+}
+
+.mac-button-group--fixed .mac-button {
+    min-width: 120px;
 }
 
 .webdav-actions-footer {

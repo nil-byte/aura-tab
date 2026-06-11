@@ -99,6 +99,15 @@ function mountLaunchpadDom() {
     return { overlay, container, cleanup: () => overlay.remove() };
 }
 
+function mountOpenerButton() {
+    const opener = document.createElement('button');
+    opener.type = 'button';
+    opener.id = 'launchpadOpener';
+    opener.textContent = 'Open';
+    document.body.appendChild(opener);
+    return opener;
+}
+
 async function freshModules() {
     vi.resetModules();
     const storeMod = await import('../scripts/domains/quicklinks/store.js');
@@ -223,6 +232,35 @@ describe('Launchpad resync + drag/search/ghost/style behavior', () => {
         teardown();
     });
 
+    it('close: should restore focus before hiding launchpad from assistive tech', async () => {
+        const opener = mountOpenerButton();
+        opener.focus();
+
+        const { overlay, launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad);
+
+        await launchpad.open();
+
+        const searchInput = document.getElementById('launchpadSearchInput');
+        searchInput.focus();
+
+        let activeElementWhenHidden = null;
+        const originalSetAttribute = overlay.setAttribute.bind(overlay);
+        overlay.setAttribute = (name, value) => {
+            if (name === 'aria-hidden' && value === 'true') {
+                activeElementWhenHidden = document.activeElement;
+            }
+            return originalSetAttribute(name, value);
+        };
+
+        launchpad.close();
+
+        expect(activeElementWhenHidden).toBe(opener);
+        expect(overlay.contains(activeElementWhenHidden)).toBe(false);
+
+        teardown();
+    });
+
     it('ghost page: close() should swallow removePage rejection (no unhandledRejection)', async () => {
         const { store, launchpad, teardown } = await setupLaunchpad();
         stubLaunchpadRendering(launchpad);
@@ -333,42 +371,6 @@ describe('Launchpad resync + drag/search/ghost/style behavior', () => {
 
         expect(updateSpy).toHaveBeenCalledTimes(1);
         expect(launchpad._rerenderPages).not.toHaveBeenCalled();
-
-        teardown();
-    });
-
-    it('swipe: should navigate pages on horizontal swipe when not dragging/searching', async () => {
-        const { launchpad, teardown } = await setupLaunchpad();
-        stubLaunchpadRendering(launchpad);
-
-        await launchpad.open();
-
-        // Make thresholds deterministic
-        launchpad._config.SWIPE.threshold = 20;
-        launchpad._config.SWIPE.maxDeltaY = 30;
-
-        launchpad._state.currentPage = 1;
-        // Ensure we're not in a dragging state (preserve the real DragStateMachine instance).
-        launchpad._dragState.reset?.();
-        launchpad._state.isSearching = false;
-
-        // Swipe left (deltaX < 0) => next page
-        launchpad._handleTouchStart({ touches: [{ clientX: 100, clientY: 10 }] });
-        launchpad._handleTouchEnd({ changedTouches: [{ clientX: 50, clientY: 12 }] });
-        expect(launchpad._goToPage).toHaveBeenCalledWith(2);
-
-        // Swipe right (deltaX > 0) => previous page
-        launchpad._goToPage.mockClear();
-        launchpad._handleTouchStart({ touches: [{ clientX: 50, clientY: 10 }] });
-        launchpad._handleTouchEnd({ changedTouches: [{ clientX: 90, clientY: 12 }] });
-        expect(launchpad._goToPage).toHaveBeenCalledWith(0);
-
-        // Searching should block swipe
-        launchpad._goToPage.mockClear();
-        launchpad._state.isSearching = true;
-        launchpad._handleTouchStart({ touches: [{ clientX: 100, clientY: 10 }] });
-        launchpad._handleTouchEnd({ changedTouches: [{ clientX: 50, clientY: 12 }] });
-        expect(launchpad._goToPage).not.toHaveBeenCalled();
 
         teardown();
     });
