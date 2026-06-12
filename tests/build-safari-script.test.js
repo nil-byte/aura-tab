@@ -49,7 +49,7 @@ describe("build_safari.sh", () => {
     );
     fs.writeFileSync(
       path.join(projectDir, "manifest.json"),
-      JSON.stringify({ version: "3.4.9" }, null, 2),
+      JSON.stringify({ version: "3.5.0" }, null, 2),
       "utf8",
     );
     fs.writeFileSync(
@@ -131,7 +131,7 @@ describe("build_safari.sh", () => {
     );
     fs.writeFileSync(
       path.join(projectDir, "manifest.json"),
-      JSON.stringify({ version: "3.4.9" }, null, 2),
+      JSON.stringify({ version: "3.5.0" }, null, 2),
       "utf8",
     );
     fs.writeFileSync(

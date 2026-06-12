@@ -1,4 +1,22 @@
 {
+  "3.5.0": {
+    "en": [
+      "Safari Migration: Rebuilt Aura Tab around a Safari Web Extension architecture with Safari-native platform, storage, and build foundations",
+      "Safari Experience: Completed Safari sync and host-app integration while improving startup reliability, state consistency, and compatibility behavior",
+      "UI Polish: Refined the Safari new tab, settings, Launchpad, and focus restoration experience"
+    ],
+    "zh_CN": [
+      "Safari 迁移：将 Aura Tab 重构为 Safari Web Extension 架构，并建立 Safari 原生的平台、存储与构建基础",
+      "Safari 体验：完成 Safari 同步与宿主 App 集成，并提升启动稳定性、状态一致性与兼容性表现",
+      "界面打磨：优化 Safari 新标签页、设置页、Launchpad 与焦点恢复体验"
+    ],
+    "zh_TW": [
+      "Safari 遷移：將 Aura Tab 重構為 Safari Web Extension 架構，並建立 Safari 原生的平台、儲存與建置基礎",
+      "Safari 體驗：完成 Safari 同步與宿主 App 整合，並提升啟動穩定性、狀態一致性與相容性表現",
+      "介面打磨：優化 Safari 新分頁、設定頁、Launchpad 與焦點恢復體驗"
+    ],
+    "moreUrl": ""
+  },
   "3.4.9": {
     "en": [
       "App Icons: Redesigned all app icons with a fresh new look",
