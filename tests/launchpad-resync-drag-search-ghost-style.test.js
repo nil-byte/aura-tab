@@ -261,6 +261,34 @@ describe('Launchpad resync + drag/search/ghost/style behavior', () => {
         teardown();
     });
 
+    it('close: should force focus out before hiding when there is no restorable opener', async () => {
+        const { overlay, launchpad, teardown } = await setupLaunchpad();
+        stubLaunchpadRendering(launchpad);
+
+        await launchpad.open();
+
+        const searchInput = document.getElementById('launchpadSearchInput');
+        launchpad._previousActiveElement = null;
+        searchInput.blur = vi.fn();
+        searchInput.focus();
+
+        let activeElementWhenHidden = null;
+        const originalSetAttribute = overlay.setAttribute.bind(overlay);
+        overlay.setAttribute = (name, value) => {
+            if (name === 'aria-hidden' && value === 'true') {
+                activeElementWhenHidden = document.activeElement;
+            }
+            return originalSetAttribute(name, value);
+        };
+
+        launchpad.close();
+
+        expect(activeElementWhenHidden).not.toBe(searchInput);
+        expect(overlay.contains(activeElementWhenHidden)).toBe(false);
+
+        teardown();
+    });
+
     it('ghost page: close() should swallow removePage rejection (no unhandledRejection)', async () => {
         const { store, launchpad, teardown } = await setupLaunchpad();
         stubLaunchpadRendering(launchpad);
