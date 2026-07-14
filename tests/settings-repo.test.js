@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetMocks, setStorageData } from './setup.js';
+import { getStorageData, resetMocks, setStorageData } from './setup.js';
 import { SYNC_DOC_KEYS } from '../scripts/platform/storage-model.js';
 
 function seedSyncDocs({
@@ -77,6 +77,30 @@ describe('settings-repo', () => {
         });
         expect(next.apiKeys).toEqual({ unsplash: 'u2', pixabay: 'p1', pexels: '' });
         expect(chrome.storage.sync.set).toHaveBeenCalledTimes(1);
+    });
+
+    it('patchBackgroundSettings should preserve concurrent independent patches', async () => {
+        seedSyncDocs({
+            appSettings: {
+                backgroundSettings: {
+                    type: 'files',
+                    overlay: 0,
+                    blur: 0,
+                    texture: { type: 'none' },
+                    apiKeys: {}
+                }
+            }
+        });
+
+        const { patchBackgroundSettings } = await import('../scripts/platform/settings-repo.js');
+        await Promise.all([
+            patchBackgroundSettings({ overlay: 25 }),
+            patchBackgroundSettings({ blur: 8 })
+        ]);
+
+        const persisted = getStorageData('sync').backgroundSettings;
+        expect(persisted.overlay).toBe(25);
+        expect(persisted.blur).toBe(8);
     });
 
     it('patchBackgroundSettings should ignore non-object patch', async () => {

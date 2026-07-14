@@ -16,7 +16,7 @@ describe('Background whenReady local files init gating', () => {
             }
         }, 'sync');
 
-        const originalLocalGet = chrome.storage.local.get.bind(chrome.storage.local);
+        const originalLocalGet = chrome.storage.local.get.getMockImplementation();
         let releaseLocalMediaGet;
         const localMediaGate = new Promise((resolve) => {
             releaseLocalMediaGet = resolve;
@@ -97,7 +97,7 @@ describe('Background whenReady local files init gating', () => {
             }
         }, 'sync');
 
-        const originalLocalGet = chrome.storage.local.get.bind(chrome.storage.local);
+        const originalLocalGet = chrome.storage.local.get.getMockImplementation();
         let releaseLocalMediaGet;
         const localMediaGate = new Promise((resolve) => {
             releaseLocalMediaGet = resolve;

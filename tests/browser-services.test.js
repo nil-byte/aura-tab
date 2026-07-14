@@ -44,6 +44,44 @@ describe('browserServices.search.execute', () => {
     });
 });
 
+describe('browserServices.favicon', () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('rejects oversized page responses before reading the body', async () => {
+        const arrayBuffer = vi.fn();
+        vi.stubGlobal('fetch', vi.fn(async () => ({
+            ok: true,
+            status: 200,
+            url: 'https://example.com/',
+            headers: new Headers({
+                'content-type': 'text/html',
+                'content-length': String(512 * 1024 + 1)
+            }),
+            arrayBuffer
+        })));
+        const { browserServices } = await import('../scripts/platform/browser-services.js');
+
+        await expect(browserServices.favicon.fetchPage('https://example.com/')).rejects.toThrow(
+            'favicon_resource_too_large'
+        );
+        expect(arrayBuffer).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-image responses from icon URLs', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('<html></html>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' }
+        })));
+        const { browserServices } = await import('../scripts/platform/browser-services.js');
+
+        await expect(browserServices.favicon.fetchImage('https://example.com/icon.png')).rejects.toThrow(
+            'favicon_resource_invalid_content_type'
+        );
+    });
+});
+
 describe('browserServices.storage.addChangeListener', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
@@ -125,7 +163,7 @@ describe('browserServices.storage.addChangeListener', () => {
     it('drops stale remote favorite shard synthesis when a newer change wins', async () => {
         vi.resetModules();
         const shardKey = getFavoritesRemoteShardKey(0);
-        const originalGet = chrome.storage.sync.get.bind(chrome.storage.sync);
+        const originalGet = chrome.storage.sync.get.getMockImplementation();
         let releaseFirstShardRead;
         let shardReadCount = 0;
 

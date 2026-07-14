@@ -5,7 +5,7 @@ import { modalLayer } from '../scripts/platform/modal-layer.js';
 function mountSettingsDom() {
     document.body.insertAdjacentHTML('beforeend', `
         <div class="mac-window-overlay" id="macSettingsOverlay" aria-hidden="true">
-            <div class="mac-window mac-settings-window" id="macSettingsWindow"></div>
+            <div class="mac-window" id="macSettingsWindow"></div>
         </div>
     `);
 }

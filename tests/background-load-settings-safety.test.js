@@ -33,7 +33,7 @@ describe('Background loadSettings safety', () => {
         setStorageData({ backgroundSettings: existing }, 'sync');
 
         const backgroundSystem = await freshBackgroundSystem();
-        const originalGet = chrome.storage.sync.get.bind(chrome.storage.sync);
+        const originalGet = chrome.storage.sync.get.getMockImplementation();
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         const getSpy = vi.spyOn(chrome.storage.sync, 'get').mockImplementation(async (keys) => {
             if (
@@ -108,5 +108,36 @@ describe('Background loadSettings safety', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('ignores a stale hydrated background after a newer storage change', async () => {
+        const backgroundSystem = await freshBackgroundSystem();
+        backgroundSystem.settings = { ...backgroundSystem.settings, type: 'files' };
+        let resolveFirstHydration;
+        vi.spyOn(backgroundSystem, '_hydrateStoredBackground').mockImplementation((stored) => {
+            if (stored.id === 'first') {
+                return new Promise((resolve) => {
+                    resolveFirstHydration = resolve;
+                });
+            }
+            return Promise.resolve(stored);
+        });
+        const applySpy = vi.spyOn(backgroundSystem, '_applyBackgroundInternal').mockResolvedValue();
+
+        const firstChange = backgroundSystem._handleLocalStorageChange({
+            currentBackground: { newValue: { id: 'first', urls: { full: 'blob:first' } } }
+        });
+        const latestChange = backgroundSystem._handleLocalStorageChange({
+            currentBackground: { newValue: { id: 'latest', urls: { full: 'blob:latest' } } }
+        });
+        await latestChange;
+        resolveFirstHydration({ id: 'first', urls: { full: 'blob:first' } });
+        await firstChange;
+
+        expect(backgroundSystem.currentBackground.id).toBe('latest');
+        expect(applySpy).toHaveBeenCalledTimes(1);
+        expect(applySpy.mock.calls[0][0].id).toBe('latest');
+
+        backgroundSystem.destroy();
     });
 });

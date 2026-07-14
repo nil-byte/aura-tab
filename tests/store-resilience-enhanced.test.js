@@ -132,11 +132,59 @@ describe('Storage change handling', () => {
 
         store.destroy?.();
     });
+
+    it('serializes storage reloads so older reads cannot finish last', async () => {
+        seedItems(['qlink_reload']);
+        const store = await freshStore();
+        await store.init();
+        let releaseFirstReload;
+        const loadSpy = vi.spyOn(store, 'loadData')
+            .mockImplementationOnce(() => new Promise((resolve) => {
+                releaseFirstReload = resolve;
+            }))
+            .mockResolvedValueOnce();
+
+        store._reloadDataFromStorage();
+        store._reloadDataFromStorage();
+        await vi.waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(1));
+
+        releaseFirstReload();
+        await vi.waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(2));
+
+        loadSpy.mockRestore();
+        store.destroy?.();
+    });
 });
 
 describe('Dock pin snapshot validation', () => {
     const SETTINGS_ID = '__SYSTEM_SETTINGS__';
     const PHOTOS_ID = '__SYSTEM_PHOTOS__';
+
+    it('keeps dock reads free of persistence side effects', async () => {
+        const store = await freshStore();
+        store.dockPins = ['qlink_missing'];
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        chrome.storage.sync.set.mockClear();
+
+        expect(store.getDockItems()).toEqual([]);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+        store.destroy?.();
+    });
+
+    it('reconciles invalid dock pins during initialization', async () => {
+        seedItems(['qlink_valid'], { dockPins: ['qlink_missing', 'qlink_valid'] });
+
+        const store = await freshStore();
+        await store.init();
+
+        await vi.waitFor(() => {
+            expect(getStorageData('sync').quicklinksDockPins).toEqual(['qlink_valid']);
+        });
+        expect(store.dockPins).toEqual(['qlink_valid']);
+        store.destroy?.();
+    });
 
     it('should allow pinning folder child when child exists in committed snapshot', async () => {
         const folderId = 'qfolder_pin_snapshot_ok';

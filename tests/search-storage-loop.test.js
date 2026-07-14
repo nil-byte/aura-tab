@@ -28,6 +28,7 @@ describe('search storage state flow', () => {
         search?.destroy?.();
         search = null;
         document.body.innerHTML = '';
+        vi.restoreAllMocks();
     });
 
     it('does not write storage while applying the saved search engine during init', async () => {
@@ -62,15 +63,49 @@ describe('search storage state flow', () => {
         expect(search.currentEngine).toBe('bing');
     });
 
-    it('does not let an older saved preference read overwrite a newer user choice', async () => {
+    it('does not let an older saved preference read overwrite a newer storage event', async () => {
         mountSearchDom();
         setStorageData({ preferredSearchEngine: 'google' }, 'sync');
 
-        const rawGet = chrome.storage.sync.get.bind(chrome.storage.sync);
-        let resolveSavedRead;
-        vi.spyOn(chrome.storage.sync, 'get').mockImplementation((keys) => new Promise((resolve) => {
-            resolveSavedRead = async () => resolve(await rawGet(keys));
-        }));
+        const rawGet = chrome.storage.sync.get.getMockImplementation();
+        let readsReleased = false;
+        const pendingReads = [];
+        vi.spyOn(chrome.storage.sync, 'get').mockImplementation(async (keys) => {
+            if (!readsReleased) {
+                await new Promise((resolve) => pendingReads.push(resolve));
+            }
+            return rawGet(keys);
+        });
+
+        const { initSearch } = await import('../scripts/domains/search.js');
+        search = initSearch();
+
+        triggerStorageChange({
+            preferredSearchEngine: {
+                oldValue: 'google',
+                newValue: 'bing'
+            }
+        }, 'sync');
+        readsReleased = true;
+        pendingReads.splice(0).forEach((resolve) => resolve());
+        await nextTick();
+
+        expect(search.currentEngine).toBe('bing');
+    });
+
+    it('does not let an older saved preference read overwrite a switcher selection', async () => {
+        mountSearchDom();
+        setStorageData({ preferredSearchEngine: 'google' }, 'sync');
+
+        const rawGet = chrome.storage.sync.get.getMockImplementation();
+        let readsReleased = false;
+        const pendingReads = [];
+        vi.spyOn(chrome.storage.sync, 'get').mockImplementation(async (keys) => {
+            if (!readsReleased) {
+                await new Promise((resolve) => pendingReads.push(resolve));
+            }
+            return rawGet(keys);
+        });
 
         const { browserServices } = await import('../scripts/platform/browser-services.js');
         const services = {
@@ -86,9 +121,11 @@ describe('search storage state flow', () => {
 
         const { initSearch } = await import('../scripts/domains/search.js');
         search = initSearch(services);
+        const bingIndex = search.engineBtns.findIndex((button) => button.dataset.engine === 'bing');
 
-        search.setSearchEngine('bing');
-        await resolveSavedRead();
+        await search.selectEngine(bingIndex);
+        readsReleased = true;
+        pendingReads.splice(0).forEach((resolve) => resolve());
         await nextTick();
 
         expect(search.currentEngine).toBe('bing');

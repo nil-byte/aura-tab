@@ -54,8 +54,14 @@ describe("settings-general-ui-defaults", () => {
     expect(mocks.createSettingsBuilder).toHaveBeenCalledTimes(1);
 
     const [, config] = mocks.createSettingsBuilder.mock.calls[0];
+    const sectionTitles = config.sections.map((section) => section.titleKey);
     const rows = config.sections.flatMap((section) => section.rows || []);
 
+    expect(sectionTitles).toEqual([
+      "settingsLanguageSection",
+      "settingsUiSection",
+      "settingsLaunchpadDensity",
+    ]);
     expect(getRowById(rows, "macShowRefreshBtn")?.defaultValue).toBe(
       bgDefaults.showRefreshButton,
     );
@@ -80,5 +86,27 @@ describe("settings-general-ui-defaults", () => {
     expect(getRowById(rows, "macSearchOpenNewTab")?.defaultValue).toBe(
       SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab,
     );
+    expect(rows.some((row) => row.controlHtml?.includes("macGridCols"))).toBe(
+      true,
+    );
+    expect(rows.some((row) => row.controlHtml?.includes("macGridRows"))).toBe(
+      true,
+    );
+
+    const launchpadDensitySection = config.sections.find(
+      (section) => section.titleKey === "settingsLaunchpadDensity",
+    );
+    const launchpadDensityRows = launchpadDensitySection?.rows || [];
+    expect(launchpadDensityRows).toHaveLength(2);
+    expect(
+      launchpadDensityRows.some((row) =>
+        row.controlHtml?.includes("macGridCols"),
+      ),
+    ).toBe(true);
+    expect(
+      launchpadDensityRows.some((row) =>
+        row.controlHtml?.includes("macGridRows"),
+      ),
+    ).toBe(true);
   });
 });
