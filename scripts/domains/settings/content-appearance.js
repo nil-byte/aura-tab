@@ -93,7 +93,7 @@ export function registerAppearanceContent(window) {
             <div class="mac-settings-section">
                 <h3 class="mac-settings-section-title" data-i18n="settingsBgSection"></h3>
                 <div class="mac-settings-section-content">
-                    <div class="mac-settings-row">
+                    <div class="mac-settings-row hidden">
                         <div class="mac-settings-row-label">
                             <span class="mac-settings-row-title" data-i18n="settingsBgSource"></span>
                         </div>
@@ -114,7 +114,7 @@ export function registerAppearanceContent(window) {
                     </div>
 
                     <!-- Auto Refresh -->
-                    <div class="mac-settings-row">
+                    <div class="mac-settings-row hidden">
                         <div class="mac-settings-row-label">
                             <span class="mac-settings-row-title" data-i18n="settingsBgInterval"></span>
                         </div>

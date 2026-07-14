@@ -7,6 +7,7 @@
 
 import { buildIconCacheKey, getFaviconUrlCandidates, setImageSrcWithFallback } from '../../shared/favicon.js';
 import { getInitial } from '../../shared/text.js';
+import { createTextIconContent, normalizeIconAppearance } from './icon-appearance.js';
 
 /**
  * Default icon size for favicon candidates
@@ -48,6 +49,37 @@ export function getCacheKeyForItem(url, customIconUrl = '') {
     return buildIconCacheKey(url, customIconUrl);
 }
 
+function createImageIconContent(item, classPrefix, iconContainer) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+
+    const customIconUrl = item.icon || '';
+    const itemUrl = item.url || '';
+    const urls = [customIconUrl, ...getFaviconUrlCandidates(itemUrl, { size: DEFAULT_ICON_SIZE })].filter(Boolean);
+
+    let fallbackNode = null;
+    const showFallback = () => {
+        if (fallbackNode) return;
+        img.style.display = 'none';
+        fallbackNode = createTextIconContent(item, classPrefix);
+        iconContainer.appendChild(fallbackNode);
+    };
+    setImageSrcWithFallback(img, urls, showFallback, {
+        cacheKey: getCacheKeyForItem(itemUrl, customIconUrl),
+        customIconUrl: customIconUrl || undefined,
+        pageUrl: customIconUrl ? undefined : itemUrl,
+        onPending: customIconUrl ? undefined : showFallback,
+        onResolved: () => {
+            fallbackNode?.remove();
+            fallbackNode = null;
+            img.style.display = '';
+        }
+    });
+
+    return img;
+}
+
 /**
  * Create an icon container with image and fallback support
  *
@@ -62,29 +94,13 @@ export function createIconElement(item, classPrefix) {
     const iconDiv = document.createElement('div');
     iconDiv.className = `${classPrefix}-icon`;
 
-    const img = document.createElement('img');
-    img.alt = '';
-    img.draggable = false;
+    const textAppearance = !item.icon ? normalizeIconAppearance(item.iconAppearance) : null;
+    if (textAppearance) {
+        iconDiv.appendChild(createTextIconContent(item, classPrefix, textAppearance));
+        return iconDiv;
+    }
 
-    const fallbackToInitial = () => {
-        img.style.display = 'none';
-        const fallback = document.createElement('span');
-        fallback.className = `${classPrefix}-icon-fallback`;
-        fallback.textContent = getIconInitial(item.title || item.url);
-        iconDiv.appendChild(fallback);
-    };
-
-    const customIconUrl = item.icon || '';
-    const urls = [customIconUrl, ...getFaviconUrlCandidates(item.url, { size: DEFAULT_ICON_SIZE })].filter(Boolean);
-    const cacheKey = getCacheKeyForItem(item.url, customIconUrl);
-
-    setImageSrcWithFallback(img, urls, fallbackToInitial, {
-        cacheKey,
-        customIconUrl: customIconUrl || undefined,
-        pageUrl: item.url
-    });
-
-    iconDiv.appendChild(img);
+    iconDiv.appendChild(createImageIconContent(item, classPrefix, iconDiv));
 
     return iconDiv;
 }
@@ -150,29 +166,13 @@ export function updateItemIcon(el, item, classPrefix) {
     // Clear existing content
     iconDiv.innerHTML = '';
 
-    const img = document.createElement('img');
-    img.alt = '';
-    img.draggable = false;
+    const textAppearance = !item.icon ? normalizeIconAppearance(item.iconAppearance) : null;
+    if (textAppearance) {
+        iconDiv.appendChild(createTextIconContent(item, classPrefix, textAppearance));
+        return;
+    }
 
-    const fallbackToInitial = () => {
-        img.style.display = 'none';
-        const fallback = document.createElement('span');
-        fallback.className = `${classPrefix}-icon-fallback`;
-        fallback.textContent = getIconInitial(item.title || item.url);
-        iconDiv.appendChild(fallback);
-    };
-
-    const customIconUrl = item.icon || '';
-    const urls = [customIconUrl, ...getFaviconUrlCandidates(item.url || '', { size: DEFAULT_ICON_SIZE })].filter(Boolean);
-    const cacheKey = getCacheKeyForItem(item.url || '', customIconUrl);
-
-    setImageSrcWithFallback(img, urls, fallbackToInitial, {
-        cacheKey,
-        customIconUrl: customIconUrl || undefined,
-        pageUrl: item.url || ''
-    });
-
-    iconDiv.appendChild(img);
+    iconDiv.appendChild(createImageIconContent(item, classPrefix, iconDiv));
 }
 
 /**

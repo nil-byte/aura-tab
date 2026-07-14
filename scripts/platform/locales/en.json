@@ -28,7 +28,6 @@
   "dialogUrl": "URL",
   "dialogUrlPlaceholder": "https://example.com",
   "dialogShowInDock": "Show in Dock",
-  "dialogCustomIcon": "Custom Icon",
   "dialogCustomIconPlaceholder": "https://example.com/icon.png",
   "dialogTags": "Tags",
   "dialogTagsPlaceholder": "Type tag and press Enter",
@@ -145,7 +144,6 @@
   "settingsLaunchpadDensity": "Launchpad layout density",
   "settingsLaunchpadColumns": "Cols",
   "settingsLaunchpadRows": "Rows",
-  "settingsDataSection": "Data",
   "localBackupSection": "Local Backup",
   "settingsDataImportExport": "Import / Export",
   "settingsDataExport": "Export",
@@ -295,5 +293,15 @@
   "toastFolderCreated": "Folder created",
   "aboutLinkGitHub": "GitHub",
   "aboutLinkHomepage": "Home",
-  "aboutLinkPrivacy": "Privacy Policy"
+  "aboutLinkPrivacy": "Privacy Policy",
+  "dialogIconModeAuto": "Auto",
+  "dialogIconModeCustom": "Image",
+  "dialogIconModeText": "Text",
+  "dialogIconAutoHint": "Uses the website icon and falls back to text when unavailable.",
+  "dialogIconText": "Display text",
+  "dialogIconCustomColor": "Custom color",
+  "settingsQuicklinksDockPosition": "Dock position",
+  "settingsQuicklinksDockPositionBottom": "Bottom",
+  "settingsQuicklinksDockPositionTop": "Top",
+  "settingsQuicklinksMagnifyBottomOnly": "Only applies to the bottom Dock"
 }

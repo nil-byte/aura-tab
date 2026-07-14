@@ -23,18 +23,57 @@ import {
     translateSyncDocChange
 } from './storage-model.js';
 import { assertSyncBudget } from './sync-budget.js';
+import { fetchWithTimeout } from '../shared/net.js';
 
 const api = globalThis.browser || null;
 if (!api) {
     throw new Error('Aura Tab requires a browser extension runtime');
 }
 const listenerMap = new WeakMap();
+const FAVICON_FETCH_TIMEOUT_MS = 3000;
+const FAVICON_MAX_RESOURCE_BYTES = 512 * 1024;
 const SYNC_MANAGED_DOC_KEYS = Object.freeze([
     SYNC_DOC_KEYS.appSettings,
     SYNC_DOC_KEYS.cloudConfig,
     SYNC_DOC_KEYS.quicklinksLayout
 ]);
 const LOCAL_MANAGED_DOC_KEYS = Object.freeze(Object.values(LOCAL_DOC_KEYS));
+
+async function fetchFaviconResource(url, { accept, contentTypePattern }) {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error('favicon_resource_invalid_url');
+    }
+
+    const response = await fetchWithTimeout(url, {
+        credentials: 'omit',
+        headers: { Accept: accept }
+    }, FAVICON_FETCH_TIMEOUT_MS);
+    if (!response.ok) {
+        throw new Error(`favicon_resource_fetch_failed:${response.status}`);
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentTypePattern.test(contentType)) {
+        throw new Error('favicon_resource_invalid_content_type');
+    }
+
+    const declaredSize = Number(response.headers.get('content-length') || 0);
+    if (declaredSize > FAVICON_MAX_RESOURCE_BYTES) {
+        throw new Error('favicon_resource_too_large');
+    }
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > FAVICON_MAX_RESOURCE_BYTES) {
+        throw new Error('favicon_resource_too_large');
+    }
+
+    return {
+        bytes,
+        contentType,
+        finalUrl: response.url || url
+    };
+}
 
 function isPlainObject(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -694,15 +733,32 @@ export const browserServices = Object.freeze({
         }
     }),
     favicon: Object.freeze({
-        async fetchPage(url, init = {}) {
-            const response = await fetch(url, {
-                credentials: 'omit',
-                ...init
+        async fetchPage(url) {
+            const resource = await fetchFaviconResource(url, {
+                accept: 'text/html,application/xhtml+xml',
+                contentTypePattern: /(?:text\/html|application\/xhtml\+xml)/i
             });
-            if (!response.ok) {
-                throw new Error(`favicon_page_fetch_failed:${response.status}`);
-            }
-            return response.text();
+            return {
+                text: new TextDecoder().decode(resource.bytes),
+                finalUrl: resource.finalUrl
+            };
+        },
+        async fetchManifest(url) {
+            const resource = await fetchFaviconResource(url, {
+                accept: 'application/manifest+json,application/json',
+                contentTypePattern: /(?:application\/manifest\+json|application\/json)/i
+            });
+            return {
+                text: new TextDecoder().decode(resource.bytes),
+                finalUrl: resource.finalUrl
+            };
+        },
+        async fetchImage(url) {
+            const resource = await fetchFaviconResource(url, {
+                accept: 'image/*',
+                contentTypePattern: /^image\//i
+            });
+            return new Blob([resource.bytes], { type: resource.contentType });
         }
     }),
     runtime: Object.freeze({

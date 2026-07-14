@@ -1,4 +1,46 @@
 {
+  "3.5.3": {
+    "en": [
+      "Dock: You can now place Quick Links at the top or bottom of the page",
+      "Quick Links: Added text icons, custom colors, and more reliable site icon updates",
+      "Backgrounds: Improved reliability when refreshing and managing local images",
+      "Settings: Improved backup, restore, and cross-window updates",
+      "Cleanup: Removed the obsolete custom toolbar icon option"
+    ],
+    "zh_CN": [
+      "Dock：快速链接现在可以放在页面顶部或底部",
+      "快速链接：新增文字图标、自定义颜色，并改善网站图标更新效果",
+      "背景：刷新和管理本地图片时更加稳定",
+      "设置：优化备份、恢复和多窗口同步体验",
+      "整理：移除已废弃的自定义工具栏图标选项"
+    ],
+    "zh_TW": [
+      "Dock：快速連結現在可以放在頁面頂部或底部",
+      "快速連結：新增文字圖示、自訂顏色，並改善網站圖示更新效果",
+      "背景：重新整理和管理本機圖片時更加穩定",
+      "設定：優化備份、還原和多視窗同步體驗",
+      "整理：移除已廢棄的自訂工具列圖示選項"
+    ],
+    "moreUrl": ""
+  },
+  "3.5.2": {
+    "en": [
+      "Settings: Reorganized General and Dock options so interface, Launchpad density, and Dock appearance controls are grouped more clearly",
+      "Confirm Dialog: Fixed destructive confirmation dialogs appearing visually transparent over Settings and other overlays",
+      "Stepper Controls: Fixed plus/minus steppers so decrement, value, and increment columns are visually centered"
+    ],
+    "zh_CN": [
+      "设置：重新整理通用与 Dock 选项分组，让界面设置、启动台布局密度与 Dock 外观控制更清晰",
+      "确认对话框：修复删除等确认框在设置窗口和其他浮层上出现视觉透底的问题",
+      "步进控件：修复加减按钮左右宽度不均，列、数值与行等控件现在视觉居中"
+    ],
+    "zh_TW": [
+      "設定：重新整理通用與 Dock 選項分組，讓介面設定、啟動台佈局密度與 Dock 外觀控制更清楚",
+      "確認對話框：修復刪除等確認框在設定視窗和其他浮層上出現視覺透底的問題",
+      "步進控制項：修復加減按鈕左右寬度不均，列、數值與行等控制項現在視覺置中"
+    ],
+    "moreUrl": ""
+  },
   "3.5.1": {
     "en": [
       "Launchpad: Added smoother circular page transitions and kept wrap clones out of focus and item selectors",
@@ -69,19 +111,16 @@
     "en": [
       "Background Sources: Added Bing with market-aware daily refresh and no API key requirement",
       "Shortcut Manager: Added configurable keyboard shortcuts for Focus Search and Open Launchpad",
-      "Bookmark Import Safety: Added sync quota precheck and clearer failure states to avoid partial data writes",
       "Photos Gallery: Added Bing category and improved remote thumbnail/favorites ordering behavior"
     ],
     "zh_CN": [
       "背景图源：新增 Bing，按市场区域每日刷新且无需 API Key",
       "快捷键管理：新增“聚焦搜索”和“打开启动台”的可配置快捷键",
-      "书签导入安全性：新增同步配额预检与更清晰失败状态，避免部分数据写入",
       "图库改进：新增 Bing 分类并优化远程缩略图与收藏排序行为"
     ],
     "zh_TW": [
       "背景圖源：新增 Bing，依市場區域每日重新整理且不需 API Key",
       "快捷鍵管理：新增「聚焦搜尋」與「開啟啟動台」可設定快捷鍵",
-      "書籤匯入安全性：新增同步配額預檢與更清晰失敗狀態，避免部分資料寫入",
       "圖庫改進：新增 Bing 分類並優化遠端縮圖與收藏排序行為"
     ],
     "moreUrl": ""

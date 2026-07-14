@@ -13,10 +13,9 @@ export function getFaviconUrlCandidates(pageUrl, { size: _size = 64 } = {}) {
   const candidates = [];
   try {
     const origin = new URL(normalizedUrl).origin;
+    candidates.push(`${origin}/apple-touch-icon.png`);
     candidates.push(`${origin}/favicon.ico`);
     candidates.push(`${origin}/favicon.png`);
-    candidates.push(`${origin}/apple-touch-icon.png`);
-    candidates.push(`${origin}/apple-touch-icon-precomposed.png`);
   } catch {
   }
   return [...new Set(candidates.filter(Boolean))];
@@ -31,7 +30,9 @@ export function setImageSrcWithFallback(img, urls, onExhausted, options = {}) {
     customIconUrl, 
     enableCache = true,
     cacheMode = 'read-write',
-    pageUrl
+    pageUrl,
+    onPending,
+    onResolved
   } = options;
   if (!img) return;
   const effectiveCacheKey = String(cacheKey || '').trim();
@@ -39,14 +40,17 @@ export function setImageSrcWithFallback(img, urls, onExhausted, options = {}) {
   if (effectiveCacheMode !== 'disabled' && effectiveCacheKey) {
     _loadIconWithCache(img, urls, onExhausted, { 
       minPx, skipSvg, skipSmall, desiredPx, cacheKey: effectiveCacheKey, customIconUrl, pageUrl,
+      onPending, onResolved,
       cacheMode: effectiveCacheMode
     });
     return;
   }
-  _loadIconWithFallback(img, urls, onExhausted, { minPx, skipSvg, skipSmall, desiredPx, pageUrl });
+  _loadIconWithFallback(img, urls, onExhausted, {
+    minPx, skipSvg, skipSmall, desiredPx, pageUrl, onPending, onResolved
+  });
 }
 const _loadingTokens = new WeakMap();
-async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skipSmall, desiredPx, cacheKey, customIconUrl, pageUrl, cacheMode = 'read-write' }) {
+async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skipSmall, desiredPx, cacheKey, customIconUrl, pageUrl, onPending, onResolved, cacheMode = 'read-write' }) {
   const token = Symbol('loadToken');
   _loadingTokens.set(img, token);
   const isTokenValid = () => _loadingTokens.get(img) === token;
@@ -58,18 +62,20 @@ async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skip
     if (!isTokenValid()) return;
     if (!customIconUrl && iconCache.isInNegativeCache(cacheKey)) {
       _loadIconWithFallback(img, urls, onExhausted, {
-        minPx, skipSvg, skipSmall, desiredPx, pageUrl
+        minPx, skipSvg, skipSmall, desiredPx, pageUrl, onPending, onResolved
       });
       return;
     }
     const entry = await iconCache.get(cacheKey);
     if (!isTokenValid()) return;
     let cacheValid = false;
+    let needsRefresh = false;
     if (entry && _isValidCacheEntry(entry)) {
       if (customIconUrl) {
         cacheValid = entry.sourceUrl && _urlsMatch(entry.sourceUrl, customIconUrl);
       } else {
         cacheValid = true;
+        needsRefresh = iconCache.isStale(entry);
       }
     }
     if (cacheValid && entry) {
@@ -83,7 +89,7 @@ async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skip
         }
         if (!isTokenValid()) return;
         _loadIconWithFallback(img, urls, onExhausted, {
-          minPx, skipSvg, skipSmall, desiredPx, pageUrl,
+          minPx, skipSvg, skipSmall, desiredPx, pageUrl, onPending, onResolved,
           onSuccess: (canWriteCache && !customIconUrl) ? (loadedUrl) => {
             if (isTokenValid() && loadedUrl) {
               _fetchAndCacheIcon(cacheKey, loadedUrl);
@@ -98,12 +104,16 @@ async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skip
         handleCachedBlobError();
         return;
       }
+      onResolved?.();
+      if (needsRefresh && canWriteCache) {
+        _refreshCacheFromCandidates(cacheKey, customIconUrl ? [customIconUrl] : urls);
+      }
       return;
     }
     if (customIconUrl && canWriteCache) {
       if (!isCacheableCustomIcon) {
         _loadIconWithFallback(img, urls, onExhausted, {
-          minPx, skipSvg, skipSmall, desiredPx, pageUrl
+          minPx, skipSvg, skipSmall, desiredPx, pageUrl, onPending, onResolved
         });
         return;
       }
@@ -114,13 +124,13 @@ async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skip
       }
       if (!isTokenValid()) return;
       _loadIconWithFallback(img, urls, onExhausted, {
-        minPx, skipSvg, skipSmall, desiredPx, pageUrl
+        minPx, skipSvg, skipSmall, desiredPx, pageUrl, onPending, onResolved
       });
       return;
     }
     if (!isTokenValid()) return;
     _loadIconWithFallback(img, urls, onExhausted, {
-      minPx, skipSvg, skipSmall, desiredPx, pageUrl,
+      minPx, skipSvg, skipSmall, desiredPx, pageUrl, onPending, onResolved,
       onSuccess: canWriteCache ? (loadedUrl) => {
         if (loadedUrl) {
           iconCache.removeFromNegativeCache(cacheKey);
@@ -134,8 +144,20 @@ async function _loadIconWithCache(img, urls, onExhausted, { minPx, skipSvg, skip
   } catch (error) {
     if (!isTokenValid()) return;
     console.warn('[favicon] Cache error, falling back:', error);
-    _loadIconWithFallback(img, urls, onExhausted, { minPx, skipSvg, skipSmall, desiredPx, pageUrl });
+    _loadIconWithFallback(img, urls, onExhausted, {
+      minPx, skipSvg, skipSmall, desiredPx, pageUrl, onPending, onResolved
+    });
   }
+}
+async function _refreshCacheFromCandidates(cacheKey, urls) {
+  for (const url of [...new Set((urls || []).filter(Boolean))]) {
+    const blob = await _fetchAndCacheIcon(cacheKey, url);
+    if (blob) {
+      iconCache.removeFromNegativeCache(cacheKey);
+      return blob;
+    }
+  }
+  return null;
 }
 const _objectUrlRegistry = {
   urls: new Map(),
@@ -289,17 +311,12 @@ function _isValidCacheEntry(entry) {
   }
   return typeof entry.size === 'number' && entry.size > 0;
 }
-async function _fetchAndCacheIcon(cacheKey, url) {
+async function _fetchAndCacheIcon(cacheKey, url, metadata = {}) {
   if (!cacheKey || !url) return null;
   try {
-    const response = await fetch(url, {
-      credentials: 'omit',
-      headers: { Accept: 'image/*' }
-    });
-    if (!response.ok) return null;
-    const blob = await response.blob();
+    const blob = await browserServices.favicon.fetchImage(url);
     if (!blob) return null;
-    const success = await iconCache.set(cacheKey, blob, url);
+    const success = await iconCache.set(cacheKey, blob, url, metadata);
     return success ? blob : null;
   } catch (error) {
     if (!_isExpectedError(error)) {
@@ -325,33 +342,85 @@ function _isExpectedError(error) {
          msg.includes('Could not establish connection') ||
          msg.includes('Extension context invalidated');
 }
-async function _discoverPageFaviconCandidates(pageUrl) {
+
+function toHttpUrl(value, baseUrl) {
+  try {
+    const url = new URL(value, baseUrl);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function getSizeHint(value) {
+  if (typeof value !== 'string') return 0;
+  return value.split(/\s+/).reduce((largest, token) => {
+    const match = /^(\d+)x(\d+)$/i.exec(token);
+    return match ? Math.max(largest, Number(match[1]), Number(match[2])) : largest;
+  }, 0);
+}
+
+export async function discoverFaviconUrlCandidates(pageUrl) {
   const normalized = safeUrl(pageUrl);
   if (!normalized) return [];
 
   try {
-    const html = await browserServices.favicon.fetchPage(normalized);
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const links = Array.from(doc.querySelectorAll('link[rel]'));
+    const page = await browserServices.favicon.fetchPage(normalized);
+    const pageBaseUrl = page?.finalUrl || normalized;
+    const doc = new DOMParser().parseFromString(page?.text || '', 'text/html');
     const discovered = [];
+    const manifests = [];
 
-    for (const link of links) {
-      const rel = String(link.getAttribute('rel') || '').toLowerCase();
-      if (!/(icon|apple-touch-icon|mask-icon)/.test(rel)) continue;
-      const href = String(link.getAttribute('href') || '').trim();
-      if (!href) continue;
+    for (const link of doc.querySelectorAll('link[href]')) {
+      const rels = String(link.getAttribute('rel') || '').toLowerCase().split(/\s+/).filter(Boolean);
+      const url = toHttpUrl(link.getAttribute('href'), pageBaseUrl);
+      if (!url) continue;
+      if (rels.includes('manifest')) {
+        manifests.push(url);
+        continue;
+      }
+      const sourceKind = rels.includes('icon')
+        ? 'html-icon'
+        : (rels.includes('apple-touch-icon') ? 'apple-touch' : '');
+      if (!sourceKind) continue;
+      discovered.push({
+        url,
+        sourceKind,
+        sizeHint: getSizeHint(link.getAttribute('sizes') || '')
+      });
+    }
+
+    for (const manifestUrl of [...new Set(manifests)]) {
       try {
-        discovered.push(new URL(href, normalized).toString());
+        const response = await browserServices.favicon.fetchManifest(manifestUrl);
+        const manifest = JSON.parse(response?.text || '');
+        const manifestBaseUrl = response?.finalUrl || manifestUrl;
+        if (!Array.isArray(manifest?.icons)) continue;
+        for (const icon of manifest.icons) {
+          const purpose = typeof icon?.purpose === 'string' ? icon.purpose.toLowerCase() : '';
+          if (purpose.split(/\s+/).includes('monochrome')) continue;
+          const url = toHttpUrl(icon?.src, manifestBaseUrl);
+          if (!url) continue;
+          discovered.push({
+            url,
+            sourceKind: 'manifest',
+            sizeHint: getSizeHint(icon?.sizes || '')
+          });
+        }
       } catch {
       }
     }
 
-    return [...new Set(discovered)];
+    return [...new Map(
+      discovered
+        .sort((a, b) => b.sizeHint - a.sizeHint)
+        .map((candidate) => [candidate.url, candidate])
+    ).values()].map((candidate) => candidate.url);
   } catch {
     return [];
   }
 }
-function _loadIconWithFallback(img, urls, onExhausted, { minPx = 32, skipSvg = false, skipSmall = true, desiredPx, pageUrl, onSuccess, onFailed } = {}) {
+function _loadIconWithFallback(img, urls, onExhausted, { minPx = 32, skipSvg = false, skipSmall = true, desiredPx, pageUrl, onSuccess, onFailed, onPending, onResolved } = {}) {
   if (!img) return;
   const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
   let effectiveMinPx = Number(minPx) || 0;
@@ -403,7 +472,8 @@ function _loadIconWithFallback(img, urls, onExhausted, { minPx = 32, skipSvg = f
     }
     if (!discoveryStarted && pageUrl) {
       discoveryStarted = true;
-      void _discoverPageFaviconCandidates(pageUrl).then((discovered) => {
+      onPending?.();
+      void discoverFaviconUrlCandidates(pageUrl).then((discovered) => {
         const merged = [...new Set([...discovered, ...rawList])];
         if (merged.length > rawList.length) {
           rawList = merged;
@@ -439,6 +509,7 @@ function _loadIconWithFallback(img, urls, onExhausted, { minPx = 32, skipSvg = f
     anySuccess = true;
     img.style.visibility = '';
     cleanup();
+    onResolved?.();
     if (onSuccess && img.src) {
       onSuccess(img.src);
     }

@@ -3,6 +3,7 @@ import { patchSyncSettings } from "../../platform/settings-repo.js";
 import {
   clampQuicklinksMagnifyScale,
   normalizeQuicklinksStyle,
+  normalizeQuicklinksDockPosition,
   QUICKLINKS_BOUNDS,
   QUICKLINKS_SYNC_DEFAULTS,
   QUICKLINKS_SYNC_KEYS,
@@ -23,6 +24,10 @@ const STYLE_OPTIONS = [
   { value: "large", labelKey: "settingsQuicklinksStyleLarge" },
   { value: "medium", labelKey: "settingsQuicklinksStyleMedium" },
   { value: "small", labelKey: "settingsQuicklinksStyleSmall" },
+];
+const POSITION_OPTIONS = [
+  { value: "bottom", labelKey: "settingsQuicklinksDockPositionBottom" },
+  { value: "top", labelKey: "settingsQuicklinksDockPositionTop" },
 ];
 
 const STEPPER_CONFIGS = [
@@ -53,6 +58,9 @@ export function registerDockContent(window) {
   window.registerContentRenderer("dock", (container) => {
     const builder = createSettingsBuilder(container, {
       sections: createSections(),
+      onAfterLoad: ({ builder: loadedBuilder, storage }) => {
+        updateMagnifyAvailability(loadedBuilder, storage?.sync?.[KEYS.dockPosition]);
+      },
     });
     void builder.init();
   });
@@ -83,6 +91,17 @@ function createSections() {
         fromInput: normalizeQuicklinksStyle,
         options: STYLE_OPTIONS,
       },
+      {
+        type: "select",
+        id: "macQuicklinksDockPosition",
+        labelKey: "settingsQuicklinksDockPosition",
+        storageKey: KEYS.dockPosition,
+        defaultValue: DEFAULTS[KEYS.dockPosition],
+        toInput: normalizeQuicklinksDockPosition,
+        fromInput: normalizeQuicklinksDockPosition,
+        options: POSITION_OPTIONS,
+        onChange: ({ builder, value }) => updateMagnifyAvailability(builder, value),
+      },
       createStepperRow(STEPPER_CONFIGS[0]),
       createToggleRow(
         "macQuicklinksShowBackdrop",
@@ -102,11 +121,21 @@ function createSections() {
         valueId: "macMagnifyValue",
         formatValue: (value) => `${value}%`,
         controlStyle: "flex: 1; max-width: 200px;",
+        rowId: "macMagnifyScaleRow",
+        descKey: "settingsQuicklinksMagnifyBottomOnly",
         toInput: clampQuicklinksMagnifyScale,
         fromInput: clampQuicklinksMagnifyScale,
       },
     ]),
   ];
+}
+
+function updateMagnifyAvailability(builder, position) {
+  const isTop = normalizeQuicklinksDockPosition(position) === "top";
+  const slider = builder.getById("macMagnifyScale");
+  const row = builder.getById("macMagnifyScaleRow");
+  if (slider) slider.disabled = isTop;
+  row?.classList.toggle("is-position-disabled", isTop);
 }
 
 function section(titleKey, rows) {

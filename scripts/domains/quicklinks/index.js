@@ -5,11 +5,17 @@ import { dock } from './dock.js';
 import { launchpad } from './launchpad.js';
 import { contextMenu } from './context-menu.js';
 import { t } from '../../platform/i18n.js';
-import { buildIconCacheKey, getFaviconUrlCandidates, setImageSrcWithFallback } from '../../shared/favicon.js';
+import {
+    buildIconCacheKey,
+    discoverFaviconUrlCandidates,
+    getFaviconUrlCandidates,
+    setImageSrcWithFallback
+} from '../../shared/favicon.js';
 import { modalLayer } from '../../platform/modal-layer.js';
 import { iconCache } from '../../platform/icon-cache.js';
 import { DisposableComponent, createDebounce } from '../../platform/lifecycle.js';
 import { getInitial, isValidQuicklinkUrl, normalizeUrlForNavigation } from '../../shared/text.js';
+import { ICON_PALETTE, createTextIconContent, normalizeCustomIconColor, normalizeIconAppearance, resolveIconColor, resolveIconMode, truncateIconText } from './icon-appearance.js';
 
 const MODAL_ID = 'quicklink-dialog';
 
@@ -32,7 +38,9 @@ class QuickLinksApp extends DisposableComponent {
             isEditing: false,
             editingId: null,
             source: null,  // 'launchpad' | 'dock' | null
-            tags: []  // Current tags in editing
+            tags: [],
+            iconMode: 'auto',
+            iconColor: 'slate'
         };
 
         this._debouncedPreview = createDebounce(() => this._updatePreviewIcon(), 500);
@@ -64,6 +72,7 @@ class QuickLinksApp extends DisposableComponent {
         this.refs = {
             dialogOverlay: byId('quicklinkDialogOverlay'),
             dialogClose: byId('quicklinkDialogClose'),
+            cancelBtn: byId('quicklinkCancelBtn'),
             saveBtn: byId('quicklinkSaveBtn'),
             deleteBtn: byId('quicklinkDeleteBtn'),
             dialogTitle: byId('quicklinkDialogTitle'),
@@ -71,6 +80,10 @@ class QuickLinksApp extends DisposableComponent {
             titleInput: byId('quicklinkTitleInput'),
             urlInput: byId('quicklinkUrlInput'),
             iconInput: byId('quicklinkIconInput'),
+            iconTextInput: byId('quicklinkIconTextInput'),
+            iconMode: byId('quicklinkIconMode'),
+            colorWell: byId('quicklinkColorWell'),
+            customColorInput: byId('quicklinkCustomColorInput'),
             dockCheckbox: byId('quicklinkDockCheckbox'),
             previewIcon: byId('quicklinkPreviewIcon'),
             refreshIconRow: byId('quicklinkRefreshIconRow'),
@@ -92,6 +105,10 @@ class QuickLinksApp extends DisposableComponent {
 
         if (this.refs.dialogClose) {
             this._events.add(this.refs.dialogClose, 'click', () => this.closeDialog());
+        }
+
+        if (this.refs.cancelBtn) {
+            this._events.add(this.refs.cancelBtn, 'click', () => this.closeDialog());
         }
 
         if (this.refs.saveBtn) {
@@ -120,6 +137,19 @@ class QuickLinksApp extends DisposableComponent {
             this._events.add(iconInput, 'blur', () => this._updatePreviewIcon());
             this._events.add(iconInput, 'input', () => this._debouncedPreview.call());
         }
+        this._events.add(this.refs.iconMode, 'click', (event) => {
+            const button = event.target.closest('[data-mode]');
+            if (button) this._setIconMode(button.dataset.mode);
+        });
+        this._events.add(this.refs.iconTextInput, 'input', () => this._updatePreviewIcon());
+        this._events.add(this.refs.colorWell, 'click', () => {
+            const color = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.slate;
+            if (this.refs.customColorInput) this.refs.customColorInput.value = color;
+            this.refs.customColorInput?.click();
+        });
+        this._events.add(this.refs.customColorInput, 'input', (event) => {
+            this._setCustomColor(event.target.value, { updateNative: false });
+        });
 
         const tagsInput = this.refs.tagsInput;
         if (tagsInput) {
@@ -159,6 +189,11 @@ class QuickLinksApp extends DisposableComponent {
         this.editState.isEditing = Boolean(link && link._id);
         this.editState.editingId = link ? link._id : null;
         this.editState.source = source;
+        const appearance = !link?.icon ? normalizeIconAppearance(link?.iconAppearance) : null;
+        this.editState.iconMode = resolveIconMode(link || {});
+        this.editState.iconColor = appearance?.color || 'slate';
+        const customColor = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.slate;
+        if (this.refs.customColorInput) this.refs.customColorInput.value = customColor;
 
         const rawTags = link && Array.isArray(link.tags) ? link.tags : [];
         const nextTags = [];
@@ -189,6 +224,9 @@ class QuickLinksApp extends DisposableComponent {
         if (titleInput) titleInput.value = link ? link.title : '';
         if (urlInput) urlInput.value = link ? link.url : '';
         if (iconInput) iconInput.value = link ? (link.icon || '') : '';
+        if (this.refs.iconTextInput) this.refs.iconTextInput.value = appearance?.text || '';
+        this._syncColorWell();
+        this._setIconMode(this.editState.iconMode, false);
 
         if (dockCheckbox) {
             if (link && link._id) {
@@ -232,6 +270,8 @@ class QuickLinksApp extends DisposableComponent {
         this.editState.editingId = null;
         this.editState.source = null;
         this.editState.tags = [];
+        this.editState.iconMode = 'auto';
+        this.editState.iconColor = 'slate';
 
         if (wasFromLaunchpad) {
             launchpad.resumeFromPaused();
@@ -245,6 +285,16 @@ class QuickLinksApp extends DisposableComponent {
             urlInput.removeAttribute('aria-invalid');
             urlInput.classList.remove('quicklink-input-invalid');
         }
+    }
+
+    _setCustomColor(value, { updateNative = true } = {}) {
+        const color = normalizeCustomIconColor(value);
+        if (!color) return false;
+        this.editState.iconColor = color;
+        if (updateNative && this.refs.customColorInput) this.refs.customColorInput.value = color;
+        this._syncColorWell();
+        this._updatePreviewIcon();
+        return true;
     }
 
     _setUrlInvalid(message) {
@@ -261,7 +311,11 @@ class QuickLinksApp extends DisposableComponent {
 
         const title = titleInput?.value.trim() || '';
         let url = urlInput?.value.trim() || '';
-        const icon = iconInput?.value.trim() || '';
+        const icon = this.editState.iconMode === 'custom' ? (iconInput?.value.trim() || '') : '';
+        const text = truncateIconText(this.refs.iconTextInput?.value, 2);
+        const iconAppearance = this.editState.iconMode === 'text'
+            ? { mode: 'text', text: text || this._getInitial(title || url || '?'), color: this.editState.iconColor }
+            : undefined;
 
         this._clearUrlValidation();
 
@@ -285,6 +339,7 @@ class QuickLinksApp extends DisposableComponent {
                     title: title || this._getTitleFromUrl(url),
                     url,
                     icon,
+                    iconAppearance,
                     tags: this.editState.tags
                 });
 
@@ -301,6 +356,7 @@ class QuickLinksApp extends DisposableComponent {
                     title: title || this._getTitleFromUrl(url),
                     url,
                     icon,
+                    iconAppearance,
                     tags: this.editState.tags
                 });
 
@@ -343,7 +399,7 @@ class QuickLinksApp extends DisposableComponent {
         }
 
         const normalizedUrl = this._normalizeUrl(url);
-        const customIconUrl = iconInput?.value.trim() || '';
+        const customIconUrl = this.editState.iconMode === 'custom' ? (iconInput?.value.trim() || '') : '';
         const cacheKey = buildIconCacheKey(normalizedUrl, customIconUrl);
 
         if (!cacheKey) {
@@ -363,11 +419,9 @@ class QuickLinksApp extends DisposableComponent {
             await iconCache.init();
             iconCache.removeFromNegativeCache(cacheKey);
 
-            const urls = customIconUrl
-                ? [customIconUrl]
-                : getFaviconUrlCandidates(normalizedUrl, { size: 64 });
-
-            const success = await iconCache.refreshIcon(cacheKey, urls);
+            const success = customIconUrl
+                ? await iconCache.refreshIcon(cacheKey, [customIconUrl])
+                : await this._discoverAndCacheIcon(cacheKey, normalizedUrl);
 
             if (success) {
                 toast(t('iconCacheRefreshed'));
@@ -394,7 +448,7 @@ class QuickLinksApp extends DisposableComponent {
 
         const url = urlInput?.value.trim();
         const title = titleInput?.value.trim();
-        const customIcon = iconInput?.value.trim();
+        const customIcon = this.editState.iconMode === 'custom' ? iconInput?.value.trim() : '';
 
         const oldImg = previewIcon.querySelector('img');
         if (oldImg?.src?.startsWith('blob:')) {
@@ -405,6 +459,16 @@ class QuickLinksApp extends DisposableComponent {
 
         previewIcon.innerHTML = '';
 
+        if (this.editState.iconMode === 'text') {
+            const appearance = {
+                mode: 'text',
+                text: truncateIconText(this.refs.iconTextInput?.value, 2) || this._getInitial(title || url || '?'),
+                color: this.editState.iconColor
+            };
+            previewIcon.appendChild(createTextIconContent({ title, url }, 'preview', appearance));
+            return;
+        }
+
         const normalizedUrl = url ? this._normalizeUrl(url) : '';
         const urls = [customIcon, ...getFaviconUrlCandidates(normalizedUrl, { size: 64 })].filter(Boolean);
 
@@ -412,17 +476,19 @@ class QuickLinksApp extends DisposableComponent {
             const img = document.createElement('img');
             img.alt = '';
 
+            let fallbackNode = null;
             const fallbackToInitial = () => {
+                if (fallbackNode) return;
                 if (img.src?.startsWith('blob:')) {
                     try {
                         URL.revokeObjectURL(img.src);
                     } catch { /* revokeObjectURL may fail for non-blob URLs */ }
                 }
                 img.style.display = 'none';
-                const fallback = document.createElement('span');
-                fallback.className = 'preview-fallback';
-                fallback.textContent = this._getInitial(title || url || '?');
-                previewIcon.appendChild(fallback);
+                fallbackNode = document.createElement('span');
+                fallbackNode.className = 'preview-fallback';
+                fallbackNode.textContent = this._getInitial(title || url || '?');
+                previewIcon.appendChild(fallbackNode);
             };
 
             const cacheKey = buildIconCacheKey(normalizedUrl, customIcon || '');
@@ -430,7 +496,13 @@ class QuickLinksApp extends DisposableComponent {
                 cacheKey,
                 customIconUrl: customIcon || undefined,
                 cacheMode: 'read-only',
-                pageUrl: normalizedUrl
+                pageUrl: customIcon ? undefined : normalizedUrl,
+                onPending: customIcon ? undefined : fallbackToInitial,
+                onResolved: () => {
+                    fallbackNode?.remove();
+                    fallbackNode = null;
+                    img.style.display = '';
+                }
             });
             previewIcon.appendChild(img);
             return;
@@ -440,6 +512,24 @@ class QuickLinksApp extends DisposableComponent {
         fallback.className = 'preview-fallback';
         fallback.textContent = this._getInitial(title || '?');
         previewIcon.appendChild(fallback);
+    }
+
+    _setIconMode(mode, updatePreview = true) {
+        if (!['auto', 'custom', 'text'].includes(mode)) mode = 'auto';
+        this.editState.iconMode = mode;
+        for (const button of this.refs.iconMode?.querySelectorAll('[data-mode]') || []) {
+            button.setAttribute('aria-checked', String(button.dataset.mode === mode));
+        }
+        for (const panel of this.dialogOverlay?.querySelectorAll('[data-icon-panel]') || []) {
+            panel.classList.toggle('hidden', panel.dataset.iconPanel !== mode);
+        }
+        if (updatePreview) this._updatePreviewIcon();
+    }
+
+    _syncColorWell() {
+        const color = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.slate;
+        this.refs.colorWell?.style.setProperty('--quicklink-color', color);
+        if (this.refs.customColorInput) this.refs.customColorInput.value = color;
     }
 
     _handleTagKeydown(e) {
@@ -647,13 +737,9 @@ class QuickLinksApp extends DisposableComponent {
                 return;
             }
 
-            const candidates = getFaviconUrlCandidates(url, { size: 64 });
-            for (const candidateUrl of candidates) {
-                const success = await this._fetchAndCacheIcon(cacheKey, candidateUrl);
-                if (success) {
-                    iconCache.removeFromNegativeCache(cacheKey);
-                    return;
-                }
+            if (await this._discoverAndCacheIcon(cacheKey, url)) {
+                iconCache.removeFromNegativeCache(cacheKey);
+                return;
             }
 
             iconCache.addToNegativeCache(cacheKey);
@@ -664,19 +750,14 @@ class QuickLinksApp extends DisposableComponent {
 
     async _fetchAndCacheIcon(cacheKey, url) {
         if (!cacheKey || !url) return false;
+        return iconCache.refreshIcon(cacheKey, [url]);
+    }
 
-        try {
-            const response = await fetch(url, {
-                credentials: 'omit',
-                headers: { Accept: 'image/*' }
-            });
-            if (!response.ok) return false;
-            const blob = await response.blob();
-            if (!blob) return false;
-            return await iconCache.set(cacheKey, blob, url);
-        } catch {
-            return false;
-        }
+    async _discoverAndCacheIcon(cacheKey, pageUrl) {
+        const discovered = await discoverFaviconUrlCandidates(pageUrl);
+        const conventional = getFaviconUrlCandidates(pageUrl, { size: 64 });
+        const candidates = [...new Set([...discovered, ...conventional])];
+        return iconCache.refreshIcon(cacheKey, candidates);
     }
 
     destroy() {
@@ -697,38 +778,7 @@ class QuickLinksApp extends DisposableComponent {
     }
 }
 
-let quickLinksInitPromise = null;
-let quickLinksRuntime = null;
-
 export async function initQuickLinks() {
-    if (quickLinksRuntime?.app && !quickLinksRuntime.app.isDestroyed) {
-        return quickLinksRuntime;
-    }
-    if (quickLinksInitPromise) return quickLinksInitPromise;
-
-    quickLinksInitPromise = (async () => {
-        const app = new QuickLinksApp();
-        await app.init();
-
-        const api = Object.freeze({
-            show: () => store.updateSettings({ enabled: true }),
-            hide: () => store.updateSettings({ enabled: false }),
-            updateStyle: (style) => store.updateSettings({ style }),
-            setDockCount: (dockCount) => store.updateSettings({ dockCount }),
-            setNewTab: (newTab) => store.updateSettings({ newTab }),
-            setShowBackdrop: (showBackdrop) => store.updateSettings({ showBackdrop })
-        });
-
-        quickLinksRuntime = { app, api };
-        return quickLinksRuntime;
-    })();
-
-    try {
-        const runtime = await quickLinksInitPromise;
-        quickLinksInitPromise = null;
-        return runtime;
-    } catch (error) {
-        quickLinksInitPromise = null;
-        throw error;
-    }
+    const app = new QuickLinksApp();
+    await app.init();
 }

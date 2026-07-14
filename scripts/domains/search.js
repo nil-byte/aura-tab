@@ -122,14 +122,14 @@ class Search extends DisposableComponent {
 
         // Engine button events (Delegated)
         if (this.engineButtonsContainer) {
-            this._events.add(this.engineButtonsContainer, 'click', (e) => {
+            this._events.add(this.engineButtonsContainer, 'click', async (e) => {
                 const btn = e.target.closest('.engine-btn');
                 if (!btn) return;
 
                 const index = this.engineBtns.indexOf(btn);
                 if (index !== -1) {
-                    this.selectEngine(index);
-                    this.closeSwitcher(true);
+                    const saved = await this.selectEngine(index);
+                    if (saved) this.closeSwitcher(true);
                 }
             });
 
@@ -156,14 +156,14 @@ class Search extends DisposableComponent {
 
             if (changes.searchOpenInNewTab) {
                 this._preferenceVersion++;
-                this.setOpenInNewTab(Boolean(changes.searchOpenInNewTab.newValue), false);
+                this.setOpenInNewTab(Boolean(changes.searchOpenInNewTab.newValue));
             }
 
             if (changes.preferredSearchEngine) {
                 const engine = changes.preferredSearchEngine.newValue;
                 if (typeof engine === 'string') {
                     this._preferenceVersion++;
-                    this.setSearchEngine(engine, false);
+                    this.setSearchEngine(engine);
                 }
             }
         });
@@ -185,30 +185,19 @@ class Search extends DisposableComponent {
 
             if (savedIndex !== -1) {
                 this.selectedIndex = savedIndex;
-                this.setSearchEngine(settings.preferredSearchEngine, false);
+                this.setSearchEngine(settings.preferredSearchEngine);
             }
         } catch {
             // Ignore storage errors
         }
     }
 
-    setOpenInNewTab(openInNewTab, persist = false) {
-        if (persist) {
-            this._preferenceVersion++;
-        }
+    setOpenInNewTab(openInNewTab) {
         this.openInNewTab = Boolean(openInNewTab);
-
-        if (persist) {
-            this.services.storage.sync.set({ searchOpenInNewTab: this.openInNewTab }).catch(() => {});
-        }
     }
 
-    setSearchEngine(engine, persist = true) {
+    setSearchEngine(engine) {
         if (!this.searchEngines[engine]) return;
-
-        if (persist) {
-            this._preferenceVersion++;
-        }
         this.currentEngine = engine;
 
         this.engineBtns.forEach((btn, index) => {
@@ -220,12 +209,6 @@ class Search extends DisposableComponent {
             }
             btn.setAttribute('aria-pressed', btn.dataset.engine === engine ? 'true' : 'false');
         });
-
-        if (persist) {
-            this.services.storage.sync.set({
-                preferredSearchEngine: engine
-            }).catch(() => {});
-        }
     }
 
     openSwitcher() {
@@ -279,11 +262,20 @@ class Search extends DisposableComponent {
         }
     }
 
-    selectEngine(index) {
-        if (index < 0 || index >= this.engineBtns.length) return;
+    async selectEngine(index) {
+        if (index < 0 || index >= this.engineBtns.length) return false;
 
         const engine = this.engineBtns[index].dataset.engine;
-        this.setSearchEngine(engine);
+        try {
+            await this.services.storage.sync.set({ preferredSearchEngine: engine });
+            this._preferenceVersion++;
+            this.setSearchEngine(engine);
+            return true;
+        } catch (error) {
+            console.error('[Search] Failed to save preferred engine:', error);
+            this.setSearchEngine(this.currentEngine);
+            return false;
+        }
     }
 
     updateHighlight(index) {
@@ -298,7 +290,7 @@ class Search extends DisposableComponent {
         });
     }
 
-    handleKeyNavigation(e) {
+    async handleKeyNavigation(e) {
         if (!this.isOpen) return;
 
         switch (e.key) {
@@ -327,8 +319,9 @@ class Search extends DisposableComponent {
             case 'Enter':
                 e.preventDefault();
                 e.stopPropagation();
-                this.selectEngine(this.selectedIndex);
-                this.closeSwitcher(true);
+                if (await this.selectEngine(this.selectedIndex)) {
+                    this.closeSwitcher(true);
+                }
                 break;
         }
     }

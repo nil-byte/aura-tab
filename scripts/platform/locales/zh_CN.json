@@ -28,7 +28,6 @@
   "dialogUrl": "网址",
   "dialogUrlPlaceholder": "https://example.com",
   "dialogShowInDock": "显示在 Dock 栏",
-  "dialogCustomIcon": "自定义图标",
   "dialogCustomIconPlaceholder": "https://example.com/icon.png",
   "dialogTags": "标签",
   "dialogTagsPlaceholder": "输入标签，按回车添加",
@@ -145,7 +144,6 @@
   "settingsLaunchpadDensity": "启动台布局密度",
   "settingsLaunchpadColumns": "列",
   "settingsLaunchpadRows": "行",
-  "settingsDataSection": "数据",
   "localBackupSection": "本地备份",
   "settingsDataImportExport": "导入 / 导出",
   "settingsDataExport": "导出",
@@ -295,5 +293,15 @@
   "toastFolderCreated": "文件夹已创建",
   "aboutLinkGitHub": "GitHub",
   "aboutLinkHomepage": "主页",
-  "aboutLinkPrivacy": "隐私政策"
+  "aboutLinkPrivacy": "隐私政策",
+  "dialogIconModeAuto": "自动",
+  "dialogIconModeCustom": "图片",
+  "dialogIconModeText": "文字",
+  "dialogIconAutoHint": "自动获取网站图标；不可用时显示文字。",
+  "dialogIconText": "显示文字",
+  "dialogIconCustomColor": "自定义颜色",
+  "settingsQuicklinksDockPosition": "Dock 位置",
+  "settingsQuicklinksDockPositionBottom": "底部",
+  "settingsQuicklinksDockPositionTop": "顶部",
+  "settingsQuicklinksMagnifyBottomOnly": "仅适用于底部 Dock"
 }

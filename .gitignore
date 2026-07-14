@@ -11,6 +11,7 @@ coverage/
 *.zip
 .derived-data/
 build/
+.asc/release/checkpoints/
 
 # Xcode user-specific data
 **/xcuserdata/

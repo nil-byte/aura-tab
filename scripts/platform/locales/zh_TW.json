@@ -28,7 +28,6 @@
   "dialogUrl": "網址",
   "dialogUrlPlaceholder": "https://example.com",
   "dialogShowInDock": "顯示在 Dock 欄",
-  "dialogCustomIcon": "自定義圖示",
   "dialogCustomIconPlaceholder": "https://example.com/icon.png",
   "dialogTags": "標籤",
   "dialogTagsPlaceholder": "輸入標籤，按 Enter 添加",
@@ -145,7 +144,6 @@
   "settingsLaunchpadDensity": "啟動台佈局密度",
   "settingsLaunchpadColumns": "列",
   "settingsLaunchpadRows": "行",
-  "settingsDataSection": "數據",
   "localBackupSection": "本地備份",
   "settingsDataImportExport": "匯入 / 匯出",
   "settingsDataExport": "匯出",
@@ -295,5 +293,15 @@
   "toastFolderCreated": "資料夾已建立",
   "aboutLinkGitHub": "GitHub",
   "aboutLinkHomepage": "主頁",
-  "aboutLinkPrivacy": "隱私權政策"
+  "aboutLinkPrivacy": "隱私權政策",
+  "dialogIconModeAuto": "自動",
+  "dialogIconModeCustom": "圖片",
+  "dialogIconModeText": "文字",
+  "dialogIconAutoHint": "自動取得網站圖示；無法使用時顯示文字。",
+  "dialogIconText": "顯示文字",
+  "dialogIconCustomColor": "自訂顏色",
+  "settingsQuicklinksDockPosition": "Dock 位置",
+  "settingsQuicklinksDockPositionBottom": "底部",
+  "settingsQuicklinksDockPositionTop": "頂部",
+  "settingsQuicklinksMagnifyBottomOnly": "僅適用於底部 Dock"
 }

@@ -49,7 +49,7 @@ function readNumber(style, prop, fallback) {
     return Number.isFinite(val) ? val : fallback;
 }
 function itemHash(item) {
-    return `${item._id}|${item.title || ''}|${item.url || ''}|${item.icon || ''}`;
+    return `${item._id}|${item.title || ''}|${item.url || ''}|${item.icon || ''}|${JSON.stringify(item.iconAppearance || null)}`;
 }
 class Dock extends DisposableComponent {
     constructor() {
@@ -114,6 +114,10 @@ class Dock extends DisposableComponent {
     _applySettings() {
         if (!this.container) return;
         this.container.dataset.style = store.settings.style;
+        const nextPosition = store.settings.dockPosition === 'top' ? 'top' : 'bottom';
+        const positionChanged = this.container.dataset.position && this.container.dataset.position !== nextPosition;
+        if (positionChanged) this._resetMagnifierImmediate();
+        this.container.dataset.position = nextPosition;
         const enabled = Boolean(store.settings.enabled);
         this.container.classList.toggle('hidden', !enabled);
         this.container.classList.toggle('show', enabled);
@@ -525,6 +529,7 @@ class Dock extends DisposableComponent {
         };
         this._events.add(this.container, 'mouseenter', () => {
             if (this.isDestroyed || this.container?.classList.contains('magnify-off')) return;
+            if (this.container?.dataset.position === 'top') return;
             cancelPendingLeave();
             this._magnifierCleanupAfterSettle = false;
             this._scheduleMagnifierAnchorRefresh();
@@ -540,8 +545,13 @@ class Dock extends DisposableComponent {
                 if (this.isDestroyed || this._magnifierLocked) return;
                 if (this._dragState?.isDragging) return;
                 this._hoverX = null;
-                this._magnifierCleanupAfterSettle = true;
-                this._updateMagnifierTargets();
+                if (this.container?.dataset.position === 'top') {
+                    this._clearTopMagnifier();
+                    this.container.classList.remove('magnifying');
+                } else {
+                    this._magnifierCleanupAfterSettle = true;
+                    this._updateMagnifierTargets();
+                }
             }, DEFAULTS.MAGNIFIER.leaveDelayMs);
         };
         this._events.add(this.container, 'mouseleave', handlePointerLeave);
@@ -551,7 +561,15 @@ class Dock extends DisposableComponent {
             this._scheduleMagnifierAnchorRefresh();
         }, { passive: true });
     }
+    _clearTopMagnifier() {
+        for (const el of this._collectMagnifierElements()) {
+            el.style.removeProperty('--top-fisheye-scale');
+            el.style.removeProperty('--top-fisheye-x');
+            el.style.removeProperty('--top-fisheye-y');
+        }
+    }
     _updateMagnifierTargets() {
+        if (this.container?.dataset.position === 'top') return;
         if (this.isDestroyed || !this.container) return;
         if (this._magnifierLocked) {
             return;
@@ -758,6 +776,7 @@ class Dock extends DisposableComponent {
     }
     _resetMagnifierImmediate() {
         if (!this.container) return;
+        this._clearTopMagnifier();
         this._hoverX = null;
         this._magnifierAnimating = false;
         this._magnifierCleanupAfterSettle = false;
@@ -877,16 +896,6 @@ class Dock extends DisposableComponent {
         if (this.container) {
             this.container.classList.remove('show');
             this.container.classList.add('hidden');
-        }
-    }
-    updateStyle(style) {
-        if (this.container) {
-            this.container.dataset.style = style;
-        }
-    }
-    setShowBackdrop(show) {
-        if (this.container) {
-            this.container.classList.toggle('no-backdrop', !show);
         }
     }
     destroy() {

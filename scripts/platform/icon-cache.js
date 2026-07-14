@@ -1,5 +1,6 @@
 import { idbRequest, idbBatch, idbCursorAll, idbCursorEach } from '../shared/storage.js';
 import { buildIconCacheKey } from '../shared/text.js';
+import { browserServices } from './browser-services.js';
 
 /**
  * Naming convention:
@@ -12,8 +13,9 @@ class IconCacheManager {
     DB_VERSION: 2,
     STORE_NAME: 'icons',
     MAX_TOTAL_SIZE: 20 * 1024 * 1024,
-    MAX_SINGLE_SIZE: 500 * 1024,
+    MAX_SINGLE_SIZE: 512 * 1024,
     MAX_ENTRIES: 1000,
+    DEFAULT_TTL: -1,
     EVICTION_BATCH: 50,
     NEGATIVE_CACHE_TTL: 24 * 60 * 60 * 1000,
     MAX_NEGATIVE_CACHE_SIZE: 200
@@ -80,6 +82,10 @@ class IconCacheManager {
 
   isDegraded() {
     return this.#initFailed || this.#consecutiveFailures >= IconCacheManager.DEGRADED_THRESHOLD;
+  }
+
+  isStale(_entry) {
+    return IconCacheManager.CONFIG.DEFAULT_TTL !== -1;
   }
 
   _resetDegradedState() {
@@ -170,6 +176,13 @@ class IconCacheManager {
       return {
         blob,
         sourceUrl: entry.sourceUrl || '',
+        sourceKind: entry.sourceKind || 'legacy',
+        mimeType: entry.mimeType || blob.type || '',
+        width: Number(entry.width) || 0,
+        height: Number(entry.height) || 0,
+        score: Number(entry.score) || 0,
+        purpose: entry.purpose || '',
+        discoveryVersion: Number(entry.discoveryVersion) || 0,
         cachedAt: entry.cachedAt,
         lastAccessedAt: now,
         size: blob.size
@@ -224,7 +237,7 @@ class IconCacheManager {
     });
   }
 
-  async set(cacheKey, blob, sourceUrl) {
+  async set(cacheKey, blob, sourceUrl, metadata = {}) {
     if (this.#destroyed || !cacheKey || !blob) return false;
     if (this.isDegraded()) return false;
 
@@ -251,6 +264,13 @@ class IconCacheManager {
         cacheKey,
         blob,
         sourceUrl: sourceUrl || '',
+        sourceKind: metadata.sourceKind || 'legacy',
+        mimeType: metadata.mimeType || blob.type || '',
+        width: Number(metadata.width) || 0,
+        height: Number(metadata.height) || 0,
+        score: Number(metadata.score) || 0,
+        purpose: metadata.purpose || '',
+        discoveryVersion: Number(metadata.discoveryVersion) || 0,
         cachedAt: now,
         lastAccessedAt: now,
         size
@@ -369,12 +389,7 @@ class IconCacheManager {
   async _fetchViaBackground(url) {
     if (!url || typeof url !== 'string') return null;
     try {
-      const response = await fetch(url, {
-        credentials: 'omit',
-        headers: { Accept: 'image/*' }
-      });
-      if (!response.ok) return null;
-      return await response.blob();
+      return await browserServices.favicon.fetchImage(url);
     } catch (error) {
       console.error('[IconCacheManager] _fetchViaBackground error:', error);
       return null;

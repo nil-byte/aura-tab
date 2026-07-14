@@ -17,7 +17,6 @@ import {
 } from "./image-pipeline.js";
 import {
   getApplyOptions as getBackgroundApplyOptions,
-  getPrepareTimeoutMs as getBackgroundPrepareTimeoutMs,
   isOnlineBackgroundType,
   BackgroundMetadataCache,
   Mutex,
@@ -63,6 +62,8 @@ class BackgroundSystem {
     this._backgroundStateSaveTimeout = null;
 
     this._loadMutex = new Mutex();
+    this._loadGeneration = 0;
+    this._storageApplyGeneration = 0;
 
     this._metadataCache = new BackgroundMetadataCache();
 
@@ -73,7 +74,6 @@ class BackgroundSystem {
 
     this.localDefaultPath = "assets/backgrounds/background1.jpg";
 
-    this._saveTimeout = null;
     this._visibilityHandler = null;
     this._startupPhaseResetTimer = null;
     this._pendingStartupRefreshOnVisible = false;
@@ -483,9 +483,7 @@ class BackgroundSystem {
   }
 
   async loadBackground(forceOrOptions = false) {
-    if (this._loadMutex.isLocked) {
-      return;
-    }
+    const loadGeneration = ++this._loadGeneration;
 
     const { force, phase, suppressRecoverableErrors } =
       this._normalizeLoadBackgroundOptions(forceOrOptions);
@@ -493,12 +491,15 @@ class BackgroundSystem {
     await this._loadMutex.acquire();
 
     try {
+      if (loadGeneration !== this._loadGeneration) return;
+
+      const requestedType = this.settings.type;
       const needNew =
         force ||
         needsBackgroundChange(
           this.settings.frequency,
           this.lastChange,
-          this.settings.type,
+          requestedType,
         );
 
       if (needNew) {
@@ -508,7 +509,7 @@ class BackgroundSystem {
       if (!needNew && this.currentBackground) {
         await runBackgroundTransition(this, {
           background: this.currentBackground,
-          type: this.settings.type,
+          type: requestedType,
           basePrepareTimeoutMs: 140,
           updateTimestamp: false,
           save: false,
@@ -520,7 +521,7 @@ class BackgroundSystem {
 
       let background = null;
 
-      switch (this.settings.type) {
+      switch (requestedType) {
         case "files":
           background = await this.getLocalFileBackground();
           break;
@@ -528,7 +529,7 @@ class BackgroundSystem {
         case "pixabay":
         case "pexels":
         case "bing":
-          background = await this.getProviderBackground(this.settings.type, {
+          background = await this.getProviderBackground(requestedType, {
             suppressRecoverableErrors,
           });
           break;
@@ -536,10 +537,10 @@ class BackgroundSystem {
           background = await this.getLocalFileBackground();
       }
 
-      if (background) {
+      if (background && loadGeneration === this._loadGeneration) {
         await runBackgroundTransition(this, {
           background,
-          type: this.settings.type,
+          type: requestedType,
           basePrepareTimeoutMs: 140,
           updateTimestamp: true,
           save: true,
@@ -548,6 +549,7 @@ class BackgroundSystem {
         });
       }
     } catch (error) {
+      if (loadGeneration !== this._loadGeneration) return;
       logWithDedup("error", "[Background] Failed to load:", error, {
         skipIfRecoverable: suppressRecoverableErrors,
       });
@@ -573,6 +575,8 @@ class BackgroundSystem {
   }
 
   async _saveBackgroundState(background) {
+    // A locally committed background is newer than any storage event still hydrating.
+    this._storageApplyGeneration += 1;
     const now = Date.now();
     if (now - this._lastStorageWrite < this._storageWriteDebounce) {
       this._pendingBackgroundState = background;
@@ -670,20 +674,6 @@ class BackgroundSystem {
     return isOnlineBackgroundType(type);
   }
 
-  _getPrepareTimeoutMs(defaultTimeoutMs = 140, type = this.settings.type) {
-    return getBackgroundPrepareTimeoutMs(this.settings, defaultTimeoutMs, type);
-  }
-
-  _resolveRenderMode(
-    type = this.settings.type,
-    smartCropEnabled = this.settings.smartCropEnabled,
-  ) {
-    return getBackgroundApplyOptions(
-      { ...this.settings, smartCropEnabled },
-      type,
-    ).renderMode;
-  }
-
   _getApplyOptions(type = this.settings.type) {
     return getBackgroundApplyOptions(this.settings, type);
   }
@@ -764,57 +754,6 @@ class BackgroundSystem {
       };
       return background;
     }
-  }
-
-  async updateSettings(newSettings, options = {}) {
-    const oldType = this.settings.type;
-
-    this.settings = { ...this.settings, ...newSettings };
-    const effectiveFrequency = this._getEffectiveFrequency(
-      this.settings.type,
-      this.settings.frequency,
-    );
-    if (effectiveFrequency !== "tabs") {
-      this._pendingStartupRefreshOnVisible = false;
-    }
-    await this.saveSettings();
-    this.applyFilters();
-
-    if (newSettings.texture) {
-      textureManager.apply(this.settings.texture);
-    }
-
-    if (newSettings.type && newSettings.type !== oldType) {
-      this.nextBackground = null;
-      const isOnlineSource = this._isOnlineBackgroundType(newSettings.type);
-      if (!isOnlineSource || options.forceRefresh) {
-        await this.loadBackground(true);
-      }
-    }
-  }
-
-  updateOverlay(value) {
-    this.settings.overlay = value;
-    document.documentElement.style.setProperty(
-      "--bg-overlay",
-      (value / 100).toString(),
-    );
-    this.debouncedSave();
-  }
-
-  updateBlur(value) {
-    this.settings.blur = value;
-    document.documentElement.style.setProperty("--bg-blur", `${value}px`);
-    this.debouncedSave();
-  }
-
-  debouncedSave() {
-    if (this._saveTimeout) {
-      clearTimeout(this._saveTimeout);
-    }
-    this._saveTimeout = setTimeout(() => {
-      this.saveSettings();
-    }, 500);
   }
 
   async _handlePendingRefreshRequest() {
@@ -1039,6 +978,8 @@ class BackgroundSystem {
     const typeChanged = oldType !== this.settings.type;
 
     if (typeChanged) {
+      // Invalidate any provider result fetched for the previous source.
+      this._loadGeneration += 1;
       this.nextBackground = null;
       const isOnlineSource = this._isOnlineBackgroundType(this.settings.type);
       if (!isOnlineSource) {
@@ -1066,18 +1007,21 @@ class BackgroundSystem {
     }
 
     if (changes.currentBackground) {
+      const applyGeneration = ++this._storageApplyGeneration;
       const hydrated = await this._hydrateStoredBackground(
         changes.currentBackground.newValue,
       );
-      if (!hydrated) return;
+      if (!hydrated || applyGeneration !== this._storageApplyGeneration) return;
 
-      this.currentBackground = hydrated;
-
-      if (changes.lastBackgroundChange?.newValue) {
-        this.lastChange = changes.lastBackgroundChange.newValue;
-      }
-
+      await this._loadMutex.acquire();
       try {
+        if (applyGeneration !== this._storageApplyGeneration) return;
+        this.currentBackground = hydrated;
+
+        if (changes.lastBackgroundChange?.newValue) {
+          this.lastChange = changes.lastBackgroundChange.newValue;
+        }
+
         const applyType = hydrated.file ? "files" : this.settings.type;
         await this._applyBackgroundInternal(
           hydrated,
@@ -1092,6 +1036,8 @@ class BackgroundSystem {
             skipIfRecoverable: true,
           },
         );
+      } finally {
+        this._loadMutex.release();
       }
     }
 
@@ -1149,10 +1095,6 @@ class BackgroundSystem {
     }
   }
 
-  getSettings() {
-    return { ...this.settings };
-  }
-
   getCurrentBackground() {
     return this.currentBackground;
   }
@@ -1186,10 +1128,6 @@ class BackgroundSystem {
     this._pendingStartupRefreshOnVisible = false;
     this._pendingRefreshRequest = null;
 
-    if (this._saveTimeout) {
-      clearTimeout(this._saveTimeout);
-      this._saveTimeout = null;
-    }
     if (this._backgroundStateSaveTimeout) {
       clearTimeout(this._backgroundStateSaveTimeout);
       this._backgroundStateSaveTimeout = null;

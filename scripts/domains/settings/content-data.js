@@ -1,5 +1,4 @@
 import { browserServices } from '../../platform/browser-services.js';
-
 import { t } from '../../platform/i18n.js';
 import { confirmDialog } from '../../shared/confirm-dialog.js';
 import { escapeHtml } from '../../shared/text.js';
@@ -89,7 +88,7 @@ export function registerDataContent(window) {
                         </div>
 
                         <div class="data-settings-actions data-settings-actions--stacked">
-                            <span class="data-settings-meta" data-i18n="webdavCredentialsHint"></span>
+                            <span class="data-settings-meta" data-i18n="webdavCredentialsLocalHint"></span>
                             <div class="mac-button-group mac-button-group--fixed">
                                 <button class="mac-button" id="webdavTestConnection" data-i18n="webdavTestConnection"></button>
                                 <button class="mac-button mac-button--primary" id="webdavBackupNow" data-i18n="webdavBackupNow"></button>
@@ -250,6 +249,15 @@ async function _handleImportData(e) {
 
 const WEBDAV_CONFIG_KEY = 'webdavConfig';
 
+function hasLegacyWebDAVConfig(config) {
+    if (!config || typeof config !== 'object') return false;
+    return Boolean(
+        String(config.baseUrl || '').trim() ||
+        String(config.username || '').trim() ||
+        String(config.password || '')
+    );
+}
+
 function _bindWebDAVEvents(container) {
     _loadWebDAVConfig(container);
 
@@ -296,8 +304,20 @@ function _bindWebDAVEvents(container) {
 
 async function _loadWebDAVConfig(container) {
     try {
-        const result = await browserServices.storage.sync.get({ [WEBDAV_CONFIG_KEY]: null });
-        const config = result[WEBDAV_CONFIG_KEY];
+        const localResult = await browserServices.storage.local.get({ [WEBDAV_CONFIG_KEY]: null });
+        let config = localResult[WEBDAV_CONFIG_KEY];
+        if (!config) {
+            try {
+                const syncResult = await browserServices.storage.sync.get({ [WEBDAV_CONFIG_KEY]: null });
+                const legacySyncConfig = syncResult[WEBDAV_CONFIG_KEY];
+                if (hasLegacyWebDAVConfig(legacySyncConfig)) {
+                    await browserServices.storage.local.set({ [WEBDAV_CONFIG_KEY]: legacySyncConfig });
+                    config = legacySyncConfig;
+                }
+            } catch (error) {
+                console.warn('[DataSettings] Legacy synced WebDAV config migration deferred:', error);
+            }
+        }
         if (!config) return;
 
         const serverUrlInput = container.querySelector('#webdavServerUrl');
@@ -317,7 +337,7 @@ async function _loadWebDAVConfig(container) {
 async function _saveWebDAVConfig(container) {
     try {
         const config = _getWebDAVConfigFromForm(container);
-        await browserServices.storage.sync.set({ [WEBDAV_CONFIG_KEY]: config });
+        await browserServices.storage.local.set({ [WEBDAV_CONFIG_KEY]: config });
     } catch (error) {
         console.error('[DataSettings] Failed to save WebDAV config:', error);
     }
@@ -437,7 +457,7 @@ async function _handleWebDAVBackup(container) {
             await client.ensureDir();
 
             const filename = generateBackupFilename();
-            let uploadOk = false;
+            let uploadOk;
             try {
                 uploadOk = await client.putFile(filename, zipBlob);
             } finally {
