@@ -289,9 +289,9 @@
     --texture-size: 30px;
     --texture-color: #ffffff;
 
-    --dock-glass-bg: var(--glass-tier-3-bg);
-    --dock-glass-border: var(--glass-tier-3-border);
-    --dock-glass-blur: var(--glass-tier-3-blur);
+    --dock-glass-bg: rgba(255, 255, 255, 0.13);
+    --dock-glass-border: rgba(255, 255, 255, 0.20);
+    --dock-glass-blur: 18px;
 
     --ql-base-size-small: 36px;
     --ql-base-size-medium: 48px;
@@ -301,7 +301,7 @@
 
     --ql-padding-v-ratio: 0.25;
 
-    --ql-padding-h-ratio: 0.18;
+    --ql-padding-h-ratio: 0.25;
 
     --ql-radius-ratio: 0.22;
 
@@ -338,6 +338,12 @@
 
     --ct-glass-overflow: 64px;
     --ct-glass-scale-compensate: 1.08;
+}
+
+@supports (corner-shape: superellipse(2)) {
+    :root {
+        --one-if-corner-shape-supported: 1;
+    }
 }
 
 .engine-switcher-overlay,
@@ -1408,11 +1414,16 @@ html[data-first-paint='disarming'] #background-media .background-image {
 
     --dock-panel-padding-v: calc(var(--ql-icon-size) * var(--ql-padding-v-ratio));
     --dock-panel-padding-h: calc(var(--ql-icon-size) * var(--ql-padding-h-ratio));
-    --dock-panel-radius: calc(var(--ql-icon-size) * 0.35);
+    --dock-panel-radius: calc(var(--ql-icon-size) * 0.4);
+    --dock-corner-shape-fallback: 0.752;
+    --dock-panel-effective-radius: calc(
+        var(--dock-panel-radius) *
+        var(--one-if-corner-shape-supported, var(--dock-corner-shape-fallback, 1))
+    );
 
     --dock-separator-space: calc(var(--ql-icon-size) * var(--ql-separator-gap));
 
-    --quicklinks-dock-filter: blur(var(--dock-glass-blur)) saturate(var(--glass-saturate)) brightness(var(--glass-brightness));
+    --quicklinks-dock-filter: blur(var(--dock-glass-blur)) saturate(180%);
 
     position: fixed;
     bottom: var(--space-10);
@@ -1420,14 +1431,13 @@ html[data-first-paint='disarming'] #background-media .background-image {
     transform: translateX(-50%);
 
     background: var(--dock-glass-bg);
-    border: 0.5px solid var(--dock-glass-border);
-    border-radius: var(--dock-panel-radius);
+    border: none;
+    border-radius: var(--dock-panel-effective-radius);
+    corner-shape: superellipse(1.5);
     -webkit-backdrop-filter: var(--quicklinks-dock-filter);
     backdrop-filter: var(--quicklinks-dock-filter);
 
-    box-shadow:
-        var(--shadow-elevation-3),
-        var(--shadow-glass-inset);
+    box-shadow: none;
 
     width: auto;
     max-width: 95vw;
@@ -1443,8 +1453,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     opacity: 0;
     transition:
         opacity var(--duration-slow) var(--ease-default),
-        transform var(--duration-normal) var(--ease-spring),
-        box-shadow var(--duration-normal) var(--ease-default);
+        transform var(--duration-normal) var(--ease-spring);
 
     height: calc(var(--ql-icon-size) + (var(--dock-panel-padding-v) * 2));
     box-sizing: border-box;
@@ -1497,34 +1506,14 @@ html[data-first-paint='disarming'] #background-media .background-image {
     .quicklinks-container[data-position="top"] { top: 112px; }
 }
 
-.quicklinks-container::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(135deg,
-            var(--overlay-highlight) 0%,
-            rgba(255, 255, 255, 0.05) 25%,
-            transparent 50%,
-            rgba(255, 255, 255, 0.02) 100%);
-    pointer-events: none;
-    z-index: var(--z-base);
-}
-
 .quicklinks-container::after {
     content: '';
     position: absolute;
-    top: 0;
-    left: 10%;
-    right: 10%;
-    height: 1px;
-    background: linear-gradient(90deg,
-            transparent 0%,
-            rgba(255, 255, 255, 0.25) 30%,
-            rgba(255, 255, 255, 0.35) 50%,
-            rgba(255, 255, 255, 0.25) 70%,
-            transparent 100%);
-    border-radius: 1px;
+    inset: 0;
+    border: 1px solid var(--dock-glass-border);
+    box-sizing: border-box;
+    border-radius: inherit;
+    corner-shape: inherit;
     pointer-events: none;
     z-index: var(--z-base);
 }
@@ -1545,7 +1534,6 @@ html[data-first-paint='disarming'] #background-media .background-image {
     backdrop-filter: none;
 }
 
-.quicklinks-container.no-backdrop::before,
 .quicklinks-container.no-backdrop::after {
     display: none;
 }
@@ -1683,7 +1671,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
 
 .quicklink-title {
     position: absolute;
-    bottom: calc(100% + var(--space-3));
+    bottom: calc(100% + var(--space-4));
     left: 50%;
     transform: translateX(-50%) translateY(6px);
     padding: var(--space-1) var(--space-3);
@@ -1696,7 +1684,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     border: 0.5px solid var(--glass-tier-1-border);
     -webkit-backdrop-filter: var(--glass-filter-quicklink-title);
     backdrop-filter: var(--glass-filter-quicklink-title);
-    border-radius: var(--radius-sm);
+    border-radius: 64px;
     white-space: nowrap;
     opacity: 0;
     visibility: hidden;
@@ -1725,6 +1713,21 @@ html[data-first-paint='disarming'] #background-media .background-image {
             transparent 100%);
     border-radius: 1px;
     pointer-events: none;
+}
+
+.quicklink-title::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -9px;
+    width: 16px;
+    height: 10px;
+    transform: translateX(-50%);
+    background: var(--glass-tier-1-bg);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    filter: drop-shadow(0 1px 0 var(--glass-tier-1-border));
+    pointer-events: none;
+    z-index: 1;
 }
 
 .launchpad-btn {

@@ -7,6 +7,26 @@ const dockSource = fs.readFileSync('scripts/domains/quicklinks/dock.js', 'utf8')
 const settingsSource = fs.readFileSync('scripts/domains/settings/content-dock.js', 'utf8');
 
 describe('quicklink editor and top Dock polish contracts', () => {
+    it('matches the reference Dock glass surface without extra tinting or highlights', () => {
+        expect(css).toContain('--dock-glass-bg: rgba(255, 255, 255, 0.13)');
+        expect(css).toContain('--dock-glass-border: rgba(255, 255, 255, 0.20)');
+        expect(css).toContain('--dock-glass-blur: 18px');
+        expect(css).toContain('--quicklinks-dock-filter: blur(var(--dock-glass-blur)) saturate(180%)');
+        expect(css).toContain('--ql-padding-h-ratio: 0.25');
+        expect(css).toContain('--dock-panel-radius: calc(var(--ql-icon-size) * 0.4)');
+        expect(css).toContain('--dock-corner-shape-fallback: 0.752');
+        expect(css).toContain('corner-shape: superellipse(1.5)');
+        expect(css).toContain('var(--one-if-corner-shape-supported, var(--dock-corner-shape-fallback, 1))');
+        expect(css).toMatch(/\.quicklinks-container\s*\{[^}]*border:\s*none;[^}]*box-shadow:\s*none;/s);
+        expect(css).not.toContain('.quicklinks-container::before {');
+        expect(css).toMatch(/\.quicklinks-container::after\s*\{[^}]*inset:\s*0;[^}]*border:\s*1px solid var\(--dock-glass-border\);[^}]*corner-shape:\s*inherit;/s);
+    });
+
+    it('uses a pill tooltip with a centered downward pointer', () => {
+        expect(css).toMatch(/\.quicklink-title\s*\{[^}]*bottom:\s*calc\(100% \+ var\(--space-4\)\);[^}]*border-radius:\s*64px;/s);
+        expect(css).toMatch(/\.quicklink-title::after\s*\{[^}]*left:\s*50%;[^}]*bottom:\s*-9px;[^}]*width:\s*16px;[^}]*height:\s*10px;[^}]*background:\s*var\(--glass-tier-1-bg\);[^}]*clip-path:\s*polygon\(0 0, 100% 0, 50% 100%\);/s);
+    });
+
     it('uses a compact identity editor with a grounded icon preview', () => {
         expect(css).toContain('width: min(660px, calc(100vw - 48px))');
         expect(css).toContain('grid-template-columns: 84px minmax(0, 1fr)');
