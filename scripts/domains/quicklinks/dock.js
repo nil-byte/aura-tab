@@ -10,6 +10,7 @@ import {
     updateItemTitle as updateQuicklinkTitle
 } from './icon-renderer.js';
 import { createSpring, prefersReducedMotion } from '../../shared/motion.js';
+import { createDockLens } from './dock-lens.js';
 const DEFAULTS = {
     MAGNIFIER: {
         maxScale: 1.35,
@@ -91,6 +92,11 @@ class Dock extends DisposableComponent {
         const cooldownMs = readMs(style, '--duration-fast', DEFAULTS.SORTABLE.cooldownMs);
         this._dragState = new DragStateMachine(cooldownMs);
         this._addDisposable(() => this._dragState?.destroy());
+        this._lens = createDockLens(this.surface);
+        if (this._lens.active) {
+            this.container.classList.add('has-lens');
+            this._addDisposable(() => this._lens?.destroy());
+        }
         this._applySettings();
         this._render();
         this._scheduleMagnifierAnchorRefresh();
@@ -701,6 +707,7 @@ class Dock extends DisposableComponent {
         if (this.isDestroyed || !this.container) return;
         this._timers.requestAnimationFrame('magnifierAnchorRefresh', () => {
             this._refreshMagnifierAnchorCenters();
+            this._updateLensRestSize();
         });
     }
     _refreshMagnifierAnchorCenters(elements = null) {
@@ -839,7 +846,14 @@ class Dock extends DisposableComponent {
             slot.translate = center - slot.center;
             cursor += (slot.halfLeft + slot.halfRight) * slot.scale;
         }
-        return { slots, extras, growth, baseIconSize };
+        const restWidth = this.container?.offsetWidth || 0;
+        const restHeight = this.container?.offsetHeight || 0;
+        return { slots, extras, growth, baseIconSize, restWidth, restHeight };
+    }
+    _updateLensRestSize() {
+        if (!this._lens?.active || !this.container || !this.surface) return;
+        const radius = Number.parseFloat(getComputedStyle(this.surface).borderTopLeftRadius) || 0;
+        this._lens.setRestSize(this.container.offsetWidth, this.container.offsetHeight, radius);
     }
     _getRestCenter(el) {
         // offsetLeft ignores transforms, so it always reflects the resting layout.
@@ -849,7 +863,7 @@ class Dock extends DisposableComponent {
         }
         return this._getMagnifierAnchorCenter(el);
     }
-    _applyMagnifierFrame({ slots, extras, growth, baseIconSize }) {
+    _applyMagnifierFrame({ slots, extras, growth, baseIconSize, restWidth = 0, restHeight = 0 }) {
         for (const { el, scale, translate } of slots) {
             this._applyMagnifierToElement(el, scale, translate, baseIconSize);
         }
@@ -860,6 +874,9 @@ class Dock extends DisposableComponent {
             const inset = `${(-growth / 2).toFixed(2)}px`;
             this.surface.style.left = inset;
             this.surface.style.right = inset;
+        }
+        if (restWidth > 0) {
+            this._lens?.setLiveSize(restWidth + growth, restHeight);
         }
     }
     _applyMagnifierToElement(el, scale, translate, baseIconSize) {
@@ -914,6 +931,9 @@ class Dock extends DisposableComponent {
         if (this.surface) {
             this.surface.style.left = '';
             this.surface.style.right = '';
+        }
+        if (this.container) {
+            this._lens?.setLiveSize(this.container.offsetWidth, this.container.offsetHeight);
         }
     }
     _clearMagnifierStyles(el) {

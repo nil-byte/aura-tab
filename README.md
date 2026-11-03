@@ -123,6 +123,9 @@ Platform differences live behind `scripts/platform/browser-services.js`:
 
 Tests run as two Vitest projects: `tests/` (Chrome) and `tests/safari/` (Safari).
 
+`npm run playground` serves the Chrome build with an in-memory stand-in for the extension APIs
+at http://localhost:5178/newtab.html, for checking visuals and animation performance in any browser.
+
 ### Project Structure
 
 ```

@@ -1472,7 +1472,9 @@ html[data-first-paint='disarming'] #background-media .background-image {
 
     height: calc(var(--ql-icon-size) + (var(--dock-panel-padding-v) * 2));
     box-sizing: border-box;
-    will-change: transform, opacity;
+    /* No will-change: opacity here: it would make the container a backdrop root and hide the
+       wallpaper from .dock-surface's backdrop-filter. */
+    will-change: transform;
 
     overflow: visible;
 }
@@ -1556,6 +1558,11 @@ html[data-first-paint='disarming'] #background-media .background-image {
 
 .quicklinks-container.hidden {
     display: none;
+}
+
+/* Chromium: refract the rim of the glass (dock-lens.js). Safari keeps the plain glass. */
+.quicklinks-container.has-lens {
+    --quicklinks-dock-filter: blur(var(--dock-glass-blur)) saturate(180%) url(#aura-dock-lens);
 }
 
 .quicklinks-container.no-backdrop .dock-surface {
