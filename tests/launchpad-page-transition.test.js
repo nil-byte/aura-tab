@@ -156,8 +156,14 @@ describe('Launchpad page transitions', () => {
     it('uses dedicated non-overshooting motion tokens for normal page switches', () => {
         const css = fs.readFileSync(`${process.cwd()}/styles/bundle.css`, 'utf8');
 
-        expect(css).toContain('--launchpad-page-transition-duration: 320ms;');
-        expect(css).toContain('--launchpad-page-transition-ease: var(--ease-out-strong);');
+        // Spring sampled with damping ratio 1 (see scripts/shared/motion.js); cubic-bezier fallback.
+        expect(css).toContain('--launchpad-page-transition-duration: var(--spring-page-duration);');
+        expect(css).toContain('--launchpad-page-transition-ease: var(--spring-page);');
+        expect(css).toContain('--spring-page: var(--ease-out-strong);');
+        const pageCurve = css.match(/--spring-page: linear\(([^)]*)\)/);
+        expect(pageCurve).toBeTruthy();
+        const points = pageCurve[1].split(',').map(Number);
+        expect(Math.max(...points)).toBeLessThanOrEqual(1);
         expect(css).toContain('transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);');
         expect(css).toContain('.launchpad-pages.jumping');
         expect(css).toContain('.launchpad-pages.looping');

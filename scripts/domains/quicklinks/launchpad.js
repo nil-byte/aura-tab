@@ -8,6 +8,7 @@ import { installLaunchpadGridMethods } from './launchpad-grid.js';
 import { installLaunchpadSearchMethods } from './launchpad-search.js';
 import { installLaunchpadDragMethods } from './launchpad-drag.js';
 import { installLaunchpadFolderMethods, setFolderContextMenuRef } from './launchpad-folder.js';
+import { installLaunchpadPagerMethods } from './launchpad-pager.js';
 import { blurActiveElementWithin, restoreFocus } from '../../shared/focus-restoration.js';
 import {
     DragStateMachine,
@@ -349,6 +350,10 @@ class Launchpad {
             this._events.add(this._dom.overlay, 'click', this._boundHandlers.overlayClick);
         }
 
+        if (this._dom.pagesWrapper) {
+            this._events.add(this._dom.pagesWrapper, 'pointerdown', (e) => this._pagerPointerDown(e));
+        }
+
         if (this._dom.container) {
             this._events.add(this._dom.container, 'touchstart', this._boundHandlers.touchStart, { passive: true });
             this._events.add(this._dom.container, 'touchend', this._boundHandlers.touchEnd, { passive: true });
@@ -514,6 +519,7 @@ class Launchpad {
             return;
         }
 
+        this._pagerCancel();
         this._state.isOpen = false;
         this._state.isPaused = false;
         this._state.openFolderId = null;
@@ -920,6 +926,7 @@ installLaunchpadGridMethods(Launchpad);
 installLaunchpadSearchMethods(Launchpad);
 installLaunchpadDragMethods(Launchpad);
 installLaunchpadFolderMethods(Launchpad);
+installLaunchpadPagerMethods(Launchpad);
 
 // Inject contextMenu reference to folder mixin (avoids circular import)
 setFolderContextMenuRef(contextMenu);

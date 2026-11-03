@@ -333,7 +333,7 @@ class Dock extends DisposableComponent {
         if (!itemEl) return;
         const items = Array.from(this.list.querySelectorAll('.quicklink-item'));
         const index = items.indexOf(itemEl);
-        let next = null;
+        let next;
         switch (e.key) {
             case 'ArrowLeft':
                 next = items[Math.max(0, index - 1)];

@@ -481,6 +481,7 @@ const launchpadGridMethods = {
 
   _goToPage(pageIndex, { force = false, animate = true } = {}) {
     if (this._state.isDestroyed) return;
+    this._pagerCancel?.();
 
     const pageCount = store.getPageCount();
     if (pageCount <= 0) {
@@ -575,6 +576,9 @@ const launchpadGridMethods = {
       this._state.isSearching
     )
       return;
+
+    // Trackpad swipes follow the fingers; notched wheels keep flipping whole pages.
+    if (this._pagerHandleWheel(e)) return;
 
     const pageCount = store.getPageCount();
     if (pageCount <= 1) return;

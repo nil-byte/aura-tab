@@ -205,8 +205,15 @@
     /* Strong ease-out for interactive UI (design-engineering convention) */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 
-    --launchpad-page-transition-duration: 320ms;
-    --launchpad-page-transition-ease: var(--ease-out-strong);
+    /* Spring curves sampled from scripts/shared/motion.js (response / damping ratio), so CSS
+       transitions settle like the gesture-driven springs. Plain cubic-bezier fallbacks below. */
+    --spring-page: var(--ease-out-strong);
+    --spring-page-duration: 320ms;
+    --spring-open: var(--ease-spring);
+    --spring-open-duration: var(--duration-normal);
+
+    --launchpad-page-transition-duration: var(--spring-page-duration);
+    --launchpad-page-transition-ease: var(--spring-page);
     --launchpad-page-inactive-scale: 0.985;
     --launchpad-page-inactive-opacity: 0.92;
 
@@ -338,6 +345,17 @@
 
     --ct-glass-overflow: 64px;
     --ct-glass-scale-compensate: 1.08;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+    :root {
+        /* response 0.26s, damping ratio 1 (no overshoot) */
+        --spring-page: linear(0, 0.081, 0.221, 0.37, 0.505, 0.618, 0.71, 0.781, 0.836, 0.878, 0.909, 0.933, 0.95, 0.963, 0.973, 0.98, 0.985, 0.989, 0.992, 0.994, 0.996, 0.997, 0.998, 1);
+        --spring-page-duration: 383ms;
+        /* response 0.30s, damping ratio 0.84 (settles with a hint of overshoot) */
+        --spring-open: linear(0, 0.064, 0.188, 0.332, 0.473, 0.599, 0.705, 0.789, 0.854, 0.903, 0.938, 0.963, 0.98, 0.991, 0.997, 1.001, 1.003, 1.004, 1.004, 1.003, 1.003, 1.002, 1);
+        --spring-open-duration: 367ms;
+    }
 }
 
 @supports (corner-shape: superellipse(2)) {
@@ -2104,8 +2122,8 @@ html[data-first-paint='disarming'] #background-media .background-image {
     opacity: 0;
 
     transition:
-        transform var(--duration-normal) var(--ease-spring),
-        opacity var(--duration-normal) var(--ease-spring);
+        transform var(--spring-open-duration) var(--spring-open),
+        opacity var(--duration-normal) var(--ease-out);
 
     --lp-grid-columns: 6;
     --lp-grid-rows: 4;
@@ -2216,6 +2234,17 @@ html[data-first-paint='disarming'] #background-media .background-image {
 .launchpad-pages.jumping,
 .launchpad-pages.jumping .launchpad-page {
     transition: none !important;
+}
+
+/* Driven frame by frame by the pager (launchpad-pager.js). */
+.launchpad-pages.tracking,
+.launchpad-pages.tracking .launchpad-page {
+    transition: none !important;
+}
+
+.launchpad-pages.tracking {
+    will-change: transform;
+    cursor: grabbing;
 }
 
 body.launchpad-dragging .launchpad-pages {
@@ -2723,7 +2752,7 @@ body.launchpad-dragging .launchpad-pages {
     transform: scale(0.5);
     opacity: 0;
     transition:
-        transform var(--duration-normal) var(--ease-spring),
+        transform var(--spring-open-duration) var(--spring-open),
         opacity var(--duration-fast) var(--ease-out);
 }
 
