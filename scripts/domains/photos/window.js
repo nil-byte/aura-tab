@@ -5,6 +5,14 @@ import { assetsStore } from '../backgrounds/assets-store.js';
 import { ICONS } from './icons.js';
 import { libraryRemoteToWallpaperItem } from './mappers.js';
 import { ImmersiveViewer } from './immersive-viewer.js';
+import { browserServices } from '../../platform/browser-services.js';
+const EXTENSION_URL_PREFIX = (() => {
+    try {
+        return browserServices.runtime.getUrl('/');
+    } catch {
+        return '';
+    }
+})();
 
 const REMOTE_PROVIDER_CATEGORIES = ['unsplash', 'pixabay', 'pexels', 'bing'];
 const REMOTE_PROVIDER_CATEGORY_SET = new Set(REMOTE_PROVIDER_CATEGORIES);
@@ -144,7 +152,7 @@ export class PhotosWindow extends MacWindowBase {
     _isSafeUrl(url, { allowBlob = true, allowExtension = true } = {}) {
         if (!url || typeof url !== 'string') return false;
         if (allowBlob && url.startsWith('blob:')) return true;
-        if (allowExtension && url.startsWith('chrome-extension:')) return true;
+        if (allowExtension && EXTENSION_URL_PREFIX && url.startsWith(EXTENSION_URL_PREFIX)) return true;
         try {
             const u = new URL(url);
             return u.protocol === 'http:' || u.protocol === 'https:';
@@ -438,10 +446,10 @@ export class PhotosWindow extends MacWindowBase {
             if (areaName !== 'local' || !changes.libraryItems) return;
             this._handleLibraryItemsStorageChange();
         };
-        chrome.storage.onChanged.addListener(this._libraryItemsStorageHandler);
+        browserServices.storage.addChangeListener(this._libraryItemsStorageHandler);
         this._addDisposable(() => {
             if (!this._libraryItemsStorageHandler) return;
-            chrome.storage.onChanged.removeListener(this._libraryItemsStorageHandler);
+            browserServices.storage.removeChangeListener(this._libraryItemsStorageHandler);
             this._libraryItemsStorageHandler = null;
         });
         initHtmlI18n(this._window);
@@ -494,7 +502,6 @@ export class PhotosWindow extends MacWindowBase {
                     <div class="mac-menu-divider"></div>
                     ${remoteProviderMenuHtml}
                 </nav>
-                <!-- Storage Stats (Apple Minimalist Style) -->
                 <div class="photos-storage-stats" id="photosStorageStats">
                     <div class="photos-storage-meta">
                         <span class="photos-storage-icon">${ICONS.storage}</span>

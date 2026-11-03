@@ -11,3 +11,16 @@ coverage/
 *.zip
 .alma-snapshots
 .worktrees/
+.derived-data/
+build/
+.asc/release/checkpoints/
+
+# Xcode user-specific data
+**/xcuserdata/
+*.xcuserstate
+
+# qoder
+.qoder/
+
+# Per-target extension builds (tools/build.mjs)
+dist/

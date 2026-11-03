@@ -10,6 +10,7 @@ import {
   patchBackgroundSettings as rawPatchBackgroundSettings,
   patchSyncSettings as rawPatchSyncSettings,
 } from "../../platform/settings-repo.js";
+import { IS_SAFARI } from "../../platform/target.js";
 
 async function patchBackgroundSettings(patch) {
   try {
@@ -94,7 +95,7 @@ export function registerAppearanceContent(window) {
             <div class="mac-settings-section">
                 <h3 class="mac-settings-section-title" data-i18n="settingsBgSection"></h3>
                 <div class="mac-settings-section-content">
-                    <div class="mac-settings-row" id="macBgSourceRow">
+                    <div class="mac-settings-row${IS_SAFARI ? " hidden" : ""}" id="macBgSourceRow">
                         <div class="mac-settings-row-label">
                             <span class="mac-settings-row-title" data-i18n="settingsBgSource"></span>
                         </div>
@@ -115,7 +116,7 @@ export function registerAppearanceContent(window) {
                     </div>
 
                     <!-- Auto Refresh -->
-                    <div class="mac-settings-row" id="macAutoRefreshRow">
+                    <div class="mac-settings-row${IS_SAFARI ? " hidden" : ""}" id="macAutoRefreshRow">
                         <div class="mac-settings-row-label">
                             <span class="mac-settings-row-title" data-i18n="settingsBgInterval"></span>
                         </div>
@@ -629,16 +630,23 @@ function _updateSourceUI(container, source) {
   const autoRefreshRow = container.querySelector("#macAutoRefreshRow");
 
   // Keep hidden legacy sources runnable without exposing them in the UI again.
+  // The Safari build does not offer source or refresh selection at all.
   if (sourceRow) {
-    sourceRow.classList.toggle("hidden", isLegacyHiddenSource);
+    sourceRow.classList.toggle("hidden", IS_SAFARI || isLegacyHiddenSource);
   }
   if (autoRefreshRow) {
-    autoRefreshRow.classList.toggle("hidden", isLegacyHiddenSource);
+    autoRefreshRow.classList.toggle(
+      "hidden",
+      IS_SAFARI || isLegacyHiddenSource,
+    );
   }
 
   const localFilesRow = container.querySelector("#macLocalUploadRow");
   if (localFilesRow) {
-    localFilesRow.classList.toggle("hidden", isLegacyHiddenSource || !isLocalSource);
+    localFilesRow.classList.toggle(
+      "hidden",
+      isLegacyHiddenSource || !isLocalSource,
+    );
   }
 
   const unsplashRow = container.querySelector("#macUnsplashApiRow");
@@ -646,13 +654,22 @@ function _updateSourceUI(container, source) {
   const pexelsRow = container.querySelector("#macPexelsApiRow");
 
   if (unsplashRow) {
-    unsplashRow.classList.toggle("hidden", isLegacyHiddenSource || source !== "unsplash");
+    unsplashRow.classList.toggle(
+      "hidden",
+      isLegacyHiddenSource || source !== "unsplash",
+    );
   }
   if (pixabayRow) {
-    pixabayRow.classList.toggle("hidden", isLegacyHiddenSource || source !== "pixabay");
+    pixabayRow.classList.toggle(
+      "hidden",
+      isLegacyHiddenSource || source !== "pixabay",
+    );
   }
   if (pexelsRow) {
-    pexelsRow.classList.toggle("hidden", isLegacyHiddenSource || source !== "pexels");
+    pexelsRow.classList.toggle(
+      "hidden",
+      isLegacyHiddenSource || source !== "pexels",
+    );
   }
 
   const autoRefreshSelect = container.querySelector("#macAutoRefresh");

@@ -1,6 +1,7 @@
 import { t } from '../../platform/i18n.js';
 import { toast } from '../../shared/toast.js';
 import { patchSyncSettings } from '../../platform/settings-repo.js';
+import { browserServices } from '../../platform/browser-services.js';
 
 const CONTROL_TYPES = new Set(['toggle', 'select', 'slider']);
 
@@ -125,8 +126,8 @@ export class SettingsBuilder {
         }
 
         const [syncData, localData] = await Promise.all([
-            Object.keys(syncDefaults).length > 0 ? chrome.storage.sync.get(syncDefaults) : Promise.resolve({}),
-            Object.keys(localDefaults).length > 0 ? chrome.storage.local.get(localDefaults) : Promise.resolve({})
+            Object.keys(syncDefaults).length > 0 ? browserServices.storage.sync.get(syncDefaults) : Promise.resolve({}),
+            Object.keys(localDefaults).length > 0 ? browserServices.storage.local.get(localDefaults) : Promise.resolve({})
         ]);
 
         this.state.storage.sync = syncData || {};
@@ -407,7 +408,7 @@ export class SettingsBuilder {
 
         const area = row.storageArea === 'local' ? 'local' : 'sync';
         if (area === 'local') {
-            await chrome.storage.local.set({ [row.storageKey]: value });
+            await browserServices.storage.local.set({ [row.storageKey]: value });
         } else {
             await patchSyncSettings({ [row.storageKey]: value });
         }

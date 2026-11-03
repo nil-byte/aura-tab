@@ -297,8 +297,6 @@ export function getMacSettingsWindow() {
     return _instance;
 }
 
-export const macSettingsWindow = getMacSettingsWindow();
-
 export function initMacSettings() {
     const window = getMacSettingsWindow();
     registerGeneralContent(window);

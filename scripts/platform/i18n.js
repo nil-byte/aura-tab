@@ -1,4 +1,5 @@
-// Boundary: `_locales/` only keeps manifest and `chrome.i18n.getMessage` keys; all in-page UI copy lives in `scripts/platform/locales/`.
+import { browserServices } from './browser-services.js';
+// Boundary: `_locales/` only keeps manifest and `browserServices.i18n.getMessage` keys; all in-page UI copy lives in `scripts/platform/locales/`.
 import { SYNC_SETTINGS_DEFAULTS, getSyncSettings } from './settings-contract.js';
 
 let cachedLocale = null;
@@ -96,7 +97,7 @@ export function initHtmlI18n(root = document) {
 
 /**
  * @param {string} locale - One of SUPPORTED_LOCALES; invalid values fall back to 'auto'
- * @param {boolean} [persist=true] - Whether to write to chrome.storage.sync
+ * @param {boolean} [persist=true] - Whether to write to browserServices.storage.sync
  */
 export async function setLanguage(locale, persist = true) {
     const validLocale = SUPPORTED_LOCALES.includes(locale) ? locale : 'auto';
@@ -109,7 +110,7 @@ export async function setLanguage(locale, persist = true) {
 
     if (persist) {
         try {
-            await chrome.storage.sync.set({ interfaceLanguage: validLocale });
+            await browserServices.storage.sync.set({ interfaceLanguage: validLocale });
         } catch (error) {
             console.error('[i18n] Failed to save language setting:', error);
         }

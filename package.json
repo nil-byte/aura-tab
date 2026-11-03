@@ -8,8 +8,10 @@
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
         "test:ui": "vitest --ui",
-        "lint": "eslint scripts/ background-worker.js",
-        "lint:fix": "eslint scripts/ background-worker.js --fix"
+        "lint": "eslint scripts/ background-worker.js tools/",
+        "lint:fix": "eslint scripts/ background-worker.js tools/ --fix",
+        "build:chrome": "node tools/build.mjs --target chrome",
+        "build:safari": "node tools/build.mjs --target safari"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

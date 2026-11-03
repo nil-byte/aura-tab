@@ -1,3 +1,4 @@
+import { browserServices } from './browser-services.js';
 
 import { DisposableComponent } from './lifecycle.js';
 import { modalLayer } from './modal-layer.js';
@@ -129,7 +130,7 @@ export class MacWindowBase extends DisposableComponent {
             const fallback = Object.hasOwn(SYNC_SETTINGS_DEFAULTS, key)
                 ? SYNC_SETTINGS_DEFAULTS[key]
                 : false;
-            const { [key]: value = fallback } = await chrome.storage.sync.get({ [key]: fallback });
+            const { [key]: value = fallback } = await browserServices.storage.sync.get({ [key]: fallback });
             this._dismissOnOutsideClick = value === true;
         } catch {
         }
@@ -150,10 +151,10 @@ export class MacWindowBase extends DisposableComponent {
                 }
             };
             this._behaviorStorageHandler = handler;
-            chrome.storage.onChanged.addListener(handler);
+            browserServices.storage.addChangeListener(handler);
             this._addDisposable(() => {
                 if (!this._behaviorStorageHandler) return;
-                chrome.storage.onChanged.removeListener(handler);
+                browserServices.storage.removeChangeListener(handler);
                 if (this._behaviorStorageHandler === handler) {
                     this._behaviorStorageHandler = null;
                 }

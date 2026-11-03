@@ -9,9 +9,10 @@ vi.mock('../scripts/domains/changelog/view.js', () => ({
 }));
 
 vi.mock('../scripts/domains/settings/window.js', () => ({
-    macSettingsWindow: {
+    // The settings window is created lazily through initMacSettings().
+    initMacSettings: vi.fn(() => ({
         open: vi.fn()
-    }
+    }))
 }));
 
 const DATA = {
@@ -107,6 +108,7 @@ describe('changelog', () => {
         const settings = await import('../scripts/domains/settings/window.js');
         const args = view.mount.mock.calls[0][0];
         await args.onMore();
-        expect(settings.macSettingsWindow.open).toHaveBeenCalled();
+        expect(settings.initMacSettings).toHaveBeenCalledTimes(1);
+        expect(settings.initMacSettings.mock.results[0].value.open).toHaveBeenCalled();
     });
 });

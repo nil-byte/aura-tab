@@ -97,6 +97,32 @@ npm run test:coverage
 npm run test:watch
 ```
 
+### Chrome and Safari builds
+
+One source tree ships to both browsers. `scripts/platform/target.js` tells runtime code which
+platform it runs on; the checkout defaults to Chrome, so the repository root can be loaded
+unpacked in Chrome directly.
+
+```bash
+# Chrome Web Store zip (built from dist/chrome)
+./package_extension.sh
+
+# Safari web extension resources → dist/safari
+npm run build:safari
+
+# Safari app via Xcode (runs build:safari first, then xcodebuild)
+./tools/build_safari.sh
+```
+
+Platform differences live behind `scripts/platform/browser-services.js`:
+
+- **Storage**: Chrome keeps its flat keys and quick-link chunk sets; Safari stores sharded
+  documents (`scripts/platform/storage-model.js`). Neither format is migrated.
+- **Chrome only**: bookmark import/export, offscreen favicon discovery, native default search.
+- **Safari only**: toolbar button opens a new Aura Tab page; background refresh is handed off through storage.
+
+Tests run as two Vitest projects: `tests/` (Chrome) and `tests/safari/` (Safari).
+
 ### Project Structure
 
 ```
@@ -112,7 +138,10 @@ Aura-Tab/
 │   │   └── changelog/      # Version changelog
 │   ├── platform/       # Platform abstractions
 │   └── shared/         # Shared utilities
-├── tests/              # Test files (Vitest)
+├── tests/              # Chrome tests (Vitest)
+│   └── safari/         # Safari tests (Vitest)
+├── safari/             # Xcode project and App Store metadata
+├── tools/              # Build scripts (dist/chrome, dist/safari)
 ├── styles/             # CSS styles
 ├── assets/             # Icons, backgrounds
 └── _locales/           # i18n translations

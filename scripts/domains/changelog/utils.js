@@ -1,3 +1,4 @@
+import { browserServices } from '../../platform/browser-services.js';
 export function normalizeLocaleForChangelog(code) {
     const s = String(code || 'en').toLowerCase().replace('-', '_')
     if (s.startsWith('zh')) {
@@ -12,7 +13,7 @@ let changelogCache = null
 export async function loadChangelogData() {
     if (changelogCache) return changelogCache
     try {
-        const url = chrome.runtime.getURL('assets/changelog.json')
+        const url = browserServices.runtime.getUrl('assets/changelog.json')
         const r = await fetch(url)
         if (!r.ok) return {}
         changelogCache = await r.json()

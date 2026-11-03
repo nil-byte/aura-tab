@@ -1,3 +1,4 @@
+import { browserServices } from '../platform/browser-services.js';
 let sortablePromise = null;
 
 function captureAndCleanupGlobalSortable() {
@@ -15,6 +16,11 @@ function captureAndCleanupGlobalSortable() {
 export function getSortable() {
     if (sortablePromise) return sortablePromise;
 
+    const clearFailedLoad = (script) => {
+        script?.remove?.();
+        sortablePromise = null;
+    };
+
     sortablePromise = new Promise((resolve, reject) => {
         const existing = captureAndCleanupGlobalSortable();
         if (existing) {
@@ -23,12 +29,13 @@ export function getSortable() {
         }
 
         const script = document.createElement('script');
-        script.src = chrome.runtime.getURL('scripts/libs/sortable.min.js');
+        script.src = browserServices.runtime.getUrl('scripts/libs/sortable.min.js');
         script.async = true;
 
         script.onload = () => {
             const Sortable = captureAndCleanupGlobalSortable();
             if (!Sortable) {
+                clearFailedLoad(script);
                 reject(new Error('SortableJS loaded but global Sortable was not found'));
                 return;
             }
@@ -36,6 +43,7 @@ export function getSortable() {
         };
 
         script.onerror = () => {
+            clearFailedLoad(script);
             reject(new Error('Failed to load SortableJS'));
         };
 

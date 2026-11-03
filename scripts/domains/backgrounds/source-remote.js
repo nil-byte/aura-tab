@@ -1,6 +1,7 @@
 import { API_CONFIG } from './types.js';
 import { t } from '../../platform/i18n.js';
 import { fetchWithRetry } from '../../shared/net.js';
+import { browserServices } from '../../platform/browser-services.js';
 
 const PIXABAY_PER_PAGE = 200;
 const PIXABAY_MAX_RESULTS_PER_QUERY = 500; // Pixabay docs: API returns at most 500 results per query
@@ -35,9 +36,7 @@ function normalizeLocaleToMarket(locale) {
 }
 
 function resolveBingMarket() {
-    const uiLanguage = (typeof chrome !== 'undefined' && typeof chrome.i18n?.getUILanguage === 'function')
-        ? chrome.i18n.getUILanguage()
-        : '';
+    const uiLanguage = browserServices.i18n.getUILanguage() || '';
     const navigatorLanguage = (typeof navigator !== 'undefined' && typeof navigator.language === 'string')
         ? navigator.language
         : '';

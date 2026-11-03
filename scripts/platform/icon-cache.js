@@ -1,6 +1,11 @@
-import { idbRequest, idbBatch, idbCursorAll, idbCursorEach } from '../shared/storage.js';
-import { buildIconCacheKey } from '../shared/text.js';
-import { fetchIconBlobViaBackground } from './icon-fetch-bridge.js';
+import {
+  idbRequest,
+  idbBatch,
+  idbCursorAll,
+  idbCursorEach,
+} from "../shared/storage.js";
+import { buildIconCacheKey } from "../shared/text.js";
+import { browserServices } from "./browser-services.js";
 
 /**
  * Naming convention:
@@ -9,34 +14,25 @@ import { fetchIconBlobViaBackground } from './icon-fetch-bridge.js';
  */
 class IconCacheManager {
   static CONFIG = {
-    DB_NAME: 'aura-tab-icon-cache',
+    DB_NAME: "aura-tab-icon-cache",
     DB_VERSION: 2,
-    STORE_NAME: 'icons',
+    STORE_NAME: "icons",
     MAX_TOTAL_SIZE: 20 * 1024 * 1024,
     MAX_SINGLE_SIZE: 512 * 1024,
     MAX_ENTRIES: 1000,
     DEFAULT_TTL: -1,
     EVICTION_BATCH: 50,
     NEGATIVE_CACHE_TTL: 24 * 60 * 60 * 1000,
-    MAX_NEGATIVE_CACHE_SIZE: 200
+    MAX_NEGATIVE_CACHE_SIZE: 200,
   };
-
-  static TTL_OPTIONS = {
-    SEVEN_DAYS: 7 * 24 * 60 * 60 * 1000,
-    THIRTY_DAYS: 30 * 24 * 60 * 60 * 1000,
-    PERMANENT: -1
-  };
-
-  static STORAGE_KEY = 'iconCacheSettings';
   static DEGRADED_THRESHOLD = 3;
 
   #db = null;
   #dbPromise = null;
   #destroyed = false;
-  #ttl = IconCacheManager.CONFIG.DEFAULT_TTL;
-  #ttlLoaded = false;
   #storeUnsubscribe = null;
   #quicklinkDeleteTimers = new Map();
+  #pruneTimer = null;
   #initPromise = null;
   #initialized = false;
   #negativeCache = new Map();
@@ -55,7 +51,10 @@ class IconCacheManager {
       this.#initFailed = false;
     } catch (error) {
       this.#initFailed = true;
-      console.warn('[IconCacheManager] Initialization failed, entering degraded mode:', error?.message || error);
+      console.warn(
+        "[IconCacheManager] Initialization failed, entering degraded mode:",
+        error?.message || error,
+      );
     } finally {
       this.#initPromise = null;
     }
@@ -63,7 +62,6 @@ class IconCacheManager {
 
   async _doInit() {
     await this._openDb();
-    await this._loadTTLSettings();
     await this._repairCacheData();
   }
 
@@ -72,51 +70,38 @@ class IconCacheManager {
     try {
       const db = await this._openDb();
       const { STORE_NAME } = IconCacheManager.CONFIG;
-      const entries = await idbRequest(db, STORE_NAME, 'readonly', (store) => store.getAll()) || [];
+      const entries =
+        (await idbRequest(db, STORE_NAME, "readonly", (store) =>
+          store.getAll(),
+        )) || [];
       if (entries.length === 0) return;
 
       const hasCorruption = entries.some((entry) => {
-        if (!entry || typeof entry !== 'object') return true;
-        if (typeof entry.cacheKey !== 'string' || !entry.cacheKey) return true;
+        if (!entry || typeof entry !== "object") return true;
+        if (typeof entry.cacheKey !== "string" || !entry.cacheKey) return true;
         return !this._reconstructBlob(entry.blob);
       });
 
       if (hasCorruption) {
-        console.warn('[IconCacheManager] Corrupted entries detected, clearing cache');
+        console.warn(
+          "[IconCacheManager] Corrupted entries detected, clearing cache",
+        );
         await this.clear();
       }
     } catch (error) {
-      console.error('[IconCacheManager] Cache repair error:', error);
-    }
-  }
-
-  async _loadTTLSettings() {
-    if (this.#ttlLoaded) return;
-    try {
-      const result = await chrome.storage.sync.get({ [IconCacheManager.STORAGE_KEY]: null });
-      const settings = result[IconCacheManager.STORAGE_KEY];
-      if (settings && typeof settings.ttl === 'number') {
-        const validTTLs = Object.values(IconCacheManager.TTL_OPTIONS);
-        if (validTTLs.includes(settings.ttl)) {
-          this.#ttl = IconCacheManager.TTL_OPTIONS.PERMANENT;
-          if (settings.ttl !== IconCacheManager.TTL_OPTIONS.PERMANENT) {
-            await chrome.storage.sync.set({
-              [IconCacheManager.STORAGE_KEY]: { ...settings, ttl: IconCacheManager.TTL_OPTIONS.PERMANENT }
-            });
-          }
-        } else {
-          console.warn('[IconCacheManager] Invalid TTL value in storage, using default');
-        }
-      }
-    } catch (error) {
-      console.error('[IconCacheManager] Failed to load TTL settings:', error);
-    } finally {
-      this.#ttlLoaded = true;
+      console.error("[IconCacheManager] Cache repair error:", error);
     }
   }
 
   isDegraded() {
-    return this.#initFailed || this.#consecutiveFailures >= IconCacheManager.DEGRADED_THRESHOLD;
+    return (
+      this.#initFailed ||
+      this.#consecutiveFailures >= IconCacheManager.DEGRADED_THRESHOLD
+    );
+  }
+
+  isStale(_entry) {
+    return IconCacheManager.CONFIG.DEFAULT_TTL !== -1;
   }
 
   _resetDegradedState() {
@@ -126,24 +111,10 @@ class IconCacheManager {
   _recordFailure() {
     this.#consecutiveFailures++;
     if (this.#consecutiveFailures === IconCacheManager.DEGRADED_THRESHOLD) {
-      console.warn('[IconCacheManager] Entering degraded mode after consecutive failures');
+      console.warn(
+        "[IconCacheManager] Entering degraded mode after consecutive failures",
+      );
     }
-  }
-
-  _isStale(entry) {
-    if (!entry || typeof entry.cachedAt !== 'number') {
-      return true;
-    }
-    if (this.#ttl === IconCacheManager.TTL_OPTIONS.PERMANENT) {
-      return false;
-    }
-    const now = Date.now();
-    const age = now - entry.cachedAt;
-    return age > this.#ttl;
-  }
-
-  isStale(entry) {
-    return this._isStale(entry);
   }
 
   async _openDb() {
@@ -151,23 +122,32 @@ class IconCacheManager {
     if (this.#dbPromise) return this.#dbPromise;
 
     this.#dbPromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open(IconCacheManager.CONFIG.DB_NAME, IconCacheManager.CONFIG.DB_VERSION);
+      const request = indexedDB.open(
+        IconCacheManager.CONFIG.DB_NAME,
+        IconCacheManager.CONFIG.DB_VERSION,
+      );
 
       request.onerror = () => {
         this.#dbPromise = null;
-        reject(new Error(`Failed to open IndexedDB: ${request.error?.message}`));
+        reject(
+          new Error(`Failed to open IndexedDB: ${request.error?.message}`),
+        );
       };
 
       request.onsuccess = () => {
         this.#db = request.result;
         this.#dbPromise = null;
         this.#db.onclose = () => {
-          console.warn('[IconCacheManager] Database connection closed unexpectedly');
+          console.warn(
+            "[IconCacheManager] Database connection closed unexpectedly",
+          );
           this.#db = null;
           this.#initialized = false;
         };
         this.#db.onversionchange = () => {
-          console.warn('[IconCacheManager] Database version changed, closing connection');
+          console.warn(
+            "[IconCacheManager] Database version changed, closing connection",
+          );
           if (this.#db) {
             this.#db.close();
             this.#db = null;
@@ -185,9 +165,13 @@ class IconCacheManager {
           db.deleteObjectStore(STORE_NAME);
         }
         if (!db.objectStoreNames.contains(STORE_NAME)) {
-          const store = db.createObjectStore(STORE_NAME, { keyPath: 'cacheKey' });
-          store.createIndex('lastAccessedAt', 'lastAccessedAt', { unique: false });
-          store.createIndex('cachedAt', 'cachedAt', { unique: false });
+          const store = db.createObjectStore(STORE_NAME, {
+            keyPath: "cacheKey",
+          });
+          store.createIndex("lastAccessedAt", "lastAccessedAt", {
+            unique: false,
+          });
+          store.createIndex("cachedAt", "cachedAt", { unique: false });
         }
       };
     });
@@ -202,18 +186,24 @@ class IconCacheManager {
     try {
       const db = await this._openDb();
       const { STORE_NAME } = IconCacheManager.CONFIG;
-      const entry = await idbRequest(db, STORE_NAME, 'readonly', (store) => store.get(cacheKey));
+      const entry = await idbRequest(db, STORE_NAME, "readonly", (store) =>
+        store.get(cacheKey),
+      );
       this._resetDegradedState();
       if (!entry) return null;
 
       const blob = this._reconstructBlob(entry.blob);
       if (!blob) {
-        console.warn(`[IconCacheManager] Corrupted cache entry for ${cacheKey}, removing`);
+        console.warn(
+          `[IconCacheManager] Corrupted cache entry for ${cacheKey}, removing`,
+        );
         this.delete(cacheKey).catch(() => {});
         return null;
       }
       if (blob.size > 0 && blob.size < 32) {
-        console.warn(`[IconCacheManager] Suspiciously small blob (${blob.size} bytes) for ${cacheKey}, removing`);
+        console.warn(
+          `[IconCacheManager] Suspiciously small blob (${blob.size} bytes) for ${cacheKey}, removing`,
+        );
         this.delete(cacheKey).catch(() => {});
         return null;
       }
@@ -222,21 +212,21 @@ class IconCacheManager {
       this._updateLastAccessedAtAsync(cacheKey, now);
       return {
         blob,
-        sourceUrl: entry.sourceUrl || '',
-        sourceKind: entry.sourceKind || 'legacy',
-        mimeType: entry.mimeType || blob.type || '',
+        sourceUrl: entry.sourceUrl || "",
+        sourceKind: entry.sourceKind || "legacy",
+        mimeType: entry.mimeType || blob.type || "",
         width: Number(entry.width) || 0,
         height: Number(entry.height) || 0,
         score: Number(entry.score) || 0,
-        purpose: entry.purpose || '',
+        purpose: entry.purpose || "",
         discoveryVersion: Number(entry.discoveryVersion) || 0,
         cachedAt: entry.cachedAt,
         lastAccessedAt: now,
-        size: blob.size
+        size: blob.size,
       };
     } catch (error) {
       this._recordFailure();
-      console.error('[IconCacheManager] get error:', error);
+      console.error("[IconCacheManager] get error:", error);
       return null;
     }
   }
@@ -247,10 +237,10 @@ class IconCacheManager {
       return blobData;
     }
     if (blobData instanceof ArrayBuffer && blobData.byteLength > 0) {
-      return new Blob([blobData], { type: 'image/png' });
+      return new Blob([blobData], { type: "image/png" });
     }
     if (ArrayBuffer.isView(blobData) && blobData.byteLength > 0) {
-      return new Blob([blobData], { type: 'image/png' });
+      return new Blob([blobData], { type: "image/png" });
     }
     return null;
   }
@@ -263,13 +253,17 @@ class IconCacheManager {
     queueMicrotask(() => {
       if (this.#destroyed) return;
       try {
-        if (!db.objectStoreNames.contains(IconCacheManager.CONFIG.STORE_NAME)) return;
+        if (!db.objectStoreNames.contains(IconCacheManager.CONFIG.STORE_NAME))
+          return;
       } catch {
         return;
       }
 
       try {
-        const tx = db.transaction(IconCacheManager.CONFIG.STORE_NAME, 'readwrite');
+        const tx = db.transaction(
+          IconCacheManager.CONFIG.STORE_NAME,
+          "readwrite",
+        );
         const store = tx.objectStore(IconCacheManager.CONFIG.STORE_NAME);
         const getRequest = store.get(cacheKey);
         getRequest.onsuccess = () => {
@@ -279,8 +273,7 @@ class IconCacheManager {
           entry.lastAccessedAt = timestamp;
           store.put(entry);
         };
-      } catch {
-      }
+      } catch {}
     });
   }
 
@@ -289,18 +282,18 @@ class IconCacheManager {
     if (this.isDegraded()) return false;
 
     if (!(blob instanceof Blob)) {
-      console.warn('[IconCacheManager] Invalid blob type');
+      console.warn("[IconCacheManager] Invalid blob type");
       return false;
     }
     const size = blob.size;
     if (size > IconCacheManager.CONFIG.MAX_SINGLE_SIZE) {
       console.warn(
-        `[IconCacheManager] Icon too large (${size} bytes), max is ${IconCacheManager.CONFIG.MAX_SINGLE_SIZE} bytes`
+        `[IconCacheManager] Icon too large (${size} bytes), max is ${IconCacheManager.CONFIG.MAX_SINGLE_SIZE} bytes`,
       );
       return false;
     }
     if (size === 0) {
-      console.warn('[IconCacheManager] Empty blob, skipping cache');
+      console.warn("[IconCacheManager] Empty blob, skipping cache");
       return false;
     }
 
@@ -310,28 +303,33 @@ class IconCacheManager {
       const entry = {
         cacheKey,
         blob,
-        sourceUrl: sourceUrl || '',
-        sourceKind: metadata.sourceKind || 'legacy',
-        mimeType: metadata.mimeType || blob.type || '',
+        sourceUrl: sourceUrl || "",
+        sourceKind: metadata.sourceKind || "legacy",
+        mimeType: metadata.mimeType || blob.type || "",
         width: Number(metadata.width) || 0,
         height: Number(metadata.height) || 0,
         score: Number(metadata.score) || 0,
-        purpose: metadata.purpose || '',
+        purpose: metadata.purpose || "",
         discoveryVersion: Number(metadata.discoveryVersion) || 0,
         cachedAt: now,
         lastAccessedAt: now,
-        size
+        size,
       };
-      await idbRequest(db, IconCacheManager.CONFIG.STORE_NAME, 'readwrite', (store) => store.put(entry));
+      await idbRequest(
+        db,
+        IconCacheManager.CONFIG.STORE_NAME,
+        "readwrite",
+        (store) => store.put(entry),
+      );
       this._resetDegradedState();
 
       const scheduleEviction = () => {
         if (this.#destroyed) return;
         this._evictIfNeeded().catch((error) => {
-          console.warn('[IconCacheManager] Post-set eviction failed:', error);
+          console.warn("[IconCacheManager] Post-set eviction failed:", error);
         });
       };
-      if (typeof requestIdleCallback === 'function') {
+      if (typeof requestIdleCallback === "function") {
         requestIdleCallback(scheduleEviction, { timeout: 5000 });
       } else {
         queueMicrotask(scheduleEviction);
@@ -339,7 +337,7 @@ class IconCacheManager {
       return true;
     } catch (error) {
       this._recordFailure();
-      console.error('[IconCacheManager] set error:', error);
+      console.error("[IconCacheManager] set error:", error);
       return false;
     }
   }
@@ -348,10 +346,15 @@ class IconCacheManager {
     if (this.#destroyed || !cacheKey) return;
     try {
       const db = await this._openDb();
-      await idbRequest(db, IconCacheManager.CONFIG.STORE_NAME, 'readwrite', (store) => store.delete(cacheKey));
+      await idbRequest(
+        db,
+        IconCacheManager.CONFIG.STORE_NAME,
+        "readwrite",
+        (store) => store.delete(cacheKey),
+      );
       this.#negativeCache.delete(cacheKey);
     } catch (error) {
-      console.error('[IconCacheManager] delete error:', error);
+      console.error("[IconCacheManager] delete error:", error);
     }
   }
 
@@ -359,10 +362,15 @@ class IconCacheManager {
     if (this.#destroyed) return;
     try {
       const db = await this._openDb();
-      await idbRequest(db, IconCacheManager.CONFIG.STORE_NAME, 'readwrite', (store) => store.clear());
+      await idbRequest(
+        db,
+        IconCacheManager.CONFIG.STORE_NAME,
+        "readwrite",
+        (store) => store.clear(),
+      );
       this.clearNegativeCache();
     } catch (error) {
-      console.error('[IconCacheManager] clear error:', error);
+      console.error("[IconCacheManager] clear error:", error);
     }
   }
 
@@ -379,21 +387,21 @@ class IconCacheManager {
       });
       return { totalSize, entryCount };
     } catch (error) {
-      console.error('[IconCacheManager] getStats error:', error);
+      console.error("[IconCacheManager] getStats error:", error);
       return { totalSize: 0, entryCount: 0 };
     }
   }
 
   _getEntrySize(entry) {
-    if (typeof entry?.size === 'number' && entry.size > 0) {
+    if (typeof entry?.size === "number" && entry.size > 0) {
       return entry.size;
     }
     const blob = entry?.blob;
     if (blob instanceof Blob) return blob.size;
     if (blob instanceof ArrayBuffer) return blob.byteLength;
     if (ArrayBuffer.isView(blob)) return blob.byteLength;
-    if (typeof blob?.size === 'number') return blob.size;
-    if (typeof blob?.byteLength === 'number') return blob.byteLength;
+    if (typeof blob?.size === "number") return blob.size;
+    if (typeof blob?.byteLength === "number") return blob.byteLength;
     return 0;
   }
 
@@ -401,13 +409,17 @@ class IconCacheManager {
     if (this.#destroyed) return;
     try {
       const stats = await this.getStats();
-      const { MAX_TOTAL_SIZE, MAX_ENTRIES, EVICTION_BATCH } = IconCacheManager.CONFIG;
-      const needsEviction = stats.totalSize > MAX_TOTAL_SIZE || stats.entryCount > MAX_ENTRIES;
+      const { MAX_TOTAL_SIZE, MAX_ENTRIES, EVICTION_BATCH } =
+        IconCacheManager.CONFIG;
+      const needsEviction =
+        stats.totalSize > MAX_TOTAL_SIZE || stats.entryCount > MAX_ENTRIES;
       if (!needsEviction) return;
 
       const db = await this._openDb();
       const { STORE_NAME } = IconCacheManager.CONFIG;
-      const entries = await idbCursorAll(db, STORE_NAME, (store) => store.index('lastAccessedAt').openCursor());
+      const entries = await idbCursorAll(db, STORE_NAME, (store) =>
+        store.index("lastAccessedAt").openCursor(),
+      );
 
       let currentSize = stats.totalSize;
       let currentCount = stats.entryCount;
@@ -429,16 +441,16 @@ class IconCacheManager {
         });
       }
     } catch (error) {
-      console.error('[IconCacheManager] _evictIfNeeded error:', error);
+      console.error("[IconCacheManager] _evictIfNeeded error:", error);
     }
   }
 
   async _fetchViaBackground(url) {
-    if (!url || typeof url !== 'string') return null;
+    if (!url || typeof url !== "string") return null;
     try {
-      return await fetchIconBlobViaBackground(url);
+      return await browserServices.favicon.fetchImage(url);
     } catch (error) {
-      console.error('[IconCacheManager] _fetchViaBackground error:', error);
+      console.error("[IconCacheManager] _fetchViaBackground error:", error);
       return null;
     }
   }
@@ -454,7 +466,7 @@ class IconCacheManager {
         }
       }
       if (!urlsToTry || urlsToTry.length === 0) {
-        console.warn('[IconCacheManager] refreshIcon: no URLs to try');
+        console.warn("[IconCacheManager] refreshIcon: no URLs to try");
         return false;
       }
 
@@ -463,7 +475,7 @@ class IconCacheManager {
         if (!blob) continue;
         if (blob.size > IconCacheManager.CONFIG.MAX_SINGLE_SIZE) {
           console.warn(
-            `[IconCacheManager] Refreshed icon too large (${blob.size} bytes), skipping`
+            `[IconCacheManager] Refreshed icon too large (${blob.size} bytes), skipping`,
           );
           continue;
         }
@@ -471,16 +483,19 @@ class IconCacheManager {
         if (success) return true;
       }
 
-      console.warn('[IconCacheManager] refreshIcon: all URLs failed, keeping old cache');
+      console.warn(
+        "[IconCacheManager] refreshIcon: all URLs failed, keeping old cache",
+      );
       return false;
     } catch (error) {
-      console.error('[IconCacheManager] refreshIcon error:', error);
+      console.error("[IconCacheManager] refreshIcon error:", error);
       return false;
     }
   }
 
   subscribeToStore(store) {
-    if (this.#destroyed || !store || typeof store.subscribe !== 'function') return;
+    if (this.#destroyed || !store || typeof store.subscribe !== "function")
+      return;
     if (this.#storeUnsubscribe) {
       this.#storeUnsubscribe();
       this.#storeUnsubscribe = null;
@@ -489,22 +504,39 @@ class IconCacheManager {
     this.#storeUnsubscribe = store.subscribe((event, data) => {
       if (this.#destroyed) return;
 
-      if (event === 'itemDeleted' && data?.item?.url) {
+      if (event === "itemDeleted" && data?.item?.url) {
         this._scheduleQuicklinkDeletedCleanup(data.item, store);
       }
-      if (event === 'itemsBulkDeleted' && Array.isArray(data?.items)) {
+      if (event === "itemUpdated" && data?.previousItem?.url) {
+        const previousCacheKey = this._buildCacheKeyFromItem(data.previousItem);
+        const nextCacheKey = this._buildCacheKeyFromItem(data.item);
+        if (previousCacheKey && previousCacheKey !== nextCacheKey) {
+          this._scheduleQuicklinkDeletedCleanup(data.previousItem, store);
+        }
+      }
+      if (event === "itemsBulkDeleted" && Array.isArray(data?.items)) {
         for (const item of data.items) {
           if (item?.url) {
             this._scheduleQuicklinkDeletedCleanup(item, store);
           }
         }
       }
+
+      if (
+        event === "itemDeleted" ||
+        event === "itemUpdated" ||
+        event === "itemsBulkDeleted"
+      ) {
+        this._scheduleOrphanPrune(store);
+      }
     });
+
+    this._scheduleOrphanPrune(store, { delay: 800 });
   }
 
   _buildCacheKeyFromItem(item) {
-    if (!item?.url) return '';
-    return buildIconCacheKey(item.url, item.icon || '');
+    if (!item?.url) return "";
+    return buildIconCacheKey(item.url, item.icon || "");
   }
 
   _scheduleQuicklinkDeletedCleanup(deletedItem, store) {
@@ -530,7 +562,9 @@ class IconCacheManager {
     try {
       const hasOtherWithSameCacheKey = () => {
         const allItems = store.getAllItems?.() || [];
-        return allItems.some((item) => this._buildCacheKeyFromItem(item) === cacheKey);
+        return allItems.some(
+          (item) => this._buildCacheKeyFromItem(item) === cacheKey,
+        );
       };
 
       if (hasOtherWithSameCacheKey()) return;
@@ -540,7 +574,78 @@ class IconCacheManager {
 
       await this.delete(cacheKey);
     } catch (error) {
-      console.error('[IconCacheManager] _cleanupQuicklinkCacheIfUnused error:', error);
+      console.error(
+        "[IconCacheManager] _cleanupQuicklinkCacheIfUnused error:",
+        error,
+      );
+    }
+  }
+
+  _scheduleOrphanPrune(store, { delay = 2500 } = {}) {
+    if (this.#destroyed || !store) return;
+
+    if (this.#pruneTimer) {
+      clearTimeout(this.#pruneTimer);
+      this.#pruneTimer = null;
+    }
+
+    this.#pruneTimer = setTimeout(() => {
+      this.#pruneTimer = null;
+      void this.pruneUnreferencedQuicklinkIcons(store);
+    }, delay);
+  }
+
+  async pruneUnreferencedQuicklinkIcons(store) {
+    if (this.#destroyed || !store?.getAllItems) return 0;
+
+    try {
+      const referencedKeys = new Set(
+        (store.getAllItems?.() || [])
+          .map((item) => this._buildCacheKeyFromItem(item))
+          .filter(Boolean),
+      );
+
+      for (const cacheKey of [...this.#negativeCache.keys()]) {
+        if (!referencedKeys.has(cacheKey)) {
+          this.#negativeCache.delete(cacheKey);
+        }
+      }
+
+      const db = await this._openDb();
+      const entries =
+        (await idbRequest(
+          db,
+          IconCacheManager.CONFIG.STORE_NAME,
+          "readonly",
+          (objectStore) => objectStore.getAllKeys(),
+        )) || [];
+
+      const orphanKeys = entries.filter(
+        (cacheKey) =>
+          typeof cacheKey === "string" &&
+          cacheKey &&
+          !referencedKeys.has(cacheKey),
+      );
+
+      if (orphanKeys.length === 0) return 0;
+
+      await idbBatch(db, IconCacheManager.CONFIG.STORE_NAME, (objectStore) => {
+        for (const cacheKey of orphanKeys) {
+          objectStore.delete(cacheKey);
+        }
+      });
+
+      for (const cacheKey of orphanKeys) {
+        this.#negativeCache.delete(cacheKey);
+      }
+
+      return orphanKeys.length;
+    } catch (error) {
+      console.error(
+        "[IconCacheManager] pruneUnreferencedQuicklinkIcons error:",
+        error,
+      );
+      return 0;
     }
   }
 
@@ -556,6 +661,10 @@ class IconCacheManager {
       clearTimeout(timerId);
     }
     this.#quicklinkDeleteTimers.clear();
+    if (this.#pruneTimer) {
+      clearTimeout(this.#pruneTimer);
+      this.#pruneTimer = null;
+    }
 
     this.#negativeCache.clear();
     if (this.#db) {
@@ -607,7 +716,9 @@ class IconCacheManager {
       }
     }
     if (this.#negativeCache.size > maxSize) {
-      const entries = [...this.#negativeCache.entries()].sort((a, b) => a[1] - b[1]);
+      const entries = [...this.#negativeCache.entries()].sort(
+        (a, b) => a[1] - b[1],
+      );
       const toDelete = entries.slice(0, this.#negativeCache.size - maxSize);
       for (const [cacheKey] of toDelete) {
         this.#negativeCache.delete(cacheKey);

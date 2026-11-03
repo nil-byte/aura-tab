@@ -7,7 +7,7 @@ set -e
 VERSION=$(grep '"version"' manifest.json | head -1 | awk -F: '{ print $2 }' | sed 's/[", ]//g')
 OUTPUT_FILE="aura-tab-v${VERSION}.zip"
 
-echo "📦 Packaging Aura Tab v${VERSION} (Chrome Web Store — allowlist only)..."
+echo "📦 Packaging Aura Tab v${VERSION} (Chrome Web Store)..."
 
 if ! command -v zip &> /dev/null; then
     echo "Error: 'zip' command not found."
@@ -16,22 +16,9 @@ fi
 
 rm -f aura-tab-v*.zip
 
-# Allowlist: runtime files only (manifest, new tab page, service worker, i18n, CSS, JS, store assets).
-# Excludes by omission: .git, .github, tests, node_modules, docs, tooling, dev assets (e.g. assets/other).
-zip -r "$OUTPUT_FILE" \
-    manifest.json \
-    favicon-offscreen.html \
-    newtab.html \
-    background-worker.js \
-    LICENSE \
-    styles \
-    scripts \
-    _locales \
-    assets/backgrounds \
-    assets/icons \
-    assets/changelog.json \
-    -x "*.DS_Store" \
-    -x "**/.DS_Store"
+# dist/chrome only contains runtime files (allowlist lives in tools/build.mjs).
+node tools/build.mjs --target chrome
+(cd dist/chrome && zip -r "../../$OUTPUT_FILE" . -x "*.DS_Store" -x "**/.DS_Store")
 
 echo "✅ Compression complete!"
 echo "You can upload $OUTPUT_FILE to the Chrome Web Store."

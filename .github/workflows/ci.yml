@@ -22,10 +22,12 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: ${{ matrix.node-version }}
+        cache: npm
 
     - name: Install dependencies
-      run: npm install
+      run: npm ci
 
+    # Runs both the chrome and safari vitest projects.
     - name: Run tests
       run: npm test
 
@@ -43,9 +45,10 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '20.x'
+        cache: npm
 
     - name: Install dependencies
-      run: npm install
+      run: npm ci
 
     - name: Run ESLint
       run: npm run lint
@@ -62,17 +65,27 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '20.x'
+        cache: npm
 
     - name: Install dependencies
-      run: npm install
+      run: npm ci
 
-    - name: Package extension
+    - name: Package Chrome extension
       run: |
         chmod +x package_extension.sh
         ./package_extension.sh
 
-    - name: Upload build artifact
+    - name: Build Safari web extension resources
+      run: npm run build:safari
+
+    - name: Upload Chrome build
       uses: actions/upload-artifact@v4
       with:
         name: aura-tab-extension
         path: aura-tab-*.zip
+
+    - name: Upload Safari web extension resources
+      uses: actions/upload-artifact@v4
+      with:
+        name: aura-tab-safari-web-extension
+        path: dist/safari

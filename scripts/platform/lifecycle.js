@@ -1,3 +1,4 @@
+import { browserServices } from './browser-services.js';
 export class DragStateMachine {
     #state = 'idle';
     #cooldownTimer = null;
@@ -207,7 +208,7 @@ export class StorageListenerManager {
                     manager._handleStorageChange(changes, areaName);
                 }
             };
-            chrome.storage.onChanged.addListener(STORAGE_MASTER_HANDLER);
+            browserServices.storage.addChangeListener(STORAGE_MASTER_HANDLER);
         }
     }
     _handleStorageChange(changes, areaName) {
@@ -230,7 +231,7 @@ export class StorageListenerManager {
         STORAGE_MANAGER_INSTANCES.delete(this);
         if (STORAGE_MANAGER_INSTANCES.size === 0 && STORAGE_MASTER_HANDLER) {
             try {
-                chrome.storage.onChanged.removeListener(STORAGE_MASTER_HANDLER);
+                browserServices.storage.removeChangeListener(STORAGE_MASTER_HANDLER);
             } catch { /* storage API may be unavailable during extension shutdown */ }
             STORAGE_MASTER_HANDLER = null;
         }

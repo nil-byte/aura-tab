@@ -1,6 +1,8 @@
 import { readCssVarMs } from './dom.js';
 
 let containerEl = null;
+const MODAL_LAYER_GUARD_SYMBOL = Symbol.for('aura.modalLayer.ignoreMousedown');
+let guardListenerAttached = false;
 
 // WeakSet so duplicate-remove attempts on the same node are idempotent without
 // holding nodes alive after they leave the DOM.
@@ -16,6 +18,29 @@ function getTransitionDuration() {
     return readCssVarMs('--duration-fast', 150);
 }
 
+function markProtectedToastInteraction(event) {
+    const container = containerEl;
+    if (!container?.isConnected) return;
+
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (!container.contains(target)) return;
+
+    event[MODAL_LAYER_GUARD_SYMBOL] = true;
+}
+
+function attachGuardListener() {
+    if (guardListenerAttached || typeof window === 'undefined') return;
+    window.addEventListener('mousedown', markProtectedToastInteraction, true);
+    guardListenerAttached = true;
+}
+
+function detachGuardListener() {
+    if (!guardListenerAttached || typeof window === 'undefined') return;
+    window.removeEventListener('mousedown', markProtectedToastInteraction, true);
+    guardListenerAttached = false;
+}
+
 function ensureContainer() {
     if (containerEl && containerEl.isConnected) return containerEl;
 
@@ -28,6 +53,7 @@ function ensureContainer() {
     containerEl = document.createElement('div');
     containerEl.className = 'toast-container';
     document.body.appendChild(containerEl);
+    attachGuardListener();
     return containerEl;
 }
 
@@ -49,6 +75,7 @@ function safeRemove(el) {
         if (containerEl && containerEl.isConnected && containerEl.childElementCount === 0) {
             containerEl.remove();
             containerEl = null;
+            detachGuardListener();
         }
     };
 

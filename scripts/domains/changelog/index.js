@@ -1,6 +1,7 @@
+import { browserServices } from '../../platform/browser-services.js';
 import { normalizeLocaleForChangelog, loadChangelogData, pickChangelogItems } from './utils.js'
 import { mount, isVisible, updateContent } from './view.js'
-import { macSettingsWindow } from '../settings/window.js'
+import { initMacSettings } from '../settings/window.js'
 
 const LAST_SEEN_VERSION_KEY = 'changelog:lastSeenVersion'
 const SHOW_CHANGELOG_MESSAGE = 'showChangelog'
@@ -8,7 +9,7 @@ const SHOW_CHANGELOG_MESSAGE = 'showChangelog'
 async function shouldShowVersion(version) {
   const v = String(version || '')
   if (!v) return false
-  const { [LAST_SEEN_VERSION_KEY]: lastSeen = '' } = await chrome.storage.local.get({ [LAST_SEEN_VERSION_KEY]: '' })
+  const { [LAST_SEEN_VERSION_KEY]: lastSeen = '' } = await browserServices.storage.local.get({ [LAST_SEEN_VERSION_KEY]: '' })
   return v !== lastSeen
 }
 
@@ -16,13 +17,13 @@ let runtimeHandler = null
 let languageBound = false
 
 function getVersion() {
-  const m = chrome.runtime.getManifest()
+  const m = browserServices.runtime.getManifest()
   return (m && m.version) || ''
 }
 
 function getUiLang() {
   return normalizeLocaleForChangelog(
-    document.documentElement.lang || (chrome.i18n.getUILanguage && chrome.i18n.getUILanguage())
+    document.documentElement.lang || browserServices.i18n.getUILanguage()
   )
 }
 
@@ -38,7 +39,7 @@ export async function initChangelog() {
       items,
       moreUrl,
       onClose: async () => {
-        await chrome.storage.local.set({ [LAST_SEEN_VERSION_KEY]: String(version || '') })
+        await browserServices.storage.local.set({ [LAST_SEEN_VERSION_KEY]: String(version || '') })
       },
       onMore: () => openChangelogTab()
     })
@@ -62,7 +63,7 @@ export async function initChangelog() {
   }
 
   if (runtimeHandler) {
-    chrome.runtime.onMessage.removeListener(runtimeHandler)
+    browserServices.runtime.onMessage.removeListener(runtimeHandler)
   }
   runtimeHandler = (msg) => {
     if (!msg || msg.type !== SHOW_CHANGELOG_MESSAGE) return false
@@ -76,18 +77,19 @@ export async function initChangelog() {
         items: sel.items,
         moreUrl: sel.moreUrl,
         onClose: async () => {
-          await chrome.storage.local.set({ [LAST_SEEN_VERSION_KEY]: String(v || '') })
+          await browserServices.storage.local.set({ [LAST_SEEN_VERSION_KEY]: String(v || '') })
         },
         onMore: () => openChangelogTab()
       })
     })()
     return false
   }
-  chrome.runtime.onMessage.addListener(runtimeHandler)
+  browserServices.runtime.onMessage.addListener(runtimeHandler)
 }
 
 function openChangelogTab() {
   try {
+    const macSettingsWindow = initMacSettings()
     macSettingsWindow.open()
     // Prefer menu click selection to avoid calling private methods directly
     const clickSelect = () => {

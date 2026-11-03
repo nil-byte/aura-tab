@@ -34,9 +34,9 @@ jobs:
         echo "VERSION=$VERSION" >> $GITHUB_ENV
         echo "version=$VERSION" >> $GITHUB_OUTPUT
 
-    - name: Update manifest version
+    - name: Update manifest versions
       run: |
-        sed -i 's/"version": "[^"]*"/"version": "'${{ env.VERSION }}'"/' manifest.json
+        sed -i 's/"version": "[^"]*"/"version": "'${{ env.VERSION }}'"/' manifest.json manifest.safari.json
 
     - name: Package extension
       run: |

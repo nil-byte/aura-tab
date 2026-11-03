@@ -1,6 +1,29 @@
-import { t } from '../../platform/i18n.js';
-import { confirmDialog } from '../../shared/confirm-dialog.js';
-import { escapeHtml } from '../../shared/text.js';
+import { browserServices } from "../../platform/browser-services.js";
+import { t } from "../../platform/i18n.js";
+import { confirmDialog } from "../../shared/confirm-dialog.js";
+import { escapeHtml } from "../../shared/text.js";
+
+// Link import/export relies on the bookmarks API, which Safari does not provide.
+const BOOKMARKS_SECTION_HTML = `
+                <section class="data-settings-section data-settings-section--bookmarks">
+                    <div class="data-settings-section__header">
+                        <h3 class="data-settings-section__title" data-i18n="settingsQuicklinksSection"></h3>
+                    </div>
+                    <div class="data-settings-section__body data-settings-section__body--compact">
+                        <div class="data-settings-inline-row">
+                            <div class="data-settings-inline-row__copy">
+                                <span class="data-settings-inline-row__title" data-i18n="macSettingsLinksImportExport"></span>
+                                <span class="data-settings-inline-row__desc" data-i18n="macSettingsLinksDesc"></span>
+                            </div>
+                            <div class="data-settings-inline-row__actions">
+                                <div class="mac-button-group mac-button-group--fixed">
+                                    <button class="mac-button" id="macExportLinks" data-i18n="linkExportBtn"></button>
+                                    <button class="mac-button mac-button--primary" id="macImportBookmarks" data-i18n="bookmarkImportBtn"></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>`;
 
 let _linkManagerInstance = null;
 let _backupProtectionCount = 0;
@@ -8,8 +31,8 @@ let _backupProtectionOverlay = null;
 let _backupProtectionBeforeUnload = null;
 
 export function registerDataContent(window) {
-    window.registerContentRenderer('data', async (container, context = {}) => {
-        container.innerHTML = `
+  window.registerContentRenderer("data", async (container, context = {}) => {
+    container.innerHTML = `
             <div class="data-page-layout">
                 <section class="data-settings-section data-settings-section--manager">
                     <div class="data-settings-section__header">
@@ -42,25 +65,7 @@ export function registerDataContent(window) {
                     </div>
                 </section>
 
-                <section class="data-settings-section data-settings-section--bookmarks">
-                    <div class="data-settings-section__header">
-                        <h3 class="data-settings-section__title" data-i18n="settingsQuicklinksSection"></h3>
-                    </div>
-                    <div class="data-settings-section__body data-settings-section__body--compact">
-                        <div class="data-settings-inline-row">
-                            <div class="data-settings-inline-row__copy">
-                                <span class="data-settings-inline-row__title" data-i18n="macSettingsLinksImportExport"></span>
-                                <span class="data-settings-inline-row__desc" data-i18n="macSettingsLinksDesc"></span>
-                            </div>
-                            <div class="data-settings-inline-row__actions">
-                                <div class="mac-button-group mac-button-group--fixed">
-                                    <button class="mac-button" id="macExportLinks" data-i18n="linkExportBtn"></button>
-                                    <button class="mac-button mac-button--primary" id="macImportBookmarks" data-i18n="bookmarkImportBtn"></button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+${browserServices.capabilities.bookmarks ? BOOKMARKS_SECTION_HTML : ""}
 
                 <section class="data-settings-section data-settings-section--cloud">
                     <div class="data-settings-section__header">
@@ -138,429 +143,503 @@ export function registerDataContent(window) {
             </div>
         `;
 
-        _bindDataEvents(container, window);
+    _bindDataEvents(container, window);
 
-        await _initLinkManager(container, context);
-    });
+    await _initLinkManager(container, context);
+  });
 }
 
 async function _initLinkManager(container, context = {}) {
-    const managerContainer = container.querySelector('#linkManagerContainer');
-    if (!managerContainer) return;
+  const managerContainer = container.querySelector("#linkManagerContainer");
+  if (!managerContainer) return;
 
-    if (_linkManagerInstance) {
-        _linkManagerInstance.destroy();
-        _linkManagerInstance = null;
-    }
+  if (_linkManagerInstance) {
+    _linkManagerInstance.destroy();
+    _linkManagerInstance = null;
+  }
 
-    try {
-        const { LinkManagerComponent } = await import('../quicklinks/link-manager.js');
-        if (context.isCurrent && !context.isCurrent()) return;
-        _linkManagerInstance = new LinkManagerComponent(managerContainer);
-    } catch (error) {
-        if (context.isCurrent && !context.isCurrent()) return;
-        console.error('[DataSettings] Failed to init Link Manager:', error);
-        managerContainer.innerHTML = `<p style="color: var(--text-tertiary); font-size: 13px;">${t('linkManagerLoadError') || 'Failed to load link manager'}</p>`;
-    }
+  try {
+    const { LinkManagerComponent } = await import(
+      "../quicklinks/link-manager.js"
+    );
+    if (context.isCurrent && !context.isCurrent()) return;
+    _linkManagerInstance = new LinkManagerComponent(managerContainer);
+  } catch (error) {
+    if (context.isCurrent && !context.isCurrent()) return;
+    console.error("[DataSettings] Failed to init Link Manager:", error);
+    managerContainer.innerHTML = `<p style="color: var(--text-tertiary); font-size: 13px;">${t("linkManagerLoadError") || "Failed to load link manager"}</p>`;
+  }
 }
 
 function _bindDataEvents(container, macWindow) {
-    const exportDataBtn = container.querySelector('#macExportData');
-    if (exportDataBtn) {
-        exportDataBtn.addEventListener('click', () => _handleExportData(container));
-    }
+  const exportDataBtn = container.querySelector("#macExportData");
+  if (exportDataBtn) {
+    exportDataBtn.addEventListener("click", () => _handleExportData(container));
+  }
 
-    const importDataBtn = container.querySelector('#macImportData');
-    const importDataFileInput = container.querySelector('#macImportDataFileInput');
-    if (importDataBtn && importDataFileInput) {
-        importDataBtn.addEventListener('click', () => {
-            importDataFileInput.value = '';
-            importDataFileInput.click();
-        });
+  const importDataBtn = container.querySelector("#macImportData");
+  const importDataFileInput = container.querySelector(
+    "#macImportDataFileInput",
+  );
+  if (importDataBtn && importDataFileInput) {
+    importDataBtn.addEventListener("click", () => {
+      importDataFileInput.value = "";
+      importDataFileInput.click();
+    });
 
-        importDataFileInput.addEventListener('change', (e) => _handleImportData(e));
-    }
+    importDataFileInput.addEventListener("change", (e) => _handleImportData(e));
+  }
 
-    const exportLinksBtn = container.querySelector('#macExportLinks');
-    if (exportLinksBtn) {
-        exportLinksBtn.addEventListener('click', async () => {
-            macWindow.close();
-            const { linkExportUI } = await import('../bookmarks/export-ui.js');
-            linkExportUI.open();
-        });
-    }
+  const exportLinksBtn = container.querySelector("#macExportLinks");
+  if (exportLinksBtn) {
+    exportLinksBtn.addEventListener("click", async () => {
+      macWindow.close();
+      const { linkExportUI } = await import("../bookmarks/export-ui.js");
+      linkExportUI.open();
+    });
+  }
 
-    const importBookmarksBtn = container.querySelector('#macImportBookmarks');
-    if (importBookmarksBtn) {
-        importBookmarksBtn.addEventListener('click', async () => {
-            macWindow.close();
-            const { bookmarkImportUI } = await import('../bookmarks/ui.js');
-            bookmarkImportUI.open();
-        });
-    }
+  const importBookmarksBtn = container.querySelector("#macImportBookmarks");
+  if (importBookmarksBtn) {
+    importBookmarksBtn.addEventListener("click", async () => {
+      macWindow.close();
+      const { bookmarkImportUI } = await import("../bookmarks/ui.js");
+      bookmarkImportUI.open();
+    });
+  }
 
-    _bindWebDAVEvents(container);
+  _bindWebDAVEvents(container);
 }
 
 async function _handleExportData(container) {
-    const { toast } = await import('../../shared/toast.js');
+  const { toast } = await import("../../shared/toast.js");
 
-    const exportBtn = container?.querySelector?.('#macExportData') || document.querySelector('#macExportData');
-    const originalText = exportBtn?.textContent;
+  const exportBtn =
+    container?.querySelector?.("#macExportData") ||
+    document.querySelector("#macExportData");
+  const originalText = exportBtn?.textContent;
 
-    try {
-        if (exportBtn) {
-            exportBtn.disabled = true;
-            exportBtn.textContent = t('exportingData') || 'Exporting...';
-        }
-
-        const { getBackupManager } = await import('../../platform/backup-manager.js');
-        const backupManager = getBackupManager();
-
-        await _withBackupProtection(async () => {
-            const result = await backupManager.downloadBackupStreaming({
-                onProgress: ({ percent }) => {
-                    if (exportBtn) {
-                        exportBtn.textContent = `${t('exportingData') || 'Exporting...'} ${Math.round(percent)}%`;
-                    }
-                }
-            });
-
-            if (result.success) {
-                toast(t('settingsExported'));
-            } else if (result.error !== 'user_cancelled') {
-                throw new Error(result.error);
-            }
-        });
-    } catch (error) {
-        console.error('[DataSettings] Export failed:', error);
-        if (error?.message === 'backup_too_large') {
-            toast(t('settingsBackupTooLarge'), { type: 'error' });
-        } else {
-            toast(t('settingsExportFailed'), { type: 'error' });
-        }
-    } finally {
-        if (exportBtn) {
-            exportBtn.disabled = false;
-            exportBtn.textContent = originalText || t('settingsDataExport');
-        }
+  try {
+    if (exportBtn) {
+      exportBtn.disabled = true;
+      exportBtn.textContent = t("exportingData") || "Exporting...";
     }
+
+    const { getBackupManager } = await import(
+      "../../platform/backup-manager.js"
+    );
+    const backupManager = getBackupManager();
+
+    await _withBackupProtection(async () => {
+      const result = await backupManager.downloadBackupStreaming({
+        onProgress: ({ percent }) => {
+          if (exportBtn) {
+            exportBtn.textContent = `${t("exportingData") || "Exporting..."} ${Math.round(percent)}%`;
+          }
+        },
+      });
+
+      if (result.success) {
+        toast(t("settingsExported"));
+      } else if (result.error !== "user_cancelled") {
+        throw new Error(result.error);
+      }
+    });
+  } catch (error) {
+    console.error("[DataSettings] Export failed:", error);
+    if (error?.message === "backup_too_large") {
+      toast(t("settingsBackupTooLarge"), { type: "error" });
+    } else {
+      toast(t("settingsExportFailed"), { type: "error" });
+    }
+  } finally {
+    if (exportBtn) {
+      exportBtn.disabled = false;
+      exportBtn.textContent = originalText || t("settingsDataExport");
+    }
+  }
 }
 
 async function _handleImportData(e) {
-    const file = e?.target?.files?.[0];
-    if (!file) return;
+  const file = e?.target?.files?.[0];
+  if (!file) return;
 
-    const { toast } = await import('../../shared/toast.js');
+  const { toast } = await import("../../shared/toast.js");
 
-    if (!file.name.toLowerCase().endsWith('.zip')) {
-        toast(t('importFormatChanged') || 'Please select a valid ZIP file', { type: 'error' });
-        return;
-    }
+  if (!file.name.toLowerCase().endsWith(".zip")) {
+    toast(t("importFormatChanged") || "Please select a valid ZIP file", {
+      type: "error",
+    });
+    return;
+  }
 
-    const confirmed = await confirmDialog(t('importConfirm'));
-    if (!confirmed) return;
+  const confirmed = await confirmDialog(t("importConfirm"));
+  if (!confirmed) return;
 
-    try {
-        toast(t('webdavRestoring') || 'Restoring...', { type: 'info', duration: 5000 });
+  try {
+    toast(t("webdavRestoring") || "Restoring...", {
+      type: "info",
+      duration: 5000,
+    });
 
-        const { getBackupManager } = await import('../../platform/backup-manager.js');
-        const backupManager = getBackupManager();
+    const { getBackupManager } = await import(
+      "../../platform/backup-manager.js"
+    );
+    const backupManager = getBackupManager();
 
-        await _withBackupProtection(async () => {
-            const result = await backupManager.restoreFromBackup(file);
+    await _withBackupProtection(async () => {
+      const result = await backupManager.restoreFromBackup(file);
 
-            if (result.success) {
-                toast(t('settingsImportComplete'));
-                backupManager.triggerReload();
-            } else {
-                const errorKey = result.error ? `import_${result.error}` : 'settingsImportFailed';
-                toast(t(errorKey) || t('settingsImportFailed'), { type: 'error' });
-            }
-        });
-    } catch (error) {
-        console.error('[DataSettings] Import failed:', error);
-        toast(t('settingsImportFailed'), { type: 'error' });
-    }
+      if (result.success) {
+        toast(t("settingsImportComplete"));
+        backupManager.triggerReload();
+      } else {
+        const errorKey = result.error
+          ? `import_${result.error}`
+          : "settingsImportFailed";
+        toast(t(errorKey) || t("settingsImportFailed"), { type: "error" });
+      }
+    });
+  } catch (error) {
+    console.error("[DataSettings] Import failed:", error);
+    toast(t("settingsImportFailed"), { type: "error" });
+  }
 }
 
-const WEBDAV_CONFIG_KEY = 'webdavConfig';
+const WEBDAV_CONFIG_KEY = "webdavConfig";
+
+function hasLegacyWebDAVConfig(config) {
+  if (!config || typeof config !== "object") return false;
+  return Boolean(
+    String(config.baseUrl || "").trim() ||
+      String(config.username || "").trim() ||
+      String(config.password || ""),
+  );
+}
 
 function _bindWebDAVEvents(container) {
-    _loadWebDAVConfig(container);
+  _loadWebDAVConfig(container);
 
-    const testBtn = container.querySelector('#webdavTestConnection');
-    if (testBtn) {
-        testBtn.addEventListener('click', () => _handleWebDAVTestConnection(container));
-    }
+  const testBtn = container.querySelector("#webdavTestConnection");
+  if (testBtn) {
+    testBtn.addEventListener("click", () =>
+      _handleWebDAVTestConnection(container),
+    );
+  }
 
-    const backupBtn = container.querySelector('#webdavBackupNow');
-    if (backupBtn) {
-        backupBtn.addEventListener('click', () => _handleWebDAVBackup(container));
-    }
+  const backupBtn = container.querySelector("#webdavBackupNow");
+  if (backupBtn) {
+    backupBtn.addEventListener("click", () => _handleWebDAVBackup(container));
+  }
 
-    const refreshBtn = container.querySelector('#webdavRefreshList');
-    if (refreshBtn) {
-        refreshBtn.addEventListener('click', () => _handleWebDAVRefreshList(container));
-    }
+  const refreshBtn = container.querySelector("#webdavRefreshList");
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", () =>
+      _handleWebDAVRefreshList(container),
+    );
+  }
 
-    const passwordToggleBtn = container.querySelector('#webdavPasswordToggle');
-    if (passwordToggleBtn) {
-        passwordToggleBtn.addEventListener('click', () => {
-            const passwordInput = container.querySelector('#webdavPassword');
-            const eyeIcon = passwordToggleBtn.querySelector('.eye-icon');
-            const eyeOffIcon = passwordToggleBtn.querySelector('.eye-off-icon');
-            if (passwordInput) {
-                if (passwordInput.type === 'password') {
-                    passwordInput.type = 'text';
-                    eyeIcon.style.display = 'none';
-                    eyeOffIcon.style.display = 'block';
-                } else {
-                    passwordInput.type = 'password';
-                    eyeIcon.style.display = 'block';
-                    eyeOffIcon.style.display = 'none';
-                }
-            }
-        });
-    }
+  const passwordToggleBtn = container.querySelector("#webdavPasswordToggle");
+  if (passwordToggleBtn) {
+    passwordToggleBtn.addEventListener("click", () => {
+      const passwordInput = container.querySelector("#webdavPassword");
+      const eyeIcon = passwordToggleBtn.querySelector(".eye-icon");
+      const eyeOffIcon = passwordToggleBtn.querySelector(".eye-off-icon");
+      if (passwordInput) {
+        if (passwordInput.type === "password") {
+          passwordInput.type = "text";
+          eyeIcon.style.display = "none";
+          eyeOffIcon.style.display = "block";
+        } else {
+          passwordInput.type = "password";
+          eyeIcon.style.display = "block";
+          eyeOffIcon.style.display = "none";
+        }
+      }
+    });
+  }
 
-    const inputs = container.querySelectorAll('#webdavServerUrl, #webdavRemoteDir, #webdavUsername, #webdavPassword');
-    for (const input of inputs) {
-        input.addEventListener('change', () => _saveWebDAVConfig(container));
-    }
+  const inputs = container.querySelectorAll(
+    "#webdavServerUrl, #webdavRemoteDir, #webdavUsername, #webdavPassword",
+  );
+  for (const input of inputs) {
+    input.addEventListener("change", () => _saveWebDAVConfig(container));
+  }
 }
 
 async function _loadWebDAVConfig(container) {
-    try {
-        const result = await chrome.storage.local.get({ [WEBDAV_CONFIG_KEY]: null });
-        const config = result[WEBDAV_CONFIG_KEY];
-        if (!config) return;
-
-        const serverUrlInput = container.querySelector('#webdavServerUrl');
-        const remoteDirInput = container.querySelector('#webdavRemoteDir');
-        const usernameInput = container.querySelector('#webdavUsername');
-        const passwordInput = container.querySelector('#webdavPassword');
-
-        if (serverUrlInput && config.baseUrl) serverUrlInput.value = config.baseUrl;
-        if (remoteDirInput && config.remoteDir) remoteDirInput.value = config.remoteDir;
-        if (usernameInput && config.username) usernameInput.value = config.username;
-        if (passwordInput && config.password) passwordInput.value = config.password;
-    } catch (error) {
-        console.error('[DataSettings] Failed to load WebDAV config:', error);
+  try {
+    const localResult = await browserServices.storage.local.get({
+      [WEBDAV_CONFIG_KEY]: null,
+    });
+    let config = localResult[WEBDAV_CONFIG_KEY];
+    if (!config) {
+      try {
+        const syncResult = await browserServices.storage.sync.get({
+          [WEBDAV_CONFIG_KEY]: null,
+        });
+        const legacySyncConfig = syncResult[WEBDAV_CONFIG_KEY];
+        if (hasLegacyWebDAVConfig(legacySyncConfig)) {
+          await browserServices.storage.local.set({
+            [WEBDAV_CONFIG_KEY]: legacySyncConfig,
+          });
+          config = legacySyncConfig;
+        }
+      } catch (error) {
+        console.warn(
+          "[DataSettings] Legacy synced WebDAV config migration deferred:",
+          error,
+        );
+      }
     }
+    if (!config) return;
+
+    const serverUrlInput = container.querySelector("#webdavServerUrl");
+    const remoteDirInput = container.querySelector("#webdavRemoteDir");
+    const usernameInput = container.querySelector("#webdavUsername");
+    const passwordInput = container.querySelector("#webdavPassword");
+
+    if (serverUrlInput && config.baseUrl) serverUrlInput.value = config.baseUrl;
+    if (remoteDirInput && config.remoteDir)
+      remoteDirInput.value = config.remoteDir;
+    if (usernameInput && config.username) usernameInput.value = config.username;
+    if (passwordInput && config.password) passwordInput.value = config.password;
+  } catch (error) {
+    console.error("[DataSettings] Failed to load WebDAV config:", error);
+  }
 }
 
 async function _saveWebDAVConfig(container) {
-    try {
-        const config = _getWebDAVConfigFromForm(container);
-        await chrome.storage.local.set({ [WEBDAV_CONFIG_KEY]: config });
-    } catch (error) {
-        console.error('[DataSettings] Failed to save WebDAV config:', error);
-    }
+  try {
+    const config = _getWebDAVConfigFromForm(container);
+    await browserServices.storage.local.set({ [WEBDAV_CONFIG_KEY]: config });
+  } catch (error) {
+    console.error("[DataSettings] Failed to save WebDAV config:", error);
+  }
 }
 
 function _getWebDAVConfigFromForm(container) {
-    return {
-        baseUrl: container.querySelector('#webdavServerUrl')?.value?.trim() || '',
-        remoteDir: container.querySelector('#webdavRemoteDir')?.value?.trim() || 'AuraTabBackups',
-        username: container.querySelector('#webdavUsername')?.value?.trim() || '',
-        password: container.querySelector('#webdavPassword')?.value || ''
-    };
+  return {
+    baseUrl: container.querySelector("#webdavServerUrl")?.value?.trim() || "",
+    remoteDir:
+      container.querySelector("#webdavRemoteDir")?.value?.trim() ||
+      "AuraTabBackups",
+    username: container.querySelector("#webdavUsername")?.value?.trim() || "",
+    password: container.querySelector("#webdavPassword")?.value || "",
+  };
 }
 
 function _validateWebDAVConfig(config) {
-    if (!config.baseUrl) {
-        return { valid: false, error: 'webdavInvalidUrl' };
-    }
+  if (!config.baseUrl) {
+    return { valid: false, error: "webdavInvalidUrl" };
+  }
 
-    try {
-        const url = new URL(config.baseUrl);
-        if (!['http:', 'https:'].includes(url.protocol)) {
-            return { valid: false, error: 'webdavInvalidUrl' };
-        }
-    } catch {
-        return { valid: false, error: 'webdavInvalidUrl' };
+  try {
+    const url = new URL(config.baseUrl);
+    if (!["http:", "https:"].includes(url.protocol)) {
+      return { valid: false, error: "webdavInvalidUrl" };
     }
+  } catch {
+    return { valid: false, error: "webdavInvalidUrl" };
+  }
 
-    if (!config.username) {
-        return { valid: false, error: 'webdavUsernameRequired' };
-    }
+  if (!config.username) {
+    return { valid: false, error: "webdavUsernameRequired" };
+  }
 
-    return { valid: true };
+  return { valid: true };
 }
 
 async function _handleWebDAVTestConnection(container) {
-    const { toast } = await import('../../shared/toast.js');
-    const config = _getWebDAVConfigFromForm(container);
+  const { toast } = await import("../../shared/toast.js");
+  const config = _getWebDAVConfigFromForm(container);
 
-    const validation = _validateWebDAVConfig(config);
-    if (!validation.valid) {
-        toast(t(validation.error) || validation.error, { type: 'error' });
-        return;
+  const validation = _validateWebDAVConfig(config);
+  if (!validation.valid) {
+    toast(t(validation.error) || validation.error, { type: "error" });
+    return;
+  }
+
+  await _saveWebDAVConfig(container);
+
+  const testBtn = container.querySelector("#webdavTestConnection");
+  if (testBtn) {
+    testBtn.disabled = true;
+    testBtn.textContent = t("webdavConnecting") || "Connecting...";
+  }
+
+  try {
+    const { WebDAVClient } = await import("../../shared/webdav-client.js");
+    const client = new WebDAVClient(config);
+
+    const result = await client.testConnection();
+
+    if (result.success) {
+      const dirOk = await client.ensureDir();
+      if (dirOk) {
+        toast(t("webdavConnectionSuccess") || "Connection successful", {
+          type: "success",
+        });
+        _showVersionsSection(container);
+        await _handleWebDAVRefreshList(container);
+      } else {
+        toast(t("webdavDirCreateFailed") || "Failed to create directory", {
+          type: "error",
+        });
+      }
+    } else {
+      const errorKey = `webdav_${result.message}`;
+      toast(t(errorKey) || t("webdavConnectionFailed") || "Connection failed", {
+        type: "error",
+      });
     }
-
-    await _saveWebDAVConfig(container);
-
-    const testBtn = container.querySelector('#webdavTestConnection');
+  } catch (error) {
+    console.error("[DataSettings] WebDAV test connection error:", error);
+    toast(t("webdavConnectionFailed") || "Connection failed", {
+      type: "error",
+    });
+  } finally {
     if (testBtn) {
-        testBtn.disabled = true;
-        testBtn.textContent = t('webdavConnecting') || 'Connecting...';
+      testBtn.disabled = false;
+      testBtn.textContent = t("webdavTestConnection") || "Test connection";
     }
-
-    try {
-        const { WebDAVClient } = await import('../../shared/webdav-client.js');
-        const client = new WebDAVClient(config);
-
-        const result = await client.testConnection();
-
-        if (result.success) {
-            const dirOk = await client.ensureDir();
-            if (dirOk) {
-                toast(t('webdavConnectionSuccess') || 'Connection successful', { type: 'success' });
-                _showVersionsSection(container);
-                await _handleWebDAVRefreshList(container);
-            } else {
-                toast(t('webdavDirCreateFailed') || 'Failed to create directory', { type: 'error' });
-            }
-        } else {
-            const errorKey = `webdav_${result.message}`;
-            toast(t(errorKey) || t('webdavConnectionFailed') || 'Connection failed', { type: 'error' });
-        }
-    } catch (error) {
-        console.error('[DataSettings] WebDAV test connection error:', error);
-        toast(t('webdavConnectionFailed') || 'Connection failed', { type: 'error' });
-    } finally {
-        if (testBtn) {
-            testBtn.disabled = false;
-            testBtn.textContent = t('webdavTestConnection') || 'Test connection';
-        }
-    }
+  }
 }
 
 async function _handleWebDAVBackup(container) {
-    const { toast } = await import('../../shared/toast.js');
-    const config = _getWebDAVConfigFromForm(container);
+  const { toast } = await import("../../shared/toast.js");
+  const config = _getWebDAVConfigFromForm(container);
 
-    const validation = _validateWebDAVConfig(config);
-    if (!validation.valid) {
-        toast(t(validation.error) || validation.error, { type: 'error' });
-        return;
-    }
+  const validation = _validateWebDAVConfig(config);
+  if (!validation.valid) {
+    toast(t(validation.error) || validation.error, { type: "error" });
+    return;
+  }
 
-    await _saveWebDAVConfig(container);
+  await _saveWebDAVConfig(container);
 
-    const backupBtn = container.querySelector('#webdavBackupNow');
-    if (backupBtn) {
-        backupBtn.disabled = true;
-        backupBtn.textContent = t('webdavBackingUp') || 'Backing up...';
-    }
+  const backupBtn = container.querySelector("#webdavBackupNow");
+  if (backupBtn) {
+    backupBtn.disabled = true;
+    backupBtn.textContent = t("webdavBackingUp") || "Backing up...";
+  }
 
-    try {
-        await _withBackupProtection(async () => {
-            const { getBackupManager } = await import('../../platform/backup-manager.js');
-            const backupManager = getBackupManager();
+  try {
+    await _withBackupProtection(async () => {
+      const { getBackupManager } = await import(
+        "../../platform/backup-manager.js"
+      );
+      const backupManager = getBackupManager();
 
-            const { blob: zipBlob, cleanup } = await backupManager.createBackupForUpload({
-                onProgress: ({ percent }) => {
-                    if (backupBtn) {
-                        backupBtn.textContent = `${t('webdavBackingUp') || 'Backing up...'} ${Math.round(percent)}%`;
-                    }
-                }
-            });
-
-            const { WebDAVClient, generateBackupFilename } = await import('../../shared/webdav-client.js');
-            const client = new WebDAVClient(config);
-            await client.ensureDir();
-
-            const filename = generateBackupFilename();
-            let uploadOk;
-            try {
-                uploadOk = await client.putFile(filename, zipBlob);
-            } finally {
-                await cleanup?.();
+      const { blob: zipBlob, cleanup } =
+        await backupManager.createBackupForUpload({
+          onProgress: ({ percent }) => {
+            if (backupBtn) {
+              backupBtn.textContent = `${t("webdavBackingUp") || "Backing up..."} ${Math.round(percent)}%`;
             }
-
-            if (uploadOk) {
-                toast(t('webdavBackupSuccess') || 'Backup successful', { type: 'success' });
-                _showVersionsSection(container);
-                await _handleWebDAVRefreshList(container);
-            } else {
-                toast(t('webdavBackupFailed') || 'Backup failed', { type: 'error' });
-            }
+          },
         });
-    } catch (error) {
-        console.error('[DataSettings] WebDAV backup error:', error);
-        if (error?.message === 'backup_too_large') {
-            toast(t('settingsBackupTooLarge'), { type: 'error' });
-        } else {
-            toast(t('webdavBackupFailed') || 'Backup failed', { type: 'error' });
-        }
-    } finally {
-        if (backupBtn) {
-            backupBtn.disabled = false;
-            backupBtn.textContent = t('webdavBackupNow') || 'Backup now';
-        }
+
+      const { WebDAVClient, generateBackupFilename } = await import(
+        "../../shared/webdav-client.js"
+      );
+      const client = new WebDAVClient(config);
+      await client.ensureDir();
+
+      const filename = generateBackupFilename();
+      let uploadOk;
+      try {
+        uploadOk = await client.putFile(filename, zipBlob);
+      } finally {
+        await cleanup?.();
+      }
+
+      if (uploadOk) {
+        toast(t("webdavBackupSuccess") || "Backup successful", {
+          type: "success",
+        });
+        _showVersionsSection(container);
+        await _handleWebDAVRefreshList(container);
+      } else {
+        toast(t("webdavBackupFailed") || "Backup failed", { type: "error" });
+      }
+    });
+  } catch (error) {
+    console.error("[DataSettings] WebDAV backup error:", error);
+    if (error?.message === "backup_too_large") {
+      toast(t("settingsBackupTooLarge"), { type: "error" });
+    } else {
+      toast(t("webdavBackupFailed") || "Backup failed", { type: "error" });
     }
+  } finally {
+    if (backupBtn) {
+      backupBtn.disabled = false;
+      backupBtn.textContent = t("webdavBackupNow") || "Backup now";
+    }
+  }
 }
 
 async function _handleWebDAVRefreshList(container) {
-    const config = _getWebDAVConfigFromForm(container);
-    const listContainer = container.querySelector('#webdavVersionsList');
+  const config = _getWebDAVConfigFromForm(container);
+  const listContainer = container.querySelector("#webdavVersionsList");
 
-    if (!listContainer) return;
+  if (!listContainer) return;
 
-    const validation = _validateWebDAVConfig(config);
-    if (!validation.valid) {
-        listContainer.innerHTML = `
-            <div class="webdav-empty">${t('webdavConfigRequired') || 'Please complete WebDAV configuration and test connection first'}</div>
-        `;
-        return;
-    }
-
-    await _saveWebDAVConfig(container);
-
+  const validation = _validateWebDAVConfig(config);
+  if (!validation.valid) {
     listContainer.innerHTML = `
+            <div class="webdav-empty">${t("webdavConfigRequired") || "Please complete WebDAV configuration and test connection first"}</div>
+        `;
+    return;
+  }
+
+  await _saveWebDAVConfig(container);
+
+  listContainer.innerHTML = `
         <div class="webdav-loading">
             <div class="webdav-loading-spinner"></div>
         </div>
     `;
 
-    try {
-        const { WebDAVClient } = await import('../../shared/webdav-client.js');
-        const client = new WebDAVClient(config);
+  try {
+    const { WebDAVClient } = await import("../../shared/webdav-client.js");
+    const client = new WebDAVClient(config);
 
-        const files = await client.listFiles();
+    const files = await client.listFiles();
 
-        if (files.length === 0) {
-            listContainer.innerHTML = `
-                <div class="webdav-empty">${t('webdavNoVersions') || 'No backup versions'}</div>
+    if (files.length === 0) {
+      listContainer.innerHTML = `
+                <div class="webdav-empty">${t("webdavNoVersions") || "No backup versions"}</div>
             `;
-            return;
-        }
-
-        _renderVersionsList(container, files);
-    } catch (error) {
-        console.error('[DataSettings] WebDAV list files error:', error);
-        listContainer.innerHTML = `
-            <div class="webdav-empty">${t('webdavListFailed') || 'Failed to get list'}</div>
-        `;
+      return;
     }
+
+    _renderVersionsList(container, files);
+  } catch (error) {
+    console.error("[DataSettings] WebDAV list files error:", error);
+    listContainer.innerHTML = `
+            <div class="webdav-empty">${t("webdavListFailed") || "Failed to get list"}</div>
+        `;
+  }
 }
 
 function _showVersionsSection(container) {
-    const section = container.querySelector('#webdavVersionsSection');
-    if (section) {
-        section.style.display = '';
-    }
+  const section = container.querySelector("#webdavVersionsSection");
+  if (section) {
+    section.style.display = "";
+  }
 }
 
 function _renderVersionsList(container, files) {
-    const listContainer = container.querySelector('#webdavVersionsList');
+  const listContainer = container.querySelector("#webdavVersionsList");
 
-    if (!listContainer) return;
+  if (!listContainer) return;
 
-    import('../../shared/webdav-client.js').then(({ formatFileSize, formatDateTime }) => {
-        listContainer.innerHTML = files.map(file => `
+  import("../../shared/webdav-client.js").then(
+    ({ formatFileSize, formatDateTime }) => {
+      listContainer.innerHTML = files
+        .map(
+          (file) => `
             <div class="webdav-version-item" data-filename="${escapeHtml(file.filename)}">
                 <div class="webdav-version-info">
                     <span class="webdav-version-name">${escapeHtml(file.filename)}</span>
@@ -570,148 +649,165 @@ function _renderVersionsList(container, files) {
                 </div>
                 <div class="webdav-version-actions">
                     <button class="mac-button mac-button--small webdav-restore-btn" data-filename="${escapeHtml(file.filename)}">
-                        ${t('webdavRestore') || 'Restore'}
+                        ${t("webdavRestore") || "Restore"}
                     </button>
                     <button class="mac-button mac-button--small webdav-delete-btn" data-filename="${escapeHtml(file.filename)}">
-                        ${t('webdavDelete') || 'Delete'}
+                        ${t("webdavDelete") || "Delete"}
                     </button>
                 </div>
             </div>
-        `).join('');
+        `,
+        )
+        .join("");
 
-        listContainer.querySelectorAll('.webdav-restore-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const filename = e.target.dataset.filename;
-                _handleWebDAVRestore(container, filename);
-            });
+      listContainer.querySelectorAll(".webdav-restore-btn").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const filename = e.target.dataset.filename;
+          _handleWebDAVRestore(container, filename);
         });
+      });
 
-        listContainer.querySelectorAll('.webdav-delete-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const filename = e.target.dataset.filename;
-                _handleWebDAVDelete(container, filename);
-            });
+      listContainer.querySelectorAll(".webdav-delete-btn").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const filename = e.target.dataset.filename;
+          _handleWebDAVDelete(container, filename);
         });
-    });
+      });
+    },
+  );
 }
 
 async function _handleWebDAVRestore(container, filename) {
-    const { toast } = await import('../../shared/toast.js');
+  const { toast } = await import("../../shared/toast.js");
 
-    const confirmed = await confirmDialog(
-        t('webdavRestoreConfirm') || 'Restore will overwrite all current data, continue?',
-        { confirmLabel: t('webdavRestore') || 'Restore' }
-    );
-    if (!confirmed) return;
+  const confirmed = await confirmDialog(
+    t("webdavRestoreConfirm") ||
+      "Restore will overwrite all current data, continue?",
+    { confirmLabel: t("webdavRestore") || "Restore" },
+  );
+  if (!confirmed) return;
 
-    const config = _getWebDAVConfigFromForm(container);
-    const validation = _validateWebDAVConfig(config);
-    if (!validation.valid) {
-        toast(t(validation.error) || validation.error, { type: 'error' });
+  const config = _getWebDAVConfigFromForm(container);
+  const validation = _validateWebDAVConfig(config);
+  if (!validation.valid) {
+    toast(t(validation.error) || validation.error, { type: "error" });
+    return;
+  }
+
+  await _saveWebDAVConfig(container);
+
+  _setVersionButtonsDisabled(container, true);
+
+  try {
+    toast(t("webdavRestoring") || "Restoring...", {
+      type: "info",
+      duration: 5000,
+    });
+
+    await _withBackupProtection(async () => {
+      const { WebDAVClient } = await import("../../shared/webdav-client.js");
+      const client = new WebDAVClient(config);
+
+      const zipBlob = await client.getFile(filename);
+      if (!zipBlob) {
+        toast(t("webdavRestoreFailed") || "Restore failed", { type: "error" });
         return;
-    }
+      }
 
-    await _saveWebDAVConfig(container);
+      const { getBackupManager } = await import(
+        "../../platform/backup-manager.js"
+      );
+      const backupManager = getBackupManager();
 
-    _setVersionButtonsDisabled(container, true);
+      const result = await backupManager.restoreFromBackup(zipBlob, {
+        onProgress: ({ stage: _stage, percent: _percent }) => {},
+      });
 
-    try {
-        toast(t('webdavRestoring') || 'Restoring...', { type: 'info', duration: 5000 });
-
-        await _withBackupProtection(async () => {
-            const { WebDAVClient } = await import('../../shared/webdav-client.js');
-            const client = new WebDAVClient(config);
-
-            const zipBlob = await client.getFile(filename);
-            if (!zipBlob) {
-                toast(t('webdavRestoreFailed') || 'Restore failed', { type: 'error' });
-                return;
-            }
-
-            const { getBackupManager } = await import('../../platform/backup-manager.js');
-            const backupManager = getBackupManager();
-
-            const result = await backupManager.restoreFromBackup(zipBlob, {
-                onProgress: ({ stage: _stage, percent: _percent }) => {
-                }
-            });
-
-            if (result.success) {
-                toast(t('webdavRestoreSuccess') || 'Restore successful, reloading...', { type: 'success' });
-                backupManager.triggerReload();
-            } else {
-                const errorKey = result.error ? `import_${result.error}` : 'webdavRestoreFailed';
-                toast(t(errorKey) || t('webdavRestoreFailed') || 'Restore failed', { type: 'error' });
-            }
+      if (result.success) {
+        toast(t("webdavRestoreSuccess") || "Restore successful, reloading...", {
+          type: "success",
         });
-    } catch (error) {
-        console.error('[DataSettings] WebDAV restore error:', error);
-        toast(t('webdavRestoreFailed') || 'Restore failed', { type: 'error' });
-    } finally {
-        _setVersionButtonsDisabled(container, false);
-    }
+        backupManager.triggerReload();
+      } else {
+        const errorKey = result.error
+          ? `import_${result.error}`
+          : "webdavRestoreFailed";
+        toast(t(errorKey) || t("webdavRestoreFailed") || "Restore failed", {
+          type: "error",
+        });
+      }
+    });
+  } catch (error) {
+    console.error("[DataSettings] WebDAV restore error:", error);
+    toast(t("webdavRestoreFailed") || "Restore failed", { type: "error" });
+  } finally {
+    _setVersionButtonsDisabled(container, false);
+  }
 }
 
 async function _handleWebDAVDelete(container, filename) {
-    const { toast } = await import('../../shared/toast.js');
+  const { toast } = await import("../../shared/toast.js");
 
-    const confirmed = await confirmDialog(
-        t('webdavDeleteConfirm') || 'Are you sure you want to delete this backup version?',
-        {
-            confirmLabel: t('webdavDelete') || 'Delete',
-            confirmVariant: 'danger',
-        }
-    );
-    if (!confirmed) return;
+  const confirmed = await confirmDialog(
+    t("webdavDeleteConfirm") ||
+      "Are you sure you want to delete this backup version?",
+    {
+      confirmLabel: t("webdavDelete") || "Delete",
+      confirmVariant: "danger",
+    },
+  );
+  if (!confirmed) return;
 
-    const config = _getWebDAVConfigFromForm(container);
-    const validation = _validateWebDAVConfig(config);
-    if (!validation.valid) {
-        toast(t(validation.error) || validation.error, { type: 'error' });
-        return;
+  const config = _getWebDAVConfigFromForm(container);
+  const validation = _validateWebDAVConfig(config);
+  if (!validation.valid) {
+    toast(t(validation.error) || validation.error, { type: "error" });
+    return;
+  }
+
+  await _saveWebDAVConfig(container);
+
+  try {
+    const { WebDAVClient } = await import("../../shared/webdav-client.js");
+    const client = new WebDAVClient(config);
+
+    const ok = await client.deleteFile(filename);
+
+    if (ok) {
+      toast(t("webdavDeleteSuccess") || "Deleted", { type: "success" });
+      await _handleWebDAVRefreshList(container);
+    } else {
+      toast(t("webdavDeleteFailed") || "Delete failed", { type: "error" });
     }
-
-    await _saveWebDAVConfig(container);
-
-    try {
-        const { WebDAVClient } = await import('../../shared/webdav-client.js');
-        const client = new WebDAVClient(config);
-
-        const ok = await client.deleteFile(filename);
-
-        if (ok) {
-            toast(t('webdavDeleteSuccess') || 'Deleted', { type: 'success' });
-            await _handleWebDAVRefreshList(container);
-        } else {
-            toast(t('webdavDeleteFailed') || 'Delete failed', { type: 'error' });
-        }
-    } catch (error) {
-        console.error('[DataSettings] WebDAV delete error:', error);
-        toast(t('webdavDeleteFailed') || 'Delete failed', { type: 'error' });
-    }
+  } catch (error) {
+    console.error("[DataSettings] WebDAV delete error:", error);
+    toast(t("webdavDeleteFailed") || "Delete failed", { type: "error" });
+  }
 }
 
 function _setVersionButtonsDisabled(container, disabled) {
-    const buttons = container.querySelectorAll('.webdav-restore-btn, .webdav-delete-btn');
-    for (const btn of buttons) {
-        btn.disabled = disabled;
-    }
+  const buttons = container.querySelectorAll(
+    ".webdav-restore-btn, .webdav-delete-btn",
+  );
+  for (const btn of buttons) {
+    btn.disabled = disabled;
+  }
 }
 
 async function _withBackupProtection(task) {
-    _backupProtectionCount++;
+  _backupProtectionCount++;
 
-    if (_backupProtectionCount === 1) {
-        _backupProtectionBeforeUnload = (e) => {
-            e.preventDefault();
-            e.returnValue = '';
-            return '';
-        };
-        window.addEventListener('beforeunload', _backupProtectionBeforeUnload);
+  if (_backupProtectionCount === 1) {
+    _backupProtectionBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+      return "";
+    };
+    window.addEventListener("beforeunload", _backupProtectionBeforeUnload);
 
-        _backupProtectionOverlay = document.createElement('div');
-        _backupProtectionOverlay.className = 'mac-settings-backup-overlay';
-        _backupProtectionOverlay.style.cssText = `
+    _backupProtectionOverlay = document.createElement("div");
+    _backupProtectionOverlay.className = "mac-settings-backup-overlay";
+    _backupProtectionOverlay.style.cssText = `
             position: fixed;
             top: 0;
             left: 0;
@@ -727,35 +823,44 @@ async function _withBackupProtection(task) {
             font-weight: 500;
             font-size: 14px;
         `;
-        const dialog = document.createElement('div');
-        dialog.style.cssText = 'background: var(--bg-primary, #fff); color: var(--text-primary, #000); padding: 20px 30px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); text-align: center;';
+    const dialog = document.createElement("div");
+    dialog.style.cssText =
+      "background: var(--bg-primary, #fff); color: var(--text-primary, #000); padding: 20px 30px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); text-align: center;";
 
-        const spinner = document.createElement('div');
-        spinner.className = 'webdav-loading-spinner';
-        spinner.style.cssText = 'margin: 0 auto 12px; border-left-color: var(--mac-accent-color);';
+    const spinner = document.createElement("div");
+    spinner.className = "webdav-loading-spinner";
+    spinner.style.cssText =
+      "margin: 0 auto 12px; border-left-color: var(--mac-accent-color);";
 
-        const message = document.createElement('div');
-        message.textContent = t('settingsBackupInProgress') || 'Backup or restore in progress, do not close the page or data loss may occur!';
+    const message = document.createElement("div");
+    message.textContent =
+      t("settingsBackupInProgress") ||
+      "Backup or restore in progress, do not close the page or data loss may occur!";
 
-        dialog.appendChild(spinner);
-        dialog.appendChild(message);
-        _backupProtectionOverlay.appendChild(dialog);
-        document.body.appendChild(_backupProtectionOverlay);
+    dialog.appendChild(spinner);
+    dialog.appendChild(message);
+    _backupProtectionOverlay.appendChild(dialog);
+    document.body.appendChild(_backupProtectionOverlay);
+  }
+
+  try {
+    await task();
+  } finally {
+    _backupProtectionCount = Math.max(0, _backupProtectionCount - 1);
+    if (_backupProtectionCount === 0) {
+      if (_backupProtectionBeforeUnload) {
+        window.removeEventListener(
+          "beforeunload",
+          _backupProtectionBeforeUnload,
+        );
+      }
+      if (_backupProtectionOverlay?.parentNode) {
+        _backupProtectionOverlay.parentNode.removeChild(
+          _backupProtectionOverlay,
+        );
+      }
+      _backupProtectionBeforeUnload = null;
+      _backupProtectionOverlay = null;
     }
-
-    try {
-        await task();
-    } finally {
-        _backupProtectionCount = Math.max(0, _backupProtectionCount - 1);
-        if (_backupProtectionCount === 0) {
-            if (_backupProtectionBeforeUnload) {
-                window.removeEventListener('beforeunload', _backupProtectionBeforeUnload);
-            }
-            if (_backupProtectionOverlay?.parentNode) {
-                _backupProtectionOverlay.parentNode.removeChild(_backupProtectionOverlay);
-            }
-            _backupProtectionBeforeUnload = null;
-            _backupProtectionOverlay = null;
-        }
-    }
+  }
 }

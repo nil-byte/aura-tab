@@ -1,4 +1,5 @@
 import { SYNC_SETTINGS_DEFAULTS, getSyncSettings } from '../platform/settings-contract.js';
+import { browserServices } from '../platform/browser-services.js';
 
 const DEFAULTS = {
     clockFormat: SYNC_SETTINGS_DEFAULTS.clockFormat,
@@ -64,7 +65,7 @@ function scheduleNextTick() {
 }
 
 async function writeSettings(patch) {
-    await chrome.storage.sync.set(patch);
+    await browserServices.storage.sync.set(patch);
     if (!clockState) return;
     clockState.settings = {
         ...clockState.settings,
@@ -144,12 +145,12 @@ export async function initClock() {
         });
     }, { signal: controller.signal });
 
-    chrome.storage.onChanged.addListener(handleStorageChange);
+    browserServices.storage.addChangeListener(handleStorageChange);
 
     clockState.setShowSeconds = (show) => writeSettings({ showSeconds: Boolean(show) });
     clockState.destroy = () => {
         if (!clockState) return;
-        chrome.storage.onChanged.removeListener(handleStorageChange);
+        browserServices.storage.removeChangeListener(handleStorageChange);
         controller.abort();
         clearTimeout(clockState.tickTimer);
         clearTimeout(clockState.dateAnimationTimer);

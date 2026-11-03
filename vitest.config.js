@@ -1,16 +1,18 @@
 import { defineConfig } from 'vitest/config';
 
+const shared = {
+    // Test environment
+    environment: 'jsdom',
+
+    // Global variables
+    globals: true,
+
+    // Timeout configuration
+    testTimeout: 10000
+};
+
 export default defineConfig({
     test: {
-        // Test environment
-        environment: 'jsdom',
-
-        // Test file match pattern
-        include: ['tests/**/*.test.js'],
-
-        // Global variables
-        globals: true,
-
         // Coverage configuration
         coverage: {
             provider: 'v8',
@@ -24,16 +26,35 @@ export default defineConfig({
             ]
         },
 
-        // Setup files
-        setupFiles: ['./tests/setup.js'],
-
-        // Timeout configuration
-        testTimeout: 10000,
-
         // Reporter configuration
         reporters: ['verbose'],
 
-        // Mock Chrome API
+        // Each platform keeps its own suite and storage mocks:
+        // Chrome stores flat keys, Safari stores sharded documents (see scripts/platform/storage-model.js).
+        projects: [
+            {
+                extends: true,
+                test: {
+                    ...shared,
+                    name: 'chrome',
+                    include: ['tests/**/*.test.js'],
+                    exclude: ['tests/safari/**'],
+                    setupFiles: ['./tests/setup.js']
+                }
+            },
+            {
+                extends: true,
+                test: {
+                    ...shared,
+                    name: 'safari',
+                    include: ['tests/safari/**/*.test.js'],
+                    setupFiles: ['./tests/safari/target.js', './tests/safari/setup.js']
+                }
+            }
+        ]
+    },
+
+    resolve: {
         alias: {
             '@': '/scripts'
         }
