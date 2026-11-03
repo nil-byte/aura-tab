@@ -38,7 +38,7 @@ const TYPES = {
     '.svg': 'image/svg+xml'
 };
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
     const file = join(OUT, path === '/' ? 'newtab.html' : path);
     try {
@@ -49,4 +49,18 @@ createServer((req, res) => {
         res.writeHead(404);
         res.end('not found');
     }
-}).listen(PORT, () => console.log(`Playground → http://localhost:${PORT}/newtab.html`));
+});
+
+// Fall back to the next free port instead of crashing when another playground is already running.
+function listen(port, attemptsLeft = 10) {
+    server.once('error', (error) => {
+        if (error.code === 'EADDRINUSE' && attemptsLeft > 0) {
+            console.warn(`Port ${port} is in use, trying ${port + 1}…`);
+            listen(port + 1, attemptsLeft - 1);
+            return;
+        }
+        throw error;
+    });
+    server.listen(port, () => console.log(`Playground → http://localhost:${port}/newtab.html`));
+}
+listen(PORT);
