@@ -1430,13 +1430,10 @@ html[data-first-paint='disarming'] #background-media .background-image {
     left: 50%;
     transform: translateX(-50%);
 
-    background: var(--dock-glass-bg);
+    /* The glass panel is drawn by .dock-surface so it can widen during magnification
+       without relayouting the icons. */
+    background: transparent;
     border: none;
-    border-radius: var(--dock-panel-effective-radius);
-    corner-shape: superellipse(1.5);
-    -webkit-backdrop-filter: var(--quicklinks-dock-filter);
-    backdrop-filter: var(--quicklinks-dock-filter);
-
     box-shadow: none;
 
     width: auto;
@@ -1506,7 +1503,24 @@ html[data-first-paint='disarming'] #background-media .background-image {
     .quicklinks-container[data-position="top"] { top: 112px; }
 }
 
-.quicklinks-container::after {
+.dock-surface {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--dock-glass-bg);
+    border-radius: var(--dock-panel-effective-radius);
+    corner-shape: superellipse(1.5);
+    -webkit-backdrop-filter: var(--quicklinks-dock-filter);
+    backdrop-filter: var(--quicklinks-dock-filter);
+    pointer-events: none;
+    /* Below the icons, above the (transparent) container background. */
+    z-index: -1;
+    contain: strict;
+}
+
+.dock-surface::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -1526,15 +1540,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     display: none;
 }
 
-.quicklinks-container.no-backdrop {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-}
-
-.quicklinks-container.no-backdrop::after {
+.quicklinks-container.no-backdrop .dock-surface {
     display: none;
 }
 
@@ -1595,6 +1601,54 @@ html[data-first-paint='disarming'] #background-media .background-image {
     box-shadow: none;
 }
 
+/* Magnification scales icons from their baseline (see Dock#_applyMagnifierToElement). */
+.quicklinks-container.magnifying .quicklink-icon,
+.quicklinks-container.magnifying .launchpad-btn,
+.quicklinks-container.magnifying .quicklinks-add-btn {
+    transform-origin: 50% 100%;
+}
+
+/* Press feedback must win over the magnifying hover reset above (macOS darkens and settles the icon). */
+.quicklinks-container.magnifying .quicklink-item:active .quicklink-icon,
+.quicklinks-container.magnifying .launchpad-btn:active,
+.quicklinks-container.magnifying .quicklinks-add-btn:active {
+    transform: scale(var(--scale-press));
+    filter: brightness(0.82);
+    transition: transform 0.08s var(--ease-default), filter 0.08s var(--ease-default);
+}
+
+/* The first label waits a beat; once one has shown, labels follow the pointer instantly. */
+.quicklinks-container:not(.labels-warm) .quicklink-item:hover .quicklink-title {
+    transition-delay: 150ms;
+}
+
+.quicklink-item:focus-visible {
+    outline: none;
+}
+
+/* The icon is squircle-masked, so the ring is drawn by the item instead. */
+.quicklink-item:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: calc(var(--ql-icon-radius) + 4px);
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.9);
+    pointer-events: none;
+}
+
+.quicklink-item:focus-visible .quicklink-title {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+}
+
+/* Positioned so the per-frame z-index lets the enlarged icon overlap its neighbours. */
+.quicklinks-container .launchpad-btn,
+.quicklinks-container .quicklinks-add-wrapper,
+.quicklinks-container .dock-separator {
+    position: relative;
+}
+
 .quicklinks-container.magnify-off .quicklink-item:hover .quicklink-icon,
 .quicklinks-container.magnify-off .launchpad-btn:hover,
 .quicklinks-container.magnify-off .quicklinks-add-btn:hover {
@@ -1630,7 +1684,6 @@ html[data-first-paint='disarming'] #background-media .background-image {
     position: relative;
     transform-origin: center;
 
-    will-change: transform;
     contain: layout style;
 }
 
@@ -1761,8 +1814,6 @@ html[data-first-paint='disarming'] #background-media .background-image {
         0 1px 2px rgba(0, 0, 0, 0.1),
         inset 0 1px 0 var(--border-default);
     transform-origin: center;
-
-    will-change: transform;
 }
 
 .launchpad-btn:focus,
@@ -1837,8 +1888,6 @@ html[data-first-paint='disarming'] #background-media .background-image {
 
     transition: transform var(--duration-fast) var(--ease-spring);
     transform-origin: center;
-
-    will-change: transform;
 }
 
 .quicklinks-add-btn:active {

@@ -9,7 +9,7 @@ import {
     updateItemIcon as updateQuicklinkIcon,
     updateItemTitle as updateQuicklinkTitle
 } from './icon-renderer.js';
-import { createSvelteSpring } from '../../shared/animation.js';
+import { createSpring, prefersReducedMotion } from '../../shared/motion.js';
 const DEFAULTS = {
     MAGNIFIER: {
         maxScale: 1.35,
@@ -17,9 +17,13 @@ const DEFAULTS = {
         curveGamma: 2.2,
         separatorWeight: 0.35,
         leaveDelayMs: 48,
+        cursorSpring: { response: 0.09, dampingRatio: 1, precision: 0.05 },
+        amplitudeSpring: { response: 0.26, dampingRatio: 0.92, precision: 0.001 },
         zIndexBase: 1000,
         zIndexScale: 100
     },
+    LABEL_WARM_DELAY_MS: 150,
+    LABEL_COOL_DELAY_MS: 400,
     SORTABLE: {
         animationMs: 200,
         easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
@@ -63,7 +67,7 @@ class Dock extends DisposableComponent {
         this._dragState = null;
         this._hoverX = null;
         this._magnifierBound = false;
-        this._magnifierSprings = new Map();
+        this._magnifierSprings = null;
         this._magnifierAnimating = false;
         this._magnifierCleanupAfterSettle = false;
         this._magnifierWidthInterpolator = null;
@@ -110,6 +114,13 @@ class Dock extends DisposableComponent {
         this.addBtn = document.getElementById('quicklinksAddBtn');
         this.launchpadBtn = document.getElementById('launchpadBtn');
         this.macSettingsDockBtn = document.getElementById('macSettingsDockBtn');
+        this.surface = this.container?.querySelector('.dock-surface') || null;
+        if (this.container && !this.surface) {
+            this.surface = document.createElement('div');
+            this.surface.className = 'dock-surface';
+            this.surface.setAttribute('aria-hidden', 'true');
+            this.container.prepend(this.surface);
+        }
     }
     _applySettings() {
         if (!this.container) return;
@@ -161,6 +172,7 @@ class Dock extends DisposableComponent {
         }
         if (this.list) {
             this._events.add(this.list, 'click', (e) => this._handleClick(e));
+            this._events.add(this.list, 'keydown', (e) => this._handleKeydown(e));
             this._events.add(this.list, 'contextmenu', (e) => this._handleContextMenu(e));
         }
     }
@@ -221,6 +233,7 @@ class Dock extends DisposableComponent {
             this._incrementalRender(changes, dockItems);
         }
         this._renderedState = newState;
+        this._syncRovingTabIndex();
         this._scheduleMagnifierAnchorRefresh();
     }
     _computeChanges(newState) {
@@ -300,7 +313,53 @@ class Dock extends DisposableComponent {
         }
     }
     _createItemElement(item) {
-        return createQuicklinkItem(item, { classPrefix: 'quicklink', tagName: 'li' });
+        const el = createQuicklinkItem(item, { classPrefix: 'quicklink', tagName: 'li' });
+        el.setAttribute('role', 'link');
+        el.setAttribute('aria-label', item.title || '');
+        el.tabIndex = -1;
+        return el;
+    }
+    /** Roving tabindex: the Dock is one tab stop, arrow keys move within it. */
+    _syncRovingTabIndex() {
+        if (!this.list) return;
+        const items = Array.from(this.list.querySelectorAll('.quicklink-item'));
+        if (items.length === 0) return;
+        const current = items.find((el) => el.tabIndex === 0) || items[0];
+        for (const el of items) el.tabIndex = el === current ? 0 : -1;
+    }
+    _handleKeydown(e) {
+        if (this.isDestroyed || !this.list) return;
+        const itemEl = e.target.closest?.('.quicklink-item');
+        if (!itemEl) return;
+        const items = Array.from(this.list.querySelectorAll('.quicklink-item'));
+        const index = items.indexOf(itemEl);
+        let next = null;
+        switch (e.key) {
+            case 'ArrowLeft':
+                next = items[Math.max(0, index - 1)];
+                break;
+            case 'ArrowRight':
+                next = items[Math.min(items.length - 1, index + 1)];
+                break;
+            case 'Home':
+                next = items[0];
+                break;
+            case 'End':
+                next = items[items.length - 1];
+                break;
+            case 'Enter':
+            case ' ':
+                e.preventDefault();
+                this._activateItem(itemEl);
+                return;
+            default:
+                return;
+        }
+        e.preventDefault();
+        if (!next || next === itemEl) return;
+        itemEl.tabIndex = -1;
+        next.tabIndex = 0;
+        next.focus();
     }
     async _initSortable() {
         if (!this.list || this.sortable || this.isDestroyed) return;
@@ -420,12 +479,7 @@ class Dock extends DisposableComponent {
         const fallback = document.querySelector('.quicklink-item.sortable-fallback');
         if (fallback instanceof HTMLElement) targets.push(fallback);
         for (const el of targets) {
-            el.style.removeProperty('--ql-icon-size');
-            el.style.removeProperty('--ql-icon-radius');
-            el.style.removeProperty('--ql-font-size');
-            el.style.removeProperty('width');
-            el.style.removeProperty('height');
-            el.style.zIndex = '';
+            this._clearMagnifierStyles(el);
         }
         this._timers.requestAnimationFrame('magnifierAfterDrag', () => {
             if (this.isDestroyed || !this.container) return;
@@ -527,6 +581,10 @@ class Dock extends DisposableComponent {
             });
         };
         this._events.add(this.container, 'mouseenter', () => {
+            this._timers.clearTimeout('labelsCool');
+            this._timers.setTimeout('labelsWarm', () => {
+                this.container?.classList.add('labels-warm');
+            }, DEFAULTS.LABEL_WARM_DELAY_MS);
             if (this.isDestroyed || this.container?.classList.contains('magnify-off')) return;
             if (this.container?.dataset.position === 'top') return;
             cancelPendingLeave();
@@ -535,6 +593,10 @@ class Dock extends DisposableComponent {
         });
         this._events.add(this.container, 'mousemove', handlePointerMove);
         const handlePointerLeave = () => {
+            this._timers.clearTimeout('labelsWarm');
+            this._timers.setTimeout('labelsCool', () => {
+                this.container?.classList.remove('labels-warm');
+            }, DEFAULTS.LABEL_COOL_DELAY_MS);
             if (this.isDestroyed || this._magnifierLocked) return;
             if (this._dragState?.isDragging) return;
             cancelPendingLeave();
@@ -569,14 +631,9 @@ class Dock extends DisposableComponent {
         if (this._magnifierLocked) {
             return;
         }
-        const elements = this._collectMagnifierElements();
-        if (elements.length === 0) return;
         const style = getComputedStyle(this.container);
         const baseIconSize = readPx(style, '--ql-icon-size', 48);
-        const baseRadius = readPx(style, '--ql-icon-radius', baseIconSize * 0.22);
-        const baseFontSize = readPx(style, '--ql-font-size', 12);
         const baseWidth = baseIconSize * 1.2;
-        const baseRadiusRatio = baseIconSize > 0 ? (baseRadius / baseIconSize) : 0.22;
         const influenceDistance = readPx(
             style,
             '--ql-magnify-influence',
@@ -584,35 +641,25 @@ class Dock extends DisposableComponent {
         );
         const cssMaxScale = readNumber(style, '--ql-magnify-scale-max', DEFAULTS.MAGNIFIER.maxScale);
         const maxScale = Math.min(2.5, Math.max(1, cssMaxScale));
-        if (maxScale <= 1.001) {
-            this._magnifierCleanupAfterSettle = true;
-        } else if (this._hoverX !== null) {
-            this._magnifierCleanupAfterSettle = false;
-        }
-        this._magnifierParams = { baseIconSize, baseFontSize, baseWidth, baseRadiusRatio, maxScale };
+        this._magnifierParams = { baseIconSize, baseWidth, maxScale };
         this._magnifierWidthInterpolator = this._createMacOsWidthInterpolator(baseWidth, maxScale, influenceDistance);
-        const hoverX = this._hoverX;
-        for (const el of elements) {
-            if (!el.isConnected) continue;
-            const spring = this._getOrCreateMagnifierSpring(el, baseWidth);
-            const anchorX = this._getMagnifierAnchorCenter(el);
-            const rawTargetWidth = hoverX === null
-                ? baseWidth
-                : this._magnifierWidthInterpolator(hoverX - anchorX);
-            const weight = this._getMagnifierWeight(el);
-            const targetWidth = baseWidth + ((rawTargetWidth - baseWidth) * weight);
-            spring.setTarget(targetWidth);
-        }
-        const currentSet = new Set(elements);
-        for (const [el] of this._magnifierSprings) {
-            if (!currentSet.has(el)) {
-                this._magnifierSprings.delete(el);
+        const { cursor, amplitude } = this._ensureMagnifierSprings();
+        if (this._hoverX === null || maxScale <= 1.001) {
+            this._magnifierCleanupAfterSettle = true;
+            amplitude.setTarget(0);
+        } else {
+            this._magnifierCleanupAfterSettle = false;
+            // Entering from rest: start where the pointer is instead of sweeping across the Dock.
+            if (amplitude.value < 0.001 && amplitude.target === 0) {
+                cursor.snap(this._hoverX);
+            } else {
+                cursor.setTarget(this._hoverX);
             }
+            amplitude.setTarget(1);
         }
-        for (const [el] of this._magnifierAnchorCenters) {
-            if (!currentSet.has(el)) {
-                this._magnifierAnchorCenters.delete(el);
-            }
+        if (prefersReducedMotion()) {
+            cursor.snap(cursor.target);
+            amplitude.snap(amplitude.target);
         }
         this._startMagnifierAnimationLoop();
     }
@@ -713,13 +760,16 @@ class Dock extends DisposableComponent {
             return safeBaseWidth + (amplitude * gain);
         };
     }
-    _getOrCreateMagnifierSpring(el, baseWidth) {
-        let spring = this._magnifierSprings.get(el);
-        if (!spring) {
-            spring = createSvelteSpring(baseWidth, { stiffness: 0.12, damping: 0.47, precision: 0.01 });
-            this._magnifierSprings.set(el, spring);
+    _ensureMagnifierSprings() {
+        if (!this._magnifierSprings) {
+            // One spring smooths the pointer, one fades the whole effect in and out. Every icon is
+            // derived from these two values, so neighbours always move together.
+            this._magnifierSprings = {
+                cursor: createSpring(0, DEFAULTS.MAGNIFIER.cursorSpring),
+                amplitude: createSpring(0, DEFAULTS.MAGNIFIER.amplitudeSpring)
+            };
         }
-        return spring;
+        return this._magnifierSprings;
     }
     _startMagnifierAnimationLoop() {
         if (this._magnifierAnimating) return;
@@ -733,40 +783,107 @@ class Dock extends DisposableComponent {
             this._magnifierAnimating = false;
             return;
         }
-        const { baseIconSize, baseFontSize, baseWidth, baseRadiusRatio } = this._magnifierParams;
-        let allSettled = true;
-        for (const [el, spring] of this._magnifierSprings) {
-            if (!el.isConnected) {
-                this._magnifierSprings.delete(el);
-                continue;
-            }
-            const { value, settled } = spring.tick(now);
-            if (!settled) allSettled = false;
-            const scale = baseWidth > 0 ? (value / baseWidth) : 1;
-            const iconSize = baseIconSize * scale;
-            const radius = iconSize * baseRadiusRatio;
-            const fontSize = baseFontSize * scale;
-            el.style.setProperty('--ql-icon-size', `${iconSize.toFixed(3)}px`);
-            el.style.setProperty('--ql-icon-radius', `${radius.toFixed(3)}px`);
-            el.style.setProperty('--ql-font-size', `${fontSize.toFixed(3)}px`);
-            if (scale > 1.001) {
-                const zIndex = DEFAULTS.MAGNIFIER.zIndexBase + Math.round(scale * DEFAULTS.MAGNIFIER.zIndexScale);
-                el.style.zIndex = `${zIndex}`;
-            } else {
-                el.style.zIndex = '';
-            }
-        }
-        if (!allSettled) {
+        const { cursor, amplitude } = this._ensureMagnifierSprings();
+        const cursorState = cursor.tick(now);
+        const amplitudeState = amplitude.tick(now);
+        const amp = Math.max(0, Math.min(1, amplitudeState.value));
+        const frame = this._computeMagnifierFrame(cursorState.value, amp);
+        this._applyMagnifierFrame(frame);
+        if (!cursorState.settled || !amplitudeState.settled) {
             this._timers.requestAnimationFrame('magnifierAnim', (t) => this._tickMagnifier(t));
             return;
         }
         this._magnifierAnimating = false;
-        if (this._magnifierCleanupAfterSettle) {
+        if (this._magnifierCleanupAfterSettle && amp <= 0.001) {
             this._magnifierCleanupAfterSettle = false;
             if (this.container?.classList.contains('magnifying')) {
                 this.container.classList.remove('magnifying');
             }
             this._clearMagnifierInlineOverrides();
+        }
+    }
+    /**
+     * Lays the Dock out the way macOS does: each slot grows by the bell curve around the pointer
+     * (measured against the resting layout, so there is no feedback loop), and the Dock widens
+     * symmetrically by the total growth. Only transforms are produced; nothing relayouts.
+     */
+    _computeMagnifierFrame(cursorX, amp) {
+        const { baseIconSize, baseWidth, maxScale } = this._magnifierParams;
+        const interpolate = this._magnifierWidthInterpolator;
+        const slots = [];
+        const extras = [];
+        for (const el of this._collectMagnifierElements()) {
+            if (!el.isConnected) continue;
+            if (this._isDynamicMagnifierAnchor(el)) {
+                extras.push({ el, scale: 1 + (maxScale - 1) * amp });
+                continue;
+            }
+            slots.push({ el, center: this._getRestCenter(el), weight: this._getMagnifierWeight(el) });
+        }
+        slots.sort((a, b) => a.center - b.center);
+        const n = slots.length;
+        let growth = 0;
+        for (let i = 0; i < n; i++) {
+            const slot = slots[i];
+            const prev = slots[i - 1];
+            const next = slots[i + 1];
+            slot.halfLeft = prev ? (slot.center - prev.center) / 2 : (next ? (next.center - slot.center) / 2 : baseWidth / 2);
+            slot.halfRight = next ? (next.center - slot.center) / 2 : slot.halfLeft;
+            const bell = interpolate ? interpolate(cursorX - slot.center) / baseWidth : 1;
+            slot.scale = 1 + (bell - 1) * amp * slot.weight;
+            growth += (slot.halfLeft + slot.halfRight) * (slot.scale - 1);
+        }
+        let cursor = n > 0 ? slots[0].center - slots[0].halfLeft - growth / 2 : 0;
+        for (const slot of slots) {
+            const center = cursor + slot.halfLeft * slot.scale;
+            slot.translate = center - slot.center;
+            cursor += (slot.halfLeft + slot.halfRight) * slot.scale;
+        }
+        return { slots, extras, growth, baseIconSize };
+    }
+    _getRestCenter(el) {
+        // offsetLeft ignores transforms, so it always reflects the resting layout.
+        if (el.offsetParent === this.container && this.container) {
+            const rect = this.container.getBoundingClientRect();
+            return rect.left + el.offsetLeft + el.offsetWidth / 2;
+        }
+        return this._getMagnifierAnchorCenter(el);
+    }
+    _applyMagnifierFrame({ slots, extras, growth, baseIconSize }) {
+        for (const { el, scale, translate } of slots) {
+            this._applyMagnifierToElement(el, scale, translate, baseIconSize);
+        }
+        for (const { el, scale } of extras) {
+            this._applyMagnifierToElement(el, scale, null, baseIconSize);
+        }
+        if (this.surface) {
+            const inset = `${(-growth / 2).toFixed(2)}px`;
+            this.surface.style.left = inset;
+            this.surface.style.right = inset;
+        }
+    }
+    _applyMagnifierToElement(el, scale, translate, baseIconSize) {
+        const scaleValue = scale.toFixed(4);
+        if (translate !== null) {
+            const wrapper = el.classList.contains('quicklinks-add-wrapper') ? el : null;
+            (wrapper || el).style.translate = `${translate.toFixed(2)}px 0`;
+        }
+        if (el.classList.contains('quicklink-item')) {
+            el.querySelector('.quicklink-icon')?.style.setProperty('scale', scaleValue);
+            // Keep the label above the enlarged icon without enlarging the text.
+            el.querySelector('.quicklink-title')?.style.setProperty(
+                'translate',
+                `0 ${(-(scale - 1) * baseIconSize).toFixed(2)}px`
+            );
+        } else if (el.classList.contains('quicklinks-add-wrapper')) {
+            el.querySelector('.quicklinks-add-btn')?.style.setProperty('scale', scaleValue);
+        } else if (!el.classList.contains('dock-separator')) {
+            el.style.scale = scaleValue;
+        }
+        if (scale > 1.001) {
+            el.style.zIndex = `${DEFAULTS.MAGNIFIER.zIndexBase + Math.round(scale * DEFAULTS.MAGNIFIER.zIndexScale)}`;
+        } else {
+            el.style.zIndex = '';
         }
     }
     _resetMagnifierImmediate() {
@@ -783,24 +900,29 @@ class Dock extends DisposableComponent {
         this._timers.cancelAnimationFrame('magnifierAfterDrag');
         this._timers.cancelAnimationFrame('magnifierAnchorRefresh');
         this._timers.clearTimeout('magnifierLeaveDelay');
-        const style = getComputedStyle(this.container);
-        const baseIconSize = readPx(style, '--ql-icon-size', 48);
-        const baseWidth = baseIconSize * 1.2;
-        for (const [, spring] of this._magnifierSprings) {
-            spring.snap(baseWidth);
-        }
+        const { cursor, amplitude } = this._ensureMagnifierSprings();
+        cursor.snap(cursor.value);
+        amplitude.snap(0);
         this._clearMagnifierInlineOverrides();
         this._magnifierParams = null;
         this._magnifierWidthInterpolator = null;
     }
     _clearMagnifierInlineOverrides() {
         for (const el of this._collectMagnifierElements()) {
-            el.style.removeProperty('--ql-icon-size');
-            el.style.removeProperty('--ql-icon-radius');
-            el.style.removeProperty('--ql-font-size');
-            el.style.removeProperty('width');
-            el.style.removeProperty('height');
-            el.style.zIndex = '';
+            this._clearMagnifierStyles(el);
+        }
+        if (this.surface) {
+            this.surface.style.left = '';
+            this.surface.style.right = '';
+        }
+    }
+    _clearMagnifierStyles(el) {
+        el.style.removeProperty('translate');
+        el.style.removeProperty('scale');
+        el.style.zIndex = '';
+        for (const child of el.querySelectorAll('.quicklink-icon, .quicklink-title, .quicklinks-add-btn')) {
+            child.style.removeProperty('scale');
+            child.style.removeProperty('translate');
         }
     }
     _handleClick(e) {
@@ -810,14 +932,18 @@ class Dock extends DisposableComponent {
             itemEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.quicklink-item');
         }
         if (!itemEl) return;
+        this._activateItem(itemEl);
+    }
+    _activateItem(itemEl) {
         const id = itemEl.dataset.id;
         const item = store.getItem(id);
         if (!item) return;
         this._magnifierLocked = false;
-        this._resetMagnifierImmediate();
         if (!this._dragState?.canOperate) return;
         this._bounceIcon(id);
         if (item._id === '__SYSTEM_SETTINGS__') {
+            // Overlays take the pointer away from the Dock, so drop magnification now.
+            this._resetMagnifierImmediate();
             import('../settings/window.js').then(m => {
                 m.initMacSettings?.()?.open?.();
             }).catch(err => {
@@ -826,6 +952,7 @@ class Dock extends DisposableComponent {
             return;
         }
         if (item._id === '__SYSTEM_PHOTOS__') {
+            this._resetMagnifierImmediate();
             import('../photos/window.js').then(m => {
                 m.photosWindow?.open();
             }).catch(err => {
@@ -840,8 +967,10 @@ class Dock extends DisposableComponent {
             return;
         }
         if (store.settings.newTab) {
+            // Like macOS, the Dock stays magnified while the launched page opens elsewhere.
             window.open(safeUrl, '_blank', 'noopener,noreferrer');
         } else {
+            this._resetMagnifierImmediate();
             window.location.href = safeUrl;
         }
     }
@@ -903,8 +1032,9 @@ class Dock extends DisposableComponent {
         this._deferredRenderPending = false;
         this._cleanupLingeringFallback();
         this._renderedState.clear();
-        this._magnifierSprings.clear();
+        this._magnifierSprings = null;
         this.container = null;
+        this.surface = null;
         this.list = null;
         this.addBtn = null;
         this.launchpadBtn = null;

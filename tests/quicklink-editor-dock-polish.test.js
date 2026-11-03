@@ -19,7 +19,9 @@ describe('quicklink editor and top Dock polish contracts', () => {
         expect(css).toContain('var(--one-if-corner-shape-supported, var(--dock-corner-shape-fallback, 1))');
         expect(css).toMatch(/\.quicklinks-container\s*\{[^}]*border:\s*none;[^}]*box-shadow:\s*none;/s);
         expect(css).not.toContain('.quicklinks-container::before {');
-        expect(css).toMatch(/\.quicklinks-container::after\s*\{[^}]*inset:\s*0;[^}]*border:\s*1px solid var\(--dock-glass-border\);[^}]*corner-shape:\s*inherit;/s);
+        // The glass panel lives on .dock-surface so magnification can widen it without relayout.
+        expect(css).toMatch(/\.dock-surface\s*\{[^}]*background:\s*var\(--dock-glass-bg\);[^}]*corner-shape:\s*superellipse\(1\.5\);[^}]*backdrop-filter:\s*var\(--quicklinks-dock-filter\);/s);
+        expect(css).toMatch(/\.dock-surface::after\s*\{[^}]*inset:\s*0;[^}]*border:\s*1px solid var\(--dock-glass-border\);[^}]*corner-shape:\s*inherit;/s);
     });
 
     it('uses a pill tooltip with a centered downward pointer', () => {

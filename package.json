@@ -11,7 +11,8 @@
         "lint": "eslint scripts/ background-worker.js tools/",
         "lint:fix": "eslint scripts/ background-worker.js tools/ --fix",
         "build:chrome": "node tools/build.mjs --target chrome",
-        "build:safari": "node tools/build.mjs --target safari"
+        "build:safari": "node tools/build.mjs --target safari",
+        "playground": "node tools/playground.mjs"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
