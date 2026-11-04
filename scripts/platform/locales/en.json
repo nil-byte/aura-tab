@@ -346,7 +346,5 @@
   "localBackupSection": "Local Backup",
   "webdavBackupSectionDesc": "Configure your own WebDAV server and keep restorable backup versions available.",
   "webdavCredentialsLocalHint": "Credentials are stored locally in this browser.",
-  "linkManagerSectionDesc": "Organize your current quick links and folders here. Backup actions are grouped below.",
-  "webdavCredentialsHint": "Credentials are stored securely in your browser's sync storage.",
-  "photosStorageUsageHint": "Image cache usage"
+  "linkManagerSectionDesc": "Organize your current quick links and folders here. Backup actions are grouped below."
 }

@@ -1384,12 +1384,12 @@ export class PhotosWindow extends MacWindowBase {
     }
     async _toggleItemFromGrid(id, source) {
         if (source === 'local') {
-            await this._toggleLocalById(id, { context: 'grid' });
+            await this._toggleLocalById(id);
             return;
         }
-        await this._toggleFavoriteById(id, { context: 'grid' });
+        await this._toggleFavoriteById(id);
     }
-    async _toggleFavoriteById(id, _options = {}) {
+    async _toggleFavoriteById(id) {
         const { libraryStore } = await import('../backgrounds/library-store.js');
         await libraryStore.init();
         const isFavorited = libraryStore.has(id);
@@ -1487,7 +1487,7 @@ export class PhotosWindow extends MacWindowBase {
         }
         toast(t('photosFavoriteHint') || 'Use the wallpaper browser to add favorites');
     }
-    async _toggleLocalById(id, _options = {}) {
+    async _toggleLocalById(id) {
         const { localFilesManager } = await import('../backgrounds/source-local.js');
         await localFilesManager.init();
         const pending = this._pendingLocalDeletes.get(id);

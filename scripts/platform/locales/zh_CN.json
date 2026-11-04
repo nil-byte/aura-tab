@@ -346,7 +346,5 @@
   "localBackupSection": "本地备份",
   "webdavBackupSectionDesc": "配置您自己的 WebDAV 服务器，并保留可恢复的备份版本。",
   "webdavCredentialsLocalHint": "凭据将保存在此浏览器的本地存储中。",
-  "linkManagerSectionDesc": "在这里整理当前的快捷链接与文件夹，备份操作已单独收纳到下方。",
-  "webdavCredentialsHint": "凭据将安全存储在浏览器的同步存储中。",
-  "photosStorageUsageHint": "图片缓存使用情况"
+  "linkManagerSectionDesc": "在这里整理当前的快捷链接与文件夹，备份操作已单独收纳到下方。"
 }

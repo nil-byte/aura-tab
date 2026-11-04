@@ -168,7 +168,6 @@
     --glass-tier-3-border: rgba(255, 255, 255, 0.12);
     --glass-tier-3-border-hover: rgba(255, 255, 255, 0.16);
     --glass-tier-3-border-focus: rgba(255, 255, 255, 0.20);
-    --glass-tier-3-blur: var(--blur-lg);
     --launchpad-search-bg-rest: var(--glass-tier-3-bg-hover);
     --launchpad-search-bg-focus: var(--glass-tier-3-bg-focus);
     --launchpad-search-border-rest: var(--glass-tier-3-border);
@@ -7337,14 +7336,9 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     border: 2.5px solid var(--border-default);
     border-top-color: var(--mac-accent-color, var(--color-blue));
     border-radius: 50%;
-    animation: webdav-spin 0.8s linear infinite;
+    animation: spin 0.8s linear infinite;
 }
 
-@keyframes webdav-spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
 
 .webdav-empty {
     padding: var(--space-8);

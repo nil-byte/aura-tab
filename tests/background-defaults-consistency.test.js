@@ -103,26 +103,4 @@ describe('background-defaults-consistency', () => {
 
         expect(mocks.syncSet).not.toHaveBeenCalled();
     });
-
-    it('update should not touch the removed toolbar icon state', async () => {
-        mocks.syncGet.mockResolvedValue({ backgroundSettings: undefined });
-
-        const listeners = await loadWorker();
-        await listeners.onInstalled({ reason: 'update' });
-
-    });
-
-    it('local toolbar icon changes should not trigger the removed restore path', async () => {
-        const listeners = await loadWorker();
-
-        expect(typeof listeners.onStorageChanged).toBe('function');
-
-        listeners.onStorageChanged({
-            toolbarIconConfig: {
-                oldValue: { enabled: false },
-                newValue: { enabled: true }
-            }
-        }, 'local');
-
-    });
 });

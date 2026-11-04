@@ -294,13 +294,7 @@
     border: 3px solid var(--mac-border-color);
     border-top-color: var(--color-blue);
     border-radius: 50%;
-    animation: photos-spin 0.8s linear infinite;
-}
-
-@keyframes photos-spin {
-    to {
-        transform: rotate(360deg);
-    }
+    animation: spin 0.8s linear infinite;
 }
 
 .photos-empty {
@@ -652,9 +646,9 @@
     color: var(--color-blue);
 }
 
-/* Apply/other button loading state: use existing photos-spin animation */
+/* Apply/other button loading state: use the shared spin animation */
 .immersive-action.is-loading svg {
-    animation: photos-spin 0.8s linear infinite;
+    animation: spin 0.8s linear infinite;
 }
 
 /* Info button active state */
@@ -765,7 +759,7 @@
     border: 3px solid var(--border-default);
     border-top-color: rgba(255, 255, 255, 0.8);
     border-radius: 50%;
-    animation: immersive-spin 0.8s linear infinite;
+    animation: spin 0.8s linear infinite;
 }
 
 .immersive-error {
@@ -805,12 +799,6 @@
 
 .immersive-error-btn:active {
     background: rgba(255, 255, 255, 0.14);
-}
-
-@keyframes immersive-spin {
-    to {
-        transform: rotate(360deg);
-    }
 }
 
 .photos-storage-stats {

@@ -149,7 +149,7 @@ describe('BackupManager icon cache restore compatibility', () => {
         expect(manager._normalizeHostname('example.com/path')).toBe('example.com');
     });
 
-    it('backup export should continue traversing hidden icon cache and toolbar icon stores', async () => {
+    it('backup export should continue traversing every IndexedDB store', async () => {
         const manager = new BackupManager();
         const exported = [];
 
@@ -162,7 +162,7 @@ describe('BackupManager icon cache restore compatibility', () => {
         global.chrome = {
             storage: {
                 sync: { get: async () => ({ backgroundSettings: { type: 'color' } }) },
-                local: { get: async () => ({ toolbarIconConfig: { enabled: true } }) }
+                local: { get: async () => ({}) }
             },
             runtime: {
                 getManifest: () => ({ version: '3.0.0' })
@@ -173,7 +173,6 @@ describe('BackupManager icon cache restore compatibility', () => {
 
         expect(exported).toEqual([
             { configKey: 'iconCache', basePath: 'idb/icon-cache' },
-            { configKey: 'toolbarIcon', basePath: 'idb/toolbar-icon' },
             { configKey: 'assets', basePath: 'idb/assets' },
             { configKey: 'localFiles', basePath: 'idb/local-files' }
         ]);

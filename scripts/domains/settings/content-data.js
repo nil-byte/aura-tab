@@ -719,9 +719,7 @@ async function _handleWebDAVRestore(container, filename) {
       );
       const backupManager = getBackupManager();
 
-      const result = await backupManager.restoreFromBackup(zipBlob, {
-        onProgress: ({ stage: _stage, percent: _percent }) => {},
-      });
+      const result = await backupManager.restoreFromBackup(zipBlob);
 
       if (result.success) {
         toast(t("webdavRestoreSuccess") || "Restore successful, reloading...", {

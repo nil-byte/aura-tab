@@ -872,11 +872,11 @@ export class ImmersiveViewer {
         if (!this._currentDetailItem) return;
 
         if (this._currentDetailItem.source === 'local') {
-            await this._host._toggleLocalById(this._currentDetailItem.id, { context: 'immersive' });
+            await this._host._toggleLocalById(this._currentDetailItem.id);
             return;
         }
 
-        await this._host._toggleFavoriteById(this._currentDetailItem.id, { context: 'immersive' });
+        await this._host._toggleFavoriteById(this._currentDetailItem.id);
     }
 
     async _downloadCurrent() {

@@ -26,14 +26,6 @@ const IDB_CONFIGS = {
         blobFields: ['blob'],
         required: false
     },
-    toolbarIcon: {
-        dbName: 'aura-tab-toolbar-icon',
-        storeName: 'icons',
-        version: 1,
-        keyPath: 'id',
-        blobFields: ['imageBlob'],
-        required: false
-    },
     assets: {
         dbName: 'aura-tab-assets',
         storeName: 'images',
@@ -59,7 +51,6 @@ const IDB_CONFIGS = {
 };
 const IDB_PATH_MAP = {
     iconCache: 'icon-cache',
-    toolbarIcon: 'toolbar-icon',
     assets: 'assets',
     localFiles: 'local-files'
 };
@@ -137,10 +128,6 @@ export class BackupManager {
                 await this._importIDBFromStaging('iconCache', stagingDb, 'idb/icon-cache', (p) => {
                     onProgress?.({ stage: 'restoreIconCache', percent: 65 + p * 0.05 });
                 }, { iconCacheLookup });
-                onProgress?.({ stage: 'restoreToolbarIcon', percent: 70 });
-                await this._importIDBFromStaging('toolbarIcon', stagingDb, 'idb/toolbar-icon', (p) => {
-                    onProgress?.({ stage: 'restoreToolbarIcon', percent: 70 + p * 0.05 });
-                });
                 onProgress?.({ stage: 'restoreAssets', percent: 75 });
                 await this._importIDBFromStaging('assets', stagingDb, 'idb/assets', (p) => {
                     onProgress?.({ stage: 'restoreAssets', percent: 75 + p * 0.1 });
@@ -419,7 +406,6 @@ export class BackupManager {
             storageSync: { keys: 0 },
             storageLocal: { keys: 0 },
             iconCache: { entries: 0, totalSize: 0 },
-            toolbarIcon: { entries: 0, totalSize: 0 },
             assets: { entries: 0, totalSize: 0 },
             localFiles: { entries: 0, totalSize: 0 }
         };
@@ -438,10 +424,6 @@ export class BackupManager {
         onProgress?.({ stage: 'iconCache', percent: 10 });
         stats.iconCache = await this._exportIDBToZipStream('iconCache', zipper, 'idb/icon-cache', (p) => {
             onProgress?.({ stage: 'iconCache', percent: 10 + p * 0.2 });
-        });
-        onProgress?.({ stage: 'toolbarIcon', percent: 30 });
-        stats.toolbarIcon = await this._exportIDBToZipStream('toolbarIcon', zipper, 'idb/toolbar-icon', (p) => {
-            onProgress?.({ stage: 'toolbarIcon', percent: 30 + p * 0.05 });
         });
         onProgress?.({ stage: 'assets', percent: 35 });
         stats.assets = await this._exportIDBToZipStream('assets', zipper, 'idb/assets', (p) => {

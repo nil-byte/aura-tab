@@ -31,15 +31,15 @@ A beautiful, customizable New Tab page for Chrome/Edge browsers with smart backg
 
 ### Desktop Experience
 
-![Desktop](assets/other/desktop.png)
+![Desktop](docs/images/desktop.png)
 
 ### Dock & Quick Links
 
-![Dock](assets/other/Dock.png)
+![Dock](docs/images/dock.png)
 
 ### Launchpad Mode
 
-![Launchpad](assets/other/launchpad.png)
+![Launchpad](docs/images/launchpad.png)
 
 ### Settings Window
 
