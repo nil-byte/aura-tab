@@ -1,4 +1,4 @@
-import { clampNumber } from "../../shared/text.js";
+import { clampNumber, isPlainObject } from "../../shared/text.js";
 import { browserServices } from "../../platform/browser-services.js";
 import {
   buildFavoritesRemoteShardDocs,
@@ -12,10 +12,6 @@ const LIBRARY_ITEMS_WRITE_ID_KEY = "libraryItemsWriteId";
 const LIBRARY_DOWNLOAD_QUEUE_KEY = "libraryDownloadQueueV1";
 // Safari syncs remote favorites through sharded sync documents; Chrome keeps the whole library in local storage.
 const rawSyncStorage = IS_SAFARI ? browserServices.api.storage?.sync : null;
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 function safeString(value, fallback = "") {
   return typeof value === "string" ? value : fallback;

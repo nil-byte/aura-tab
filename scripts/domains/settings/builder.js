@@ -1,18 +1,10 @@
 import { t, tOr } from '../../platform/i18n.js';
 import { toast } from '../../shared/toast.js';
+import { clamp, escapeHtml } from '../../shared/text.js';
 import { patchSyncSettings } from '../../platform/settings-repo.js';
 import { browserServices } from '../../platform/browser-services.js';
 
 const CONTROL_TYPES = new Set(['toggle', 'select', 'slider']);
-
-function esc(value) {
-    return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
 
 function i18n(key, fallback = '') {
     return tOr(key, fallback);
@@ -20,7 +12,7 @@ function i18n(key, fallback = '') {
 
 function attr(name, value) {
     if (value === null || typeof value === 'undefined' || value === '') return '';
-    return ` ${name}="${esc(value)}"`;
+    return ` ${name}="${escapeHtml(value)}"`;
 }
 
 function byIdIn(container, id) {
@@ -33,10 +25,6 @@ function oneIn(container, selector) {
     const el = document.querySelector(selector);
     if (!container || !el) return null;
     return container.contains(el) ? el : null;
-}
-
-function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
 }
 
 export class SettingsBuilder {
@@ -220,10 +208,10 @@ export class SettingsBuilder {
 
     _renderSection(section) {
         const sectionClass = section.className ? ` ${section.className}` : '';
-        const sectionStyle = section.style ? ` style="${esc(section.style)}"` : '';
+        const sectionStyle = section.style ? ` style="${escapeHtml(section.style)}"` : '';
         const title = i18n(section.titleKey, section.title || '');
         const titleHtml = title
-            ? `<h3 class="mac-settings-section-title">${esc(title)}</h3>`
+            ? `<h3 class="mac-settings-section-title">${escapeHtml(title)}</h3>`
             : '';
         const rows = Array.isArray(section.rows) ? section.rows : [];
 
@@ -259,7 +247,7 @@ export class SettingsBuilder {
         if (row.type === 'select') {
             const options = (Array.isArray(row.options) ? row.options : []).map((option) => {
                 const optionText = i18n(option.labelKey, option.label || '');
-                return `<option value="${esc(option.value)}">${esc(optionText)}</option>`;
+                return `<option value="${escapeHtml(option.value)}">${escapeHtml(optionText)}</option>`;
             }).join('');
 
             const control = `
@@ -279,7 +267,7 @@ export class SettingsBuilder {
             const step = Number.isFinite(Number(row.step)) ? Number(row.step) : 1;
             const defaultValue = Number.isFinite(Number(row.defaultValue)) ? Number(row.defaultValue) : min;
             const valueId = row.valueId || `${row.id}Value`;
-            const fillHtml = row.fillId ? `<div class="mac-slider-fill" id="${esc(row.fillId)}"></div>` : '';
+            const fillHtml = row.fillId ? `<div class="mac-slider-fill" id="${escapeHtml(row.fillId)}"></div>` : '';
 
             const control = `
                 <div class="mac-slider">
@@ -287,7 +275,7 @@ export class SettingsBuilder {
                         ${fillHtml}
                         <input type="range" class="mac-slider-input"${attr('id', row.id)} min="${min}" max="${max}" step="${step}" value="${defaultValue}">
                     </div>
-                    <span class="mac-slider-value" id="${esc(valueId)}">${esc(this._sliderLabel(row, defaultValue))}</span>
+                    <span class="mac-slider-value" id="${escapeHtml(valueId)}">${escapeHtml(this._sliderLabel(row, defaultValue))}</span>
                 </div>
             `;
             return this._renderRowShell(row, control);
@@ -298,16 +286,16 @@ export class SettingsBuilder {
 
     _renderRowShell(row, controlHtml) {
         const rowClass = row.rowClassName ? ` ${row.rowClassName}` : '';
-        const rowId = row.rowId ? ` id="${esc(row.rowId)}"` : '';
-        const rowStyle = row.rowStyle ? ` style="${esc(row.rowStyle)}"` : '';
-        const labelStyle = row.labelStyle ? ` style="${esc(row.labelStyle)}"` : '';
-        const controlStyle = row.controlStyle ? ` style="${esc(row.controlStyle)}"` : '';
+        const rowId = row.rowId ? ` id="${escapeHtml(row.rowId)}"` : '';
+        const rowStyle = row.rowStyle ? ` style="${escapeHtml(row.rowStyle)}"` : '';
+        const labelStyle = row.labelStyle ? ` style="${escapeHtml(row.labelStyle)}"` : '';
+        const controlStyle = row.controlStyle ? ` style="${escapeHtml(row.controlStyle)}"` : '';
 
         const label = i18n(row.labelKey, row.label || '');
-        const labelHtml = label ? `<span class="mac-settings-row-title">${esc(label)}</span>` : '';
+        const labelHtml = label ? `<span class="mac-settings-row-title">${escapeHtml(label)}</span>` : '';
 
         const descText = row.descKey || row.desc ? i18n(row.descKey, row.desc || '') : '';
-        const descTextHtml = descText ? `<span class="mac-settings-row-desc">${esc(descText)}</span>` : '';
+        const descTextHtml = descText ? `<span class="mac-settings-row-desc">${escapeHtml(descText)}</span>` : '';
         const descHtml = typeof row.descHtml === 'string' ? row.descHtml : descTextHtml;
 
         return `

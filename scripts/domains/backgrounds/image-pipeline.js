@@ -6,6 +6,7 @@ import {
 import { t } from "../../platform/i18n.js";
 import { fetchWithTimeout, runWithTimeout } from "../../shared/net.js";
 import { toast } from "../../shared/toast.js";
+import { clamp } from "../../shared/text.js";
 import { logWithDedup } from "../../shared/error-utils.js";
 import { getProvider } from "./source-remote.js";
 import {
@@ -765,10 +766,6 @@ const DEFAULT_FOCAL_POINT = Object.freeze({
 const ANALYSIS_MAX_EDGE = 96;
 const ANALYSIS_TIMEOUT_MS = 8000;
 const _analysisCache = new Map();
-
-function clamp(value, min, max) {
-  return Math.min(Math.max(value, min), max);
-}
 
 function toPercent(value) {
   return `${value.toFixed(2)}%`;

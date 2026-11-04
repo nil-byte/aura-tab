@@ -1,6 +1,10 @@
 /**
- * Shared text/url/math helpers
+ * Shared text/url/math/value helpers (no imports: safe to use from any layer)
  */
+
+export function isPlainObject(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
 
 export function getInitial(text, fallback = '?') {
     if (!text) return fallback;
@@ -8,8 +12,9 @@ export function getInitial(text, fallback = '?') {
     return s ? s.charAt(0).toUpperCase() : fallback;
 }
 
+/** Escapes text for HTML content and attribute values; null/undefined become ''. */
 export function escapeHtml(text) {
-    if (!text) return '';
+    if (text == null) return '';
     return String(text)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')

@@ -1,3 +1,4 @@
+import { isPlainObject } from "../shared/text.js";
 import { browserServices } from "./browser-services.js";
 import { createBackgroundSettingsDefaults } from "./settings-contract.js";
 import { isManagedSyncKey } from "./storage-model.js";
@@ -6,10 +7,6 @@ import { IS_SAFARI } from "./target.js";
 // Chrome historically merged background patches onto whatever was stored ({} when absent).
 function backgroundSettingsReadDefault() {
   return IS_SAFARI ? createBackgroundSettingsDefaults() : {};
-}
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 function mergeOneLevel(current, patch, nestedKeys = []) {

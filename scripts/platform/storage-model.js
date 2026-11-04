@@ -1,3 +1,4 @@
+import { isPlainObject } from "../shared/text.js";
 import { DEFAULT_SETTINGS as BACKGROUND_DEFAULT_SETTINGS } from "../domains/backgrounds/defaults.js";
 import { IS_SAFARI } from "./target.js";
 import {
@@ -30,10 +31,6 @@ export const SYNC_BUDGET = Object.freeze({
   warningBytesTotal: 64 * 1024,
   maxBytesTotal: 80 * 1024,
 });
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 function cloneJsonish(value) {
   if (Array.isArray(value)) {

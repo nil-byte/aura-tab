@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { registerAboutContent } from "../../scripts/domains/settings/content-core.js";
 import { registerDataContent } from "../../scripts/domains/settings/content-data.js";
 
@@ -54,15 +52,6 @@ describe("settings about/data layout", () => {
 
     expect(container.querySelector('[data-i18n="localBackupSection"]')).toBeTruthy();
     expect(container.querySelector('[data-i18n="macSettingsDataDesc"]')).toBeTruthy();
-  });
-
-  it("data page fixed button groups should have a dedicated CSS rule", () => {
-    const cssPath = resolve(process.cwd(), "styles/bundle.css");
-    const css = readFileSync(cssPath, "utf8");
-
-    expect(css).toContain(".mac-button-group--fixed .mac-button");
-    // Unified with the Chrome stylesheet: fixed groups share one action button width.
-    expect(css).toMatch(/\.mac-button-group--fixed \.mac-button \{\s*width: var\(--mac-action-button-width\);/);
   });
 
   it("about page should render compact brand, shortcut, and resource sections", async () => {

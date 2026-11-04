@@ -1,3 +1,4 @@
+import { isPlainObject } from '../shared/text.js';
 import { browserServices } from './browser-services.js';
 import {
     APP_SETTINGS_DEFAULTS,
@@ -7,10 +8,6 @@ import {
     normalizeCloudConfig
 } from './storage-model.js';
 import { IS_SAFARI } from './target.js';
-
-function isPlainObject(value) {
-    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
 
 function cloneShallow(value) {
     if (Array.isArray(value)) return value.slice();

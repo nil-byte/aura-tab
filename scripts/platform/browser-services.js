@@ -1,3 +1,4 @@
+import { isPlainObject } from '../shared/text.js';
 import {
     APP_SETTINGS_DEFAULTS,
     CLOUD_CONFIG_DEFAULTS,
@@ -79,10 +80,6 @@ async function fetchFaviconResource(url, { accept, contentTypePattern }) {
         contentType,
         finalUrl: response.url || url
     };
-}
-
-function isPlainObject(value) {
-    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function cloneValue(value) {

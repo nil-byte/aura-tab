@@ -147,7 +147,7 @@ Aura-Tab/
 ├── tools/              # Build scripts (dist/chrome, dist/safari)
 ├── styles/             # CSS styles
 ├── assets/             # Icons, backgrounds
-└── _locales/           # i18n translations
+└── _locales/           # Manifest strings (UI strings: scripts/platform/locales)
 ```
 
 ### Architecture
@@ -162,38 +162,9 @@ This project follows **Domain-Driven Design (DDD)** principles:
 
 We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-### Quick Start for Contributors
-
-1. Fork the repository
-2. Create your feature branch: `git checkout -b feature/amazing-feature`
-3. Commit your changes: `git commit -m 'feat: add amazing feature'`
-4. Push to the branch: `git push origin feature/amazing-feature`
-5. Open a Pull Request
-
-### Commit Convention
-
-We follow [Conventional Commits](https://www.conventionalcommits.org/):
-
-- `feat:` New feature
-- `fix:` Bug fix
-- `docs:` Documentation changes
-- `test:` Adding or updating tests
-- `refactor:` Code refactoring
-- `perf:` Performance improvements
-- `chore:` Build process or auxiliary tool changes
-
 ## Changelog
 
-See [assets/changelog.json](assets/changelog.json) for detailed version history.
-
-### Latest (v3.4)
-
-- Background System: Multi-source support, smart cropping, smooth transitions
-- Quick Links: Folder support, drag-and-drop, search, bookmark import
-- Photo Viewer: Immersive fullscreen experience
-- i18n: Full Chinese and English localization
-- Toolbar Customization: Custom icon support
-- WebDAV Backup: Privacy-focused data backup
+See [assets/changelog.json](assets/changelog.json) (Chrome) and [assets/changelog.safari.json](assets/changelog.safari.json) (Safari) for detailed version history.
 
 ## License
 

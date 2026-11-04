@@ -1,6 +1,7 @@
 import { t } from "../platform/i18n.js";
 import { modalLayer } from "../platform/modal-layer.js";
 import { blurActiveElementWithin, restoreFocus } from "./focus-restoration.js";
+import { escapeHtml } from "./text.js";
 
 let confirmDialogSeq = 0;
 
@@ -158,11 +159,3 @@ export function confirmDialog(message, options = {}) {
   });
 }
 
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
