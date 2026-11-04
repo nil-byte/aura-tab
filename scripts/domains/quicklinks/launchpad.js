@@ -115,8 +115,7 @@ export const CONFIG = {
         deferredRerenderMs: 250,
         postDragCleanupMs: 250,
         settledDelayMs: 300,
-        deleteAnimationMs: 150,
-        pageAnimationMs: 400
+        deleteAnimationMs: 150
     },
     SORTABLE: {
         animationMs: 200,
@@ -341,10 +340,6 @@ class Launchpad {
             this._events.add(this._dom.overlay, 'click', this._boundHandlers.overlayClick);
         }
 
-        if (this._dom.pagesWrapper) {
-            this._events.add(this._dom.pagesWrapper, 'pointerdown', (e) => this._pagerPointerDown(e));
-        }
-
         if (this._dom.indicator) {
             this._events.add(this._dom.indicator, 'click', (e) => {
                 const dot = e.target.closest('.page-dot');
@@ -461,6 +456,7 @@ class Launchpad {
         this._renderPages();
         this._renderIndicator();
         this._goToPage(0, { force: true, animate: false });
+        this._pagerMount();
 
         document.body.classList.add('launchpad-open');
 
@@ -483,8 +479,7 @@ class Launchpad {
         this._resizeRemover = this._events.add(window, 'resize', this._boundHandlers.resize, { passive: true });
 
         if (this._dom.container) {
-            // Not passive: horizontal swipes are consumed by the pager (and must not trigger the
-            // browser's back/forward swipe). Pages move by transform, so no native scroll waits on it.
+            // Vertical wheels flip pages; horizontal swipes belong to Embla's wheel plugin.
             this._wheelRemover = this._events.add(this._dom.container, 'wheel', this._boundHandlers.wheel, { passive: false });
         }
 
@@ -585,7 +580,6 @@ class Launchpad {
         this._timers.cancelAnimationFrame('dragEndPhase2');
         this._timers.cancelAnimationFrame('folderDragStart');
         this._timers.cancelAnimationFrame('folderDragFinalize');
-        this._timers.cancelAnimationFrame('pagerSettle');
         this._deferredRerenderExecutor?.cancel();
     }
 

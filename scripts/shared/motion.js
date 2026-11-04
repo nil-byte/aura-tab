@@ -1,5 +1,5 @@
 /**
- * Motion primitives shared by the Dock and Launchpad.
+ * Spring and reduced-motion helpers for the Dock and Launchpad.
  *
  * Springs are described the way Apple's UIKit/SwiftUI springs are: a `response`
  * (seconds for one undamped oscillation) and a `dampingRatio` (1 = critically damped,
@@ -94,27 +94,6 @@ export function createSpring(initial, options = {}) {
             return { value, velocity, settled };
         }
     };
-}
-
-/**
- * iOS-style rubber banding: the further past the edge, the less it moves.
- * @param {number} offset distance past the boundary (signed)
- * @param {number} dimension size of the scrolling viewport along the axis
- */
-export function rubberband(offset, dimension, constant = 0.55) {
-    const d = Math.max(1, finite(dimension, 1));
-    const x = Math.abs(finite(offset));
-    const result = (1 - 1 / ((x * constant) / d + 1)) * d;
-    return Math.sign(offset) * result;
-}
-
-/**
- * Where a flick would come to rest (UIScrollView deceleration).
- * @param {number} velocity units per second
- */
-export function projectDistance(velocity, decelerationRate = 0.998) {
-    const rate = Math.min(0.9999, Math.max(0, finite(decelerationRate, 0.998)));
-    return (finite(velocity) / 1000) * rate / (1 - rate);
 }
 
 export function prefersReducedMotion() {

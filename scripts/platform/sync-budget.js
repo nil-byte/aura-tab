@@ -77,6 +77,3 @@ export async function assertSyncBudget(syncArea, updates = {}, getAllSnapshot) {
     }
 }
 
-export function isSyncBudgetError(error) {
-    return error instanceof SyncBudgetError;
-}

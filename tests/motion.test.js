@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    createSpring,
-    projectDistance,
-    rubberband
-} from '../scripts/shared/motion.js';
+import { createSpring } from '../scripts/shared/motion.js';
 
 function run(spring, fromMs, toMs, stepMs) {
     let result = null;
@@ -60,25 +56,5 @@ describe('createSpring', () => {
         spring.track(10, 10);
         expect(spring.value).toBe(10);
         expect(spring.velocity).toBeCloseTo(1000);
-    });
-});
-
-describe('rubberband', () => {
-    it('resists more the further it is pulled and never exceeds the dimension', () => {
-        const small = rubberband(50, 1000);
-        const large = rubberband(500, 1000);
-        expect(small).toBeLessThan(50);
-        expect(large).toBeLessThan(500);
-        expect(large - small).toBeLessThan(450);
-        expect(rubberband(1e9, 1000)).toBeLessThan(1000);
-        expect(rubberband(-50, 1000)).toBeCloseTo(-small);
-    });
-});
-
-describe('projectDistance', () => {
-    it('projects further for faster flicks', () => {
-        expect(projectDistance(1000)).toBeCloseTo(499, 0);
-        expect(projectDistance(-2000)).toBeLessThan(projectDistance(-1000));
-        expect(projectDistance(0)).toBe(0);
     });
 });

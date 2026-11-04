@@ -122,7 +122,9 @@ class Dock extends DisposableComponent {
         this._render();
         this._scheduleMagnifierAnchorRefresh();
         this._bindEvents();
-        // Drag-to-reorder is not needed for the first paint; load SortableJS afterwards.
+        // Drag-to-reorder is not needed for the first paint: load SortableJS as soon as the
+        // pointer reaches the Dock (always before a drag can start), or once the page is idle.
+        this._events.add(this.container, 'pointerenter', () => this._initSortable(), { once: true });
         afterFirstPaint(() => this._initSortable());
         this._setupMagnifier();
         this._timers.requestAnimationFrame('show', () => {
@@ -393,7 +395,8 @@ class Dock extends DisposableComponent {
         next.focus();
     }
     async _initSortable() {
-        if (!this.list || this.sortable || this.isDestroyed) return;
+        if (!this.list || this.sortable || this._sortableLoading || this.isDestroyed) return;
+        this._sortableLoading = true;
         const task = this._tasks.createTask();
         try {
             const Sortable = await getSortable();
@@ -431,9 +434,10 @@ class Dock extends DisposableComponent {
                     document.body.classList.remove('app-dragging');
                 },
                 onStart: (evt) => {
-                    this._magnifierLocked = false;
-                    this._magnifierCleanupAfterSettle = false;
-                    this._timers.clearTimeout('magnifierLeaveDelay');
+                    // Sortable measures items with getBoundingClientRect; magnified transforms
+                    // would make it reorder against shifted positions. Drop to the resting layout
+                    // for the drag and magnify again after the drop.
+                    this._suspendMagnifierForDrag();
                     this._dragState?.startDrag();
                     this.list?.classList.add('in-drag');
                     document.body.classList.add('app-dragging');
@@ -446,22 +450,14 @@ class Dock extends DisposableComponent {
                     }
                 },
                 onMove: (evt, originalEvent) => {
-                    if (this.isDestroyed || !this.container || this._magnifierLocked) return;
-                    if (this.container.classList.contains('magnify-off')) return;
+                    if (this.isDestroyed || !this.container) return;
+                    // Only remember the pointer; magnification resumes from here after the drop.
                     const sourceEvent = originalEvent || evt?.originalEvent;
                     const moveX = sourceEvent ? sourceEvent.clientX : null;
-                    if (!Number.isFinite(moveX)) return;
-                    this._timers.clearTimeout('magnifierLeaveDelay');
-                    this._magnifierCleanupAfterSettle = false;
-                    this._hoverX = moveX;
-                    if (!this.container.classList.contains('magnifying')) {
-                        this.container.classList.add('magnifying');
-                    }
-                    this._timers.requestAnimationFrame('magnifierMeasure', () => {
-                        this._updateMagnifierTargets();
-                    });
+                    if (Number.isFinite(moveX)) this._hoverX = moveX;
                 },
                 onEnd: (evt) => {
+                    this._magnifierLocked = false;
                     this._dragState?.endDrag();
                     this.list?.classList.remove('in-drag');
                     document.body.classList.remove('app-dragging');
@@ -496,7 +492,20 @@ class Dock extends DisposableComponent {
         } catch (error) {
             this._tasks.completeTask(task.id);
             console.warn('[Dock] Failed to initialize Sortable:', error);
+        } finally {
+            this._sortableLoading = false;
         }
+    }
+    _suspendMagnifierForDrag() {
+        this._magnifierLocked = true;
+        this._magnifierCleanupAfterSettle = false;
+        this._magnifierAnimating = false;
+        this._timers.cancelAnimationFrame('magnifierAnim');
+        this._timers.cancelAnimationFrame('magnifierMeasure');
+        this._timers.clearTimeout('magnifierLeaveDelay');
+        this._ensureMagnifierSprings().amplitude.snap(0);
+        this.container?.classList.remove('magnifying');
+        this._clearMagnifierInlineOverrides();
     }
     _cleanupAfterDragEnd(evt) {
         if (this.isDestroyed || !this.container) return;
@@ -636,7 +645,6 @@ class Dock extends DisposableComponent {
                 if (this._dragState?.isDragging) return;
                 this._hoverX = null;
                 if (this.container?.dataset.position === 'top') {
-                    this._clearTopMagnifier();
                     this.container.classList.remove('magnifying');
                 } else {
                     this._magnifierCleanupAfterSettle = true;
@@ -648,13 +656,6 @@ class Dock extends DisposableComponent {
         this._events.add(window, 'resize', () => {
             this._scheduleMagnifierAnchorRefresh();
         }, { passive: true });
-    }
-    _clearTopMagnifier() {
-        for (const el of this._collectMagnifierElements()) {
-            el.style.removeProperty('--top-fisheye-scale');
-            el.style.removeProperty('--top-fisheye-x');
-            el.style.removeProperty('--top-fisheye-y');
-        }
     }
     _updateMagnifierTargets() {
         if (this.container?.dataset.position === 'top') return;
@@ -974,7 +975,6 @@ class Dock extends DisposableComponent {
     }
     _resetMagnifierImmediate() {
         if (!this.container) return;
-        this._clearTopMagnifier();
         this._hoverX = null;
         this._magnifierAnimating = false;
         this._magnifierCleanupAfterSettle = false;

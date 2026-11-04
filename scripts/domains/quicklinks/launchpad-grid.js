@@ -31,10 +31,6 @@ const launchpadGridMethods = {
 
     const durationFast = readCssVarMs("--duration-fast", 150);
     const durationNormal = readCssVarMs("--duration-normal", 250);
-    const pageTransitionDuration = readCssVarMs(
-      "--launchpad-page-transition-duration",
-      durationNormal,
-    );
     const durationSortable = readCssVarMs("--duration-sortable", 200);
     const easeSortable = readCssVarString(
       "--ease-sortable",
@@ -45,7 +41,6 @@ const launchpadGridMethods = {
     this._config.MOTION.searchDebounceMs = durationFast;
     this._config.MOTION.deferredRerenderMs = durationNormal;
     this._config.MOTION.postDragCleanupMs = durationNormal;
-    this._config.MOTION.pageAnimationMs = pageTransitionDuration;
     this._config.SORTABLE.animationMs = durationSortable;
     this._config.SORTABLE.easing = easeSortable;
 
@@ -295,19 +290,9 @@ const launchpadGridMethods = {
     });
   },
 
-  _pageWidth() {
-    const firstPage = this._dom.pagesContainer?.querySelector(".launchpad-page");
-    return (
-      firstPage?.offsetWidth ||
-      this._dom.pagesWrapper?.clientWidth ||
-      this._dom.pagesContainer?.clientWidth ||
-      0
-    );
-  },
-
   /**
    * Neighbouring pages dim and shrink with their distance from the centre, tied directly to the
-   * scroll position so they never lag behind a swipe.
+   * pager's position so they never lag behind a swipe.
    */
   _applyPageDepth(position) {
     const pagesContainer = this._dom.pagesContainer;
@@ -398,8 +383,7 @@ const launchpadGridMethods = {
     )
       return;
 
-    // Horizontal input (trackpad swipes) drives the gesture pager; vertical wheels flip pages.
-    if (this._pagerHandleWheel(e)) return;
+    // Horizontal swipes are handled by Embla's wheel plugin; vertical wheels flip pages.
     const absX = Math.abs(e.deltaX);
     const absY = Math.abs(e.deltaY);
     if (absX >= absY) return;

@@ -205,6 +205,8 @@ This project uses the following open-source libraries:
 
 - [Interact.js](https://interactjs.io) - Drag and drop, resizing and multi-touch gestures
 - [SortableJS](https://sortablejs.github.io/Sortable) - Reorderable drag-and-drop lists
+- [Embla Carousel](https://www.embla-carousel.com) - Launchpad paging (drag physics and snapping)
+- [embla-carousel-wheel-gestures](https://github.com/xiel/embla-carousel-wheel-gestures) / [wheel-gestures](https://github.com/xiel/wheel-gestures) - Trackpad swipe and momentum recognition
 - [fflate](https://github.com/101arrowz/fflate) - High performance compression library
 
 Background image sources:

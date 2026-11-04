@@ -76,95 +76,54 @@ describe('Launchpad page transitions', () => {
         vi.useRealTimers();
     });
 
-    const offset = () => Number.parseFloat(/translate3d\((-?[\d.]+)px/.exec(harness._dom.pagesContainer.style.transform)?.[1] ?? 'NaN');
-    const settle = () => {
-        let now = 0;
-        for (let i = 0; i < 200 && rafCallbacks.length; i++) {
-            now += 16;
-            rafCallbacks.shift()?.(now);
-        }
-    };
-
-    it('glides to the target page on a spring', () => {
+    it('places the pages directly when the pager is not mounted', () => {
         harness._state.currentPage = 1;
-        harness._goToPage(1, { force: true, animate: false });
-
         harness._goToPage(2);
 
         expect(harness._state.currentPage).toBe(2);
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-200%, 0, 0)');
         expect(harness._dom.pagesContainer.querySelector('[data-page="2"]').classList.contains('active')).toBe(true);
         expect(harness._dom.pagesContainer.querySelector('[data-page="1"]').classList.contains('active')).toBe(false);
-        rafCallbacks.shift()?.(0);
-        rafCallbacks.shift()?.(16);
-        const midway = offset();
-        expect(midway).toBeLessThan(-1000);
-        expect(midway).toBeGreaterThan(-2000);
-        settle();
-        expect(offset()).toBeCloseTo(-2000, 0);
     });
 
-    it('jumps without animation when asked', () => {
-        harness._goToPage(3, { animate: false });
+    it('pages through Embla when mounted, animated or jumping', () => {
+        harness._embla = { scrollTo: vi.fn() };
 
-        expect(offset()).toBe(-3000);
-        expect(rafCallbacks).toHaveLength(0);
+        harness._goToPage(2);
+        expect(harness._embla.scrollTo).toHaveBeenLastCalledWith(2, false);
+
+        harness._goToPage(3, { animate: false });
+        expect(harness._embla.scrollTo).toHaveBeenLastCalledWith(3, true);
     });
 
     it('wraps around from the first page to the last and back', () => {
+        harness._embla = { scrollTo: vi.fn() };
         harness._state.currentPage = 0;
+
         harness._goToPage(-1);
         expect(harness._state.currentPage).toBe(3);
-        settle();
-        expect(offset()).toBeCloseTo(-3000, 0);
+        expect(harness._embla.scrollTo).toHaveBeenLastCalledWith(3, false);
 
         harness._goToPage(4);
         expect(harness._state.currentPage).toBe(0);
-        settle();
-        expect(offset()).toBeCloseTo(0, 0);
+        expect(harness._embla.scrollTo).toHaveBeenLastCalledWith(0, false);
     });
 
-    it('turns one page on a drag released past halfway, and rubber-bands at the edges', () => {
-        harness._goToPage(0, { force: true, animate: false });
-        harness._state.isOpen = true;
+    it('follows Embla selection changes made by swipes', () => {
+        harness._embla = { selectedScrollSnap: () => 2, scrollSnapList: () => [0, 0.5, 1], scrollProgress: () => 1 };
 
-        harness._pagerBeginDrag();
-        harness._pagerDragTo(300);
-        expect(offset()).toBeGreaterThan(0);
-        expect(offset()).toBeLessThan(300);
+        harness._pagerSyncSelection();
 
-        harness._pagerDragTo(-1800);
-        expect(offset()).toBe(-1000);
-        harness._pagerRelease(0);
-        expect(harness._state.currentPage).toBe(1);
-        settle();
-        expect(offset()).toBeCloseTo(-1000, 0);
+        expect(harness._state.currentPage).toBe(2);
+        expect(harness._dom.pagesContainer.querySelector('[data-page="2"]').classList.contains('active')).toBe(true);
     });
 
-    it('a drag interrupts a settle in flight and continues from where the pages are', () => {
-        harness._goToPage(0, { force: true, animate: false });
-        harness._goToPage(1);
-        rafCallbacks.shift()?.(0);
-        rafCallbacks.shift()?.(16);
-        const inFlight = offset();
-
-        harness._pagerBeginDrag();
-        harness._pagerDragTo(0);
-        expect(offset()).toBeCloseTo(inFlight, 6);
-    });
-
-    it('uses dedicated non-overshooting motion tokens for normal page switches', () => {
+    it('lets Embla own page movement (no CSS page transitions to fight it)', () => {
         const css = fs.readFileSync(`${process.cwd()}/styles/bundle.css`, 'utf8');
 
-        // Spring sampled with damping ratio 1 (see scripts/shared/motion.js); cubic-bezier fallback.
-        expect(css).toContain('--launchpad-page-transition-duration: var(--spring-page-duration);');
-        expect(css).toContain('--launchpad-page-transition-ease: var(--spring-page);');
-        expect(css).toContain('--spring-page: var(--ease-out-strong);');
-        const pageCurve = css.match(/--spring-page: linear\(([^)]*)\)/);
-        expect(pageCurve).toBeTruthy();
-        const points = pageCurve[1].split(',').map(Number);
-        expect(Math.max(...points)).toBeLessThanOrEqual(1);
+        expect(css).not.toContain('--launchpad-page-transition-duration');
         expect(css).toContain('.launchpad-page.active');
-        // Paging is a JS spring moving the pages by transform; touch drags belong to it.
-        expect(css).toMatch(/\.launchpad-pages-wrapper\s*\{[^}]*overflow:\s*hidden;[^}]*touch-action:\s*pan-y;/s);
+        // Embla moves the pages; horizontal touch drags belong to it.
+        expect(css).toMatch(/\.launchpad-pages-wrapper\s*\{[^}]*overflow:\s*hidden;[^}]*touch-action:\s*pan-y pinch-zoom;/s);
     });
 });

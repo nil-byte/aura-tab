@@ -342,7 +342,7 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         cleanup();
     });
 
-    it('touch swipe: handled by the pointer-driven pager, not a separate touch handler', async () => {
+    it('touch swipe: handled by the Embla pager, not a separate touch handler', async () => {
         setStorageData({
             storageVersion: 4,
             quicklinksItems: [],
@@ -372,7 +372,7 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         // A JS swipe handler on top of native scrolling would turn one swipe into two page turns.
         expect(registeredTypes).not.toContain('touchstart');
         expect(registeredTypes).not.toContain('touchend');
-        expect(typeof launchpad._pagerPointerDown).toBe('function');
+        expect(typeof launchpad._pagerMount).toBe('function');
 
         launchpad.close();
         launchpad.destroy?.();

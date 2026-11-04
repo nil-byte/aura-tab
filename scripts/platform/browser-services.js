@@ -501,7 +501,6 @@ const storageAreas = Object.freeze(IS_SAFARI
 const capabilities = Object.freeze({
     bookmarks: !IS_SAFARI,
     offscreenFavicon: !IS_SAFARI,
-    toolbarIcon: !IS_SAFARI,
     nativeSearch: !IS_SAFARI && typeof api.search?.query === 'function',
     managedStorage: IS_SAFARI
 });
