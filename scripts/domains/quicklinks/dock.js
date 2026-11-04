@@ -11,6 +11,7 @@ import {
 } from './icon-renderer.js';
 import { createSpring, prefersReducedMotion } from '../../shared/motion.js';
 import { createDockLens } from './dock-lens.js';
+import { afterFirstPaint } from '../../shared/idle.js';
 const DEFAULTS = {
     MAGNIFIER: {
         maxScale: 1.35,
@@ -121,7 +122,8 @@ class Dock extends DisposableComponent {
         this._render();
         this._scheduleMagnifierAnchorRefresh();
         this._bindEvents();
-        this._initSortable();
+        // Drag-to-reorder is not needed for the first paint; load SortableJS afterwards.
+        afterFirstPaint(() => this._initSortable());
         this._setupMagnifier();
         this._timers.requestAnimationFrame('show', () => {
             if (store.settings.enabled && this.container) {

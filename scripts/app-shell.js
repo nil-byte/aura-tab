@@ -4,13 +4,19 @@ import { initClock } from './domains/clock.js';
 import { initSearch } from './domains/search.js';
 import { initQuickLinks } from './domains/quicklinks/index.js';
 import { initHtmlI18n, initLanguage } from './platform/i18n.js';
-import { initMacSettings } from './domains/settings/window.js';
 import { libraryStore } from './domains/backgrounds/library-store.js';
 import { initChangelog } from './domains/changelog/index.js';
 import { getSyncSettings } from './platform/settings-contract.js';
 import { browserServices } from './platform/browser-services.js';
+import { afterFirstPaint } from './shared/idle.js';
 
 const FIRST_PAINT_API_KEY = '__AURA_FIRST_PAINT__';
+// The settings window (and interact.js behind it) is ~250KB of code nobody needs for the first
+// paint: load it on first use, and warm it up once the page has painted and gone idle.
+
+function loadSettingsWindow() {
+    return import('./domains/settings/window.js').then((m) => m.initMacSettings());
+}
 const FIRST_PAINT_DISARM_TIMEOUT_MS = 3000;
 
 function getFirstPaintApi() {
@@ -84,12 +90,7 @@ export class AppShell {
         initSearch(browserServices);
 
         this.#schedule(() => {
-            void (async () => {
-                const macWindow = initMacSettings();
-                this.#bindSettingsButton(macWindow);
-            })().catch((error) => {
-                console.error('[Aura Tab] settings init failed:', error);
-            });
+            this.#bindSettingsButton();
 
             void (async () => {
                 await initQuickLinks();
@@ -118,7 +119,7 @@ export class AppShell {
         });
     }
 
-    #bindSettingsButton(macWindow) {
+    #bindSettingsButton() {
         if (this._settingsButtonBound) return;
         const settingsBtn = document.getElementById('settingsBtn');
         if (!settingsBtn) return;
@@ -126,7 +127,12 @@ export class AppShell {
         this._settingsButtonBound = true;
         settingsBtn.addEventListener('click', (event) => {
             event.preventDefault();
-            macWindow?.toggle?.();
+            loadSettingsWindow()
+                .then((macWindow) => macWindow?.toggle?.())
+                .catch((error) => console.error('[Aura Tab] settings init failed:', error));
+        });
+        afterFirstPaint(() => {
+            void import('./domains/settings/window.js').catch(() => {});
         });
     }
 

@@ -1524,7 +1524,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
 
 /* Below a top Dock the pointer flips to point up at the icon. */
 .quicklinks-container[data-position="top"] .quicklink-title::after {
-    top: -7px;
+    top: -8px;
     bottom: auto;
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
@@ -1870,11 +1870,11 @@ html[data-first-paint='disarming'] #background-media .background-image {
     left: 50%;
     transform: translateX(-50%) translateY(6px) scale(0.96);
     transform-origin: 50% 100%;
-    padding: 6px 13px 7px;
-    font-size: clamp(13px, calc(var(--ql-icon-size) * 0.28), 16px);
-    font-weight: var(--font-medium);
+    padding: 8px 16px 9px;
+    font-size: clamp(15px, calc(var(--ql-icon-size) * 0.32), 19px);
+    font-weight: var(--font-semibold);
     line-height: 1.2;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
     color: rgba(255, 255, 255, 0.96);
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
 
@@ -1903,9 +1903,9 @@ html[data-first-paint='disarming'] #background-media .background-image {
     content: '';
     position: absolute;
     left: 50%;
-    bottom: -7px;
-    width: 14px;
-    height: 7px;
+    bottom: -8px;
+    width: 16px;
+    height: 8px;
     transform: translateX(-50%);
     background: var(--ql-label-bg);
     -webkit-backdrop-filter: var(--ql-label-filter);
@@ -2317,38 +2317,32 @@ html[data-first-paint='disarming'] #background-media .background-image {
     width: 100%;
     max-width: var(--lp-max-width, 900px);
 
-    /* Native horizontal scroller: the platform supplies finger tracking, momentum, snap
-       prediction and edge bounce for trackpad and touch swipes (launchpad-grid.js). */
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
+    overflow: hidden;
+    /* Horizontal touch drags belong to the pager (launchpad-pager.js). */
+    touch-action: pan-y;
     flex: 1;
     display: flex;
     align-items: center;
 }
 
-.launchpad-pages-wrapper::-webkit-scrollbar {
-    display: none;
-}
-
-/* Mouse-drag paging moves the scroller directly (launchpad-pager.js). */
 .launchpad-pages-wrapper.dragging {
-    scroll-snap-type: none;
     cursor: grabbing;
 }
 
+/* Pages are translated by one spring in JS: trackpad, mouse, touch and keyboard paging. */
 .launchpad-pages {
     display: flex;
     flex-direction: row;
     width: 100%;
+    transform: translate3d(0, 0, 0);
+}
+
+.launchpad-pages.moving {
+    will-change: transform;
 }
 
 .launchpad-page {
     flex: 0 0 100%;
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
     width: 100%;
     display: grid;
     grid-template-columns: repeat(var(--lp-grid-columns, 6), 1fr);
@@ -2368,7 +2362,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     opacity: var(--launchpad-page-inactive-opacity);
     transform: scale(var(--launchpad-page-inactive-scale));
     transform-origin: center;
-    /* No transition: the scroll position drives these directly (launchpad-grid.js). */
+    /* No transition: the pager's position drives these directly (launchpad-grid.js). */
 }
 
 .launchpad-pages.paginated .launchpad-page.active {

@@ -207,7 +207,6 @@ class Launchpad {
             hasTriggered: false
         };
 
-        this._programmaticScroll = null;
         this._lastPointerPosition = { x: 0, y: 0 };
         this._folderLastPointerPosition = { x: 0, y: 0 };
         this._dragStyleBackup = null;
@@ -343,7 +342,6 @@ class Launchpad {
         }
 
         if (this._dom.pagesWrapper) {
-            this._events.add(this._dom.pagesWrapper, 'scroll', () => this._handlePagesScroll(), { passive: true });
             this._events.add(this._dom.pagesWrapper, 'pointerdown', (e) => this._pagerPointerDown(e));
         }
 
@@ -485,9 +483,9 @@ class Launchpad {
         this._resizeRemover = this._events.add(window, 'resize', this._boundHandlers.resize, { passive: true });
 
         if (this._dom.container) {
-            // Passive: a blocking wheel listener makes the browser wait for JS before every scroll
-            // step, which delays native trackpad paging.
-            this._wheelRemover = this._events.add(this._dom.container, 'wheel', this._boundHandlers.wheel, { passive: true });
+            // Not passive: horizontal swipes are consumed by the pager (and must not trigger the
+            // browser's back/forward swipe). Pages move by transform, so no native scroll waits on it.
+            this._wheelRemover = this._events.add(this._dom.container, 'wheel', this._boundHandlers.wheel, { passive: false });
         }
 
         this._timers.setTimeout('settled', () => {
@@ -509,7 +507,7 @@ class Launchpad {
             return;
         }
 
-        this._programmaticScroll = null;
+        this._pagerCancel();
         this._state.isOpen = false;
         this._state.isPaused = false;
         this._state.openFolderId = null;
@@ -587,7 +585,7 @@ class Launchpad {
         this._timers.cancelAnimationFrame('dragEndPhase2');
         this._timers.cancelAnimationFrame('folderDragStart');
         this._timers.cancelAnimationFrame('folderDragFinalize');
-        this._timers.cancelAnimationFrame('pagesScrollSync');
+        this._timers.cancelAnimationFrame('pagerSettle');
         this._deferredRerenderExecutor?.cancel();
     }
 

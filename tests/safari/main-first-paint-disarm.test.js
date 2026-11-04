@@ -110,11 +110,15 @@ describe('main first paint disarm timing', () => {
             await Promise.resolve();
 
             const { initMacSettings } = await import('../../scripts/domains/settings/window.js');
-            expect(initMacSettings).toHaveBeenCalledTimes(1);
+            // The settings window is loaded on first use, not at startup.
+            expect(initMacSettings).not.toHaveBeenCalled();
 
-            const macWindow = initMacSettings.mock.results[0].value;
             document.getElementById('settingsBtn').click();
+            await vi.advanceTimersByTimeAsync(0);
+            await Promise.resolve();
 
+            expect(initMacSettings).toHaveBeenCalledTimes(1);
+            const macWindow = initMacSettings.mock.results[0].value;
             expect(macWindow.toggle).toHaveBeenCalledTimes(1);
             expect(consoleError).toHaveBeenCalledWith(
                 '[Aura Tab] quicklinks init failed:',

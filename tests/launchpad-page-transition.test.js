@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { store } from '../scripts/domains/quicklinks/store.js';
 import { TimerManager } from '../scripts/platform/lifecycle.js';
 import { installLaunchpadGridMethods } from '../scripts/domains/quicklinks/launchpad-grid.js';
+import { installLaunchpadPagerMethods } from '../scripts/domains/quicklinks/launchpad-pager.js';
 
 class LaunchpadPageHarness {
     constructor() {
@@ -18,9 +19,6 @@ class LaunchpadPageHarness {
         };
         this._dom.pagesWrapper.appendChild(this._dom.pagesContainer);
         Object.defineProperty(this._dom.pagesWrapper, 'clientWidth', { value: 1000 });
-        this._dom.pagesWrapper.scrollTo = vi.fn(({ left }) => {
-            this._dom.pagesWrapper.scrollLeft = left;
-        });
         this._timers = new TimerManager();
         this._config = {
             MOTION: {
@@ -50,6 +48,7 @@ class LaunchpadPageHarness {
 }
 
 installLaunchpadGridMethods(LaunchpadPageHarness);
+installLaunchpadPagerMethods(LaunchpadPageHarness);
 
 describe('Launchpad page transitions', () => {
     let harness;
@@ -77,58 +76,80 @@ describe('Launchpad page transitions', () => {
         vi.useRealTimers();
     });
 
-    it('scrolls the native pager smoothly to the target page', () => {
+    const offset = () => Number.parseFloat(/translate3d\((-?[\d.]+)px/.exec(harness._dom.pagesContainer.style.transform)?.[1] ?? 'NaN');
+    const settle = () => {
+        let now = 0;
+        for (let i = 0; i < 200 && rafCallbacks.length; i++) {
+            now += 16;
+            rafCallbacks.shift()?.(now);
+        }
+    };
+
+    it('glides to the target page on a spring', () => {
         harness._state.currentPage = 1;
+        harness._goToPage(1, { force: true, animate: false });
 
         harness._goToPage(2);
 
         expect(harness._state.currentPage).toBe(2);
-        expect(harness._dom.pagesWrapper.scrollTo).toHaveBeenLastCalledWith({ left: 2000, behavior: 'smooth' });
         expect(harness._dom.pagesContainer.querySelector('[data-page="2"]').classList.contains('active')).toBe(true);
         expect(harness._dom.pagesContainer.querySelector('[data-page="1"]').classList.contains('active')).toBe(false);
+        rafCallbacks.shift()?.(0);
+        rafCallbacks.shift()?.(16);
+        const midway = offset();
+        expect(midway).toBeLessThan(-1000);
+        expect(midway).toBeGreaterThan(-2000);
+        settle();
+        expect(offset()).toBeCloseTo(-2000, 0);
     });
 
     it('jumps without animation when asked', () => {
         harness._goToPage(3, { animate: false });
 
-        expect(harness._dom.pagesWrapper.scrollTo).toHaveBeenLastCalledWith({ left: 3000, behavior: 'instant' });
+        expect(offset()).toBe(-3000);
+        expect(rafCallbacks).toHaveLength(0);
     });
 
     it('wraps around from the first page to the last and back', () => {
         harness._state.currentPage = 0;
         harness._goToPage(-1);
         expect(harness._state.currentPage).toBe(3);
-        expect(harness._dom.pagesWrapper.scrollTo).toHaveBeenLastCalledWith({ left: 3000, behavior: 'smooth' });
+        settle();
+        expect(offset()).toBeCloseTo(-3000, 0);
 
         harness._goToPage(4);
         expect(harness._state.currentPage).toBe(0);
-        expect(harness._dom.pagesWrapper.scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
+        settle();
+        expect(offset()).toBeCloseTo(0, 0);
     });
 
-    it('follows native swipes: the nearest page becomes current as the scroller moves', () => {
-        harness._dom.pagesWrapper.scrollLeft = 1480;
-        harness._handlePagesScroll();
-        runNextFrame();
+    it('turns one page on a drag released past halfway, and rubber-bands at the edges', () => {
+        harness._goToPage(0, { force: true, animate: false });
+        harness._state.isOpen = true;
 
+        harness._pagerBeginDrag();
+        harness._pagerDragTo(300);
+        expect(offset()).toBeGreaterThan(0);
+        expect(offset()).toBeLessThan(300);
+
+        harness._pagerDragTo(-1800);
+        expect(offset()).toBe(-1000);
+        harness._pagerRelease(0);
         expect(harness._state.currentPage).toBe(1);
-        expect(harness._dom.pagesContainer.querySelector('[data-page="1"]').classList.contains('active')).toBe(true);
+        settle();
+        expect(offset()).toBeCloseTo(-1000, 0);
     });
 
-    it('does not flicker through intermediate pages during a programmatic scroll', () => {
-        harness._state.currentPage = 3;
-        harness._goToPage(4);
-        expect(harness._state.currentPage).toBe(0);
+    it('a drag interrupts a settle in flight and continues from where the pages are', () => {
+        harness._goToPage(0, { force: true, animate: false });
+        harness._goToPage(1);
+        rafCallbacks.shift()?.(0);
+        rafCallbacks.shift()?.(16);
+        const inFlight = offset();
 
-        harness._dom.pagesWrapper.scrollLeft = 2000;
-        harness._handlePagesScroll();
-        runNextFrame();
-        expect(harness._state.currentPage).toBe(0);
-
-        harness._dom.pagesWrapper.scrollLeft = 0;
-        harness._handlePagesScroll();
-        runNextFrame();
-        expect(harness._state.currentPage).toBe(0);
-        expect(harness._programmaticScroll).toBeNull();
+        harness._pagerBeginDrag();
+        harness._pagerDragTo(0);
+        expect(offset()).toBeCloseTo(inFlight, 6);
     });
 
     it('uses dedicated non-overshooting motion tokens for normal page switches', () => {
@@ -143,8 +164,7 @@ describe('Launchpad page transitions', () => {
         const points = pageCurve[1].split(',').map(Number);
         expect(Math.max(...points)).toBeLessThanOrEqual(1);
         expect(css).toContain('.launchpad-page.active');
-        // Paging is a native scroll-snap scroller.
-        expect(css).toMatch(/\.launchpad-pages-wrapper\s*\{[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x mandatory;[^}]*overscroll-behavior-x:\s*contain;/s);
-        expect(css).toMatch(/\.launchpad-page\s*\{[^}]*scroll-snap-align:\s*start;[^}]*scroll-snap-stop:\s*always;/s);
+        // Paging is a JS spring moving the pages by transform; touch drags belong to it.
+        expect(css).toMatch(/\.launchpad-pages-wrapper\s*\{[^}]*overflow:\s*hidden;[^}]*touch-action:\s*pan-y;/s);
     });
 });

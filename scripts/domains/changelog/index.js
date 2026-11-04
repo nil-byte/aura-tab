@@ -1,7 +1,6 @@
 import { browserServices } from '../../platform/browser-services.js';
 import { normalizeLocaleForChangelog, loadChangelogData, pickChangelogItems } from './utils.js'
 import { mount, isVisible, updateContent } from './view.js'
-import { initMacSettings } from '../settings/window.js'
 
 const LAST_SEEN_VERSION_KEY = 'changelog:lastSeenVersion'
 const SHOW_CHANGELOG_MESSAGE = 'showChangelog'
@@ -87,8 +86,10 @@ export async function initChangelog() {
   browserServices.runtime.onMessage.addListener(runtimeHandler)
 }
 
-function openChangelogTab() {
+async function openChangelogTab() {
   try {
+    // Loaded on demand: the settings window is not part of the first paint.
+    const { initMacSettings } = await import('../settings/window.js')
     const macSettingsWindow = initMacSettings()
     macSettingsWindow.open()
     // Prefer menu click selection to avoid calling private methods directly

@@ -5,7 +5,6 @@ import {
   updateItemIcon as updateLaunchpadIcon,
   updateItemTitle as updateLaunchpadTitle,
 } from "./icon-renderer.js";
-import { prefersReducedMotion } from "../../shared/motion.js";
 
 const launchpadGridMethods = {
   _applyGridDensityValues(columns, rows) {
@@ -296,59 +295,14 @@ const launchpadGridMethods = {
     });
   },
 
-  _pagesScroller() {
-    return this._dom.pagesWrapper || null;
-  },
-
   _pageWidth() {
     const firstPage = this._dom.pagesContainer?.querySelector(".launchpad-page");
-    const scroller = this._pagesScroller();
-    return firstPage?.offsetWidth || scroller?.clientWidth || this._dom.pagesContainer?.clientWidth || 0;
-  },
-
-  /**
-   * Pages live in a native horizontal scroller with CSS scroll-snap, so trackpad and touch swipes
-   * get the platform's own finger tracking, momentum, snap prediction and edge bounce.
-   * Programmatic paging scrolls the same scroller.
-   */
-  _scrollToPage(pageIndex, { animate = true } = {}) {
-    const scroller = this._pagesScroller();
-    if (!scroller) return;
-    const left = pageIndex * this._pageWidth();
-    const smooth = animate && !prefersReducedMotion();
-    this._programmaticScroll = smooth ? { target: pageIndex } : null;
-    if (typeof scroller.scrollTo === "function") {
-      scroller.scrollTo({ left, behavior: smooth ? "smooth" : "instant" });
-    } else {
-      scroller.scrollLeft = left;
-    }
-  },
-
-  /** Keep currentPage, page states and dots in step with the scroll position. */
-  _handlePagesScroll() {
-    if (this._state.isDestroyed || !this._state.isOpen) return;
-    this._timers.requestAnimationFrame("pagesScrollSync", () => {
-      const scroller = this._pagesScroller();
-      const width = this._pageWidth();
-      if (!scroller || !(width > 0)) return;
-      const pageCount = store.getPageCount();
-      const position = scroller.scrollLeft / width;
-      this._applyPageDepth(position);
-      const nearest = Math.min(
-        Math.max(0, pageCount - 1),
-        Math.max(0, Math.round(position)),
-      );
-      const pending = this._programmaticScroll;
-      if (pending) {
-        // Don't flicker through intermediate pages during a programmatic scroll.
-        if (nearest !== pending.target) return;
-        this._programmaticScroll = null;
-      }
-      if (nearest === this._state.currentPage) return;
-      this._state.currentPage = nearest;
-      this._updatePageActiveState();
-      this._updateIndicator();
-    });
+    return (
+      firstPage?.offsetWidth ||
+      this._dom.pagesWrapper?.clientWidth ||
+      this._dom.pagesContainer?.clientWidth ||
+      0
+    );
   },
 
   /**
@@ -399,8 +353,8 @@ const launchpadGridMethods = {
 
     this._state.currentPage = normalizedIndex;
     this._updatePageActiveState();
-    // Wrapping round (last ↔ first) scrolls back across the pages.
-    this._scrollToPage(normalizedIndex, { animate });
+    // Wrapping round (last ↔ first) glides back across the pages.
+    this._pagerAnimateTo(normalizedIndex, { animate });
 
     this._updateIndicator();
   },
@@ -444,13 +398,13 @@ const launchpadGridMethods = {
     )
       return;
 
-    // Horizontal input (trackpad swipes, sideways wheels) scrolls the pages natively with
-    // scroll-snap; only vertical wheels are turned into whole-page flips here. The listener is
-    // passive, so nothing is prevented: the pages cannot scroll vertically anyway.
+    // Horizontal input (trackpad swipes) drives the gesture pager; vertical wheels flip pages.
+    if (this._pagerHandleWheel(e)) return;
     const absX = Math.abs(e.deltaX);
     const absY = Math.abs(e.deltaY);
     if (absX >= absY) return;
     if (absY < this._config.WHEEL_THRESHOLD) return;
+    e.preventDefault();
 
     const pageCount = store.getPageCount();
     if (pageCount <= 1) return;
