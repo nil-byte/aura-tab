@@ -117,18 +117,6 @@ export function projectDistance(velocity, decelerationRate = 0.998) {
     return (finite(velocity) / 1000) * rate / (1 - rate);
 }
 
-/**
- * Whether a wheel event is a horizontal trackpad swipe (pixel deltas, mostly sideways).
- * Mouse wheels and vertical scrolling keep their discrete behaviour.
- * @param {WheelEvent} event
- */
-export function isHorizontalTrackpadWheel(event) {
-    if (!event || event.ctrlKey || event.metaKey) return false;
-    if (event.deltaMode !== 0) return false;
-    const absX = Math.abs(event.deltaX);
-    return absX > 0 && absX >= Math.abs(event.deltaY);
-}
-
 export function prefersReducedMotion() {
     try {
         return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);

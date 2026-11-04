@@ -27,8 +27,9 @@ describe('quicklink editor and top Dock polish contracts', () => {
     });
 
     it('uses a pill tooltip with a centered downward pointer', () => {
-        expect(css).toMatch(/\.quicklink-title\s*\{[^}]*bottom:\s*calc\(100% \+ var\(--space-4\)\);[^}]*border-radius:\s*64px;/s);
-        expect(css).toMatch(/\.quicklink-title::after\s*\{[^}]*left:\s*50%;[^}]*bottom:\s*-9px;[^}]*width:\s*16px;[^}]*height:\s*10px;[^}]*background:\s*var\(--glass-tier-1-bg\);[^}]*clip-path:\s*polygon\(0 0, 100% 0, 50% 100%\);/s);
+        expect(css).toMatch(/\.quicklink-title\s*\{[^}]*bottom:\s*calc\(100% \+ var\(--space-3\)\);[^}]*font-size:\s*clamp\(13px,[^}]*border-radius:\s*64px;/s);
+        expect(css).toMatch(/\.quicklink-title::after\s*\{[^}]*left:\s*50%;[^}]*bottom:\s*-7px;[^}]*background:\s*var\(--ql-label-bg\);[^}]*clip-path:\s*polygon\(0 0, 100% 0, 50% 100%\);/s);
+        expect(css).toMatch(/\[data-position="top"\] \.quicklink-title::after\s*\{[^}]*top:\s*-7px;/s);
     });
 
     it('uses a compact identity editor with a grounded icon preview', () => {

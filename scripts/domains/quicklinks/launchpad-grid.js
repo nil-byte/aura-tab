@@ -5,10 +5,7 @@ import {
   updateItemIcon as updateLaunchpadIcon,
   updateItemTitle as updateLaunchpadTitle,
 } from "./icon-renderer.js";
-import {
-  isHorizontalTrackpadWheel,
-  prefersReducedMotion,
-} from "../../shared/motion.js";
+import { prefersReducedMotion } from "../../shared/motion.js";
 
 const launchpadGridMethods = {
   _applyGridDensityValues(columns, rows) {
@@ -335,9 +332,11 @@ const launchpadGridMethods = {
       const width = this._pageWidth();
       if (!scroller || !(width > 0)) return;
       const pageCount = store.getPageCount();
+      const position = scroller.scrollLeft / width;
+      this._applyPageDepth(position);
       const nearest = Math.min(
         Math.max(0, pageCount - 1),
-        Math.max(0, Math.round(scroller.scrollLeft / width)),
+        Math.max(0, Math.round(position)),
       );
       const pending = this._programmaticScroll;
       if (pending) {
@@ -350,6 +349,32 @@ const launchpadGridMethods = {
       this._updatePageActiveState();
       this._updateIndicator();
     });
+  },
+
+  /**
+   * Neighbouring pages dim and shrink with their distance from the centre, tied directly to the
+   * scroll position so they never lag behind a swipe.
+   */
+  _applyPageDepth(position) {
+    const pagesContainer = this._dom.pagesContainer;
+    if (!pagesContainer?.classList.contains("paginated")) return;
+    if (!this._pageDepth) {
+      const style = getComputedStyle(pagesContainer);
+      this._pageDepth = {
+        opacity:
+          Number.parseFloat(style.getPropertyValue("--launchpad-page-inactive-opacity")) || 1,
+        scale:
+          Number.parseFloat(style.getPropertyValue("--launchpad-page-inactive-scale")) || 1,
+      };
+    }
+    const { opacity, scale } = this._pageDepth;
+    for (const page of pagesContainer.querySelectorAll(".launchpad-page")) {
+      const index = Number.parseInt(page.dataset.page, 10);
+      if (!Number.isFinite(index)) continue;
+      const distance = Math.min(1, Math.abs(index - position));
+      page.style.opacity = (1 - (1 - opacity) * distance).toFixed(3);
+      page.style.transform = `scale(${(1 - (1 - scale) * distance).toFixed(4)})`;
+    }
   },
 
   _goToPage(pageIndex, { force = false, animate = true } = {}) {
@@ -419,24 +444,16 @@ const launchpadGridMethods = {
     )
       return;
 
-    // Horizontal trackpad swipes scroll the pages natively (scroll-snap); only vertical
-    // wheels are turned into whole-page flips here.
-    if (isHorizontalTrackpadWheel(e)) return;
+    // Horizontal input (trackpad swipes, sideways wheels) scrolls the pages natively with
+    // scroll-snap; only vertical wheels are turned into whole-page flips here. The listener is
+    // passive, so nothing is prevented: the pages cannot scroll vertically anyway.
+    const absX = Math.abs(e.deltaX);
+    const absY = Math.abs(e.deltaY);
+    if (absX >= absY) return;
+    if (absY < this._config.WHEEL_THRESHOLD) return;
 
     const pageCount = store.getPageCount();
     if (pageCount <= 1) return;
-
-    const absX = Math.abs(e.deltaX);
-    const absY = Math.abs(e.deltaY);
-
-    const isHorizontalSwipe =
-      absX >= absY && absX >= this._config.TRACKPAD_SWIPE_THRESHOLD;
-    const isVerticalScroll =
-      absY > absX && absY >= this._config.WHEEL_THRESHOLD;
-
-    if (!isHorizontalSwipe && !isVerticalScroll) return;
-
-    e.preventDefault();
 
     this._timers.clearTimeout("gestureEnd");
     this._timers.setTimeout(
@@ -451,15 +468,7 @@ const launchpadGridMethods = {
 
     this._gestureState.hasTriggered = true;
 
-    const direction = isHorizontalSwipe
-      ? e.deltaX > 0
-        ? 1
-        : -1
-      : e.deltaY > 0
-        ? 1
-        : -1;
-
-    this._goToPage(this._state.currentPage + direction);
+    this._goToPage(this._state.currentPage + (e.deltaY > 0 ? 1 : -1));
   },
 };
 

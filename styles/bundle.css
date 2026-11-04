@@ -145,7 +145,6 @@
 
     --glass-saturate: 180%;
     --glass-filter-blur-xl: blur(var(--blur-xl)) saturate(var(--glass-saturate));
-    --glass-filter-quicklink-title: blur(var(--blur-md)) saturate(var(--glass-saturate));
     --glass-filter-launchpad-search: blur(var(--blur-sm)) saturate(150%);
     --glass-filter-quicklink-menu: blur(var(--blur-2xl)) saturate(var(--glass-saturate)) brightness(var(--glass-brightness-hover));
     --glass-brightness: 1.02;
@@ -1515,11 +1514,19 @@ html[data-first-paint='disarming'] #background-media .background-image {
 .quicklinks-container[data-position="top"] .quicklink-title {
     top: calc(100% + var(--space-3));
     bottom: auto;
-    transform: translateX(-50%) translateY(-6px);
+    transform: translateX(-50%) translateY(-6px) scale(0.96);
+    transform-origin: 50% 0;
 }
 
 .quicklinks-container[data-position="top"] .quicklink-item:hover .quicklink-title {
-    transform: translateX(-50%) translateY(0);
+    transform: translateX(-50%) translateY(0) scale(1);
+}
+
+/* Below a top Dock the pointer flips to point up at the icon. */
+.quicklinks-container[data-position="top"] .quicklink-title::after {
+    top: -7px;
+    bottom: auto;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
 @media (max-width: 899px) {
@@ -1769,7 +1776,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
 .quicklink-item:focus-visible .quicklink-title {
     opacity: 1;
     visibility: visible;
-    transform: translateX(-50%) translateY(0);
+    transform: translateX(-50%) translateY(0) scale(1);
 }
 
 /* Positioned so the per-frame z-index lets the enlarged icon overlap its neighbours. */
@@ -1852,63 +1859,58 @@ html[data-first-paint='disarming'] #background-media .background-image {
     text-transform: uppercase;
 }
 
+/* Dock label: a legible dark glass pill (macOS style), sized with the Dock and never
+   magnified with the icon. */
 .quicklink-title {
-    position: absolute;
-    bottom: calc(100% + var(--space-4));
-    left: 50%;
-    transform: translateX(-50%) translateY(6px);
-    padding: var(--space-1) var(--space-3);
-    font-size: var(--ql-font-size, var(--text-xs));
-    font-weight: var(--font-medium);
-    letter-spacing: 0.01em;
-    color: var(--text-primary);
+    --ql-label-bg: rgba(28, 28, 32, 0.62);
+    --ql-label-filter: blur(20px) saturate(180%);
 
-    background: var(--glass-tier-1-bg);
-    border: 0.5px solid var(--glass-tier-1-border);
-    -webkit-backdrop-filter: var(--glass-filter-quicklink-title);
-    backdrop-filter: var(--glass-filter-quicklink-title);
+    position: absolute;
+    bottom: calc(100% + var(--space-3));
+    left: 50%;
+    transform: translateX(-50%) translateY(6px) scale(0.96);
+    transform-origin: 50% 100%;
+    padding: 6px 13px 7px;
+    font-size: clamp(13px, calc(var(--ql-icon-size) * 0.28), 16px);
+    font-weight: var(--font-medium);
+    line-height: 1.2;
+    letter-spacing: -0.005em;
+    color: rgba(255, 255, 255, 0.96);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+
+    background: var(--ql-label-bg);
+    border: 0.5px solid rgba(255, 255, 255, 0.16);
+    -webkit-backdrop-filter: var(--ql-label-filter);
+    backdrop-filter: var(--ql-label-filter);
     border-radius: 64px;
     white-space: nowrap;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
     transition:
-        opacity var(--duration-fast) var(--ease-spring),
+        opacity var(--duration-fast) var(--ease-out),
         transform var(--duration-fast) var(--ease-spring),
         visibility var(--duration-fast) var(--ease-default);
 
     box-shadow:
-        var(--shadow-elevation-2),
-        var(--shadow-glass-inset);
+        0 8px 24px rgba(0, 0, 0, 0.28),
+        0 1px 3px rgba(0, 0, 0, 0.18),
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
     z-index: var(--z-tooltip);
-}
-
-.quicklink-title::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 15%;
-    right: 15%;
-    height: 1px;
-    background: linear-gradient(90deg,
-            transparent 0%,
-            rgba(255, 255, 255, 0.2) 50%,
-            transparent 100%);
-    border-radius: 1px;
-    pointer-events: none;
 }
 
 .quicklink-title::after {
     content: '';
     position: absolute;
     left: 50%;
-    bottom: -9px;
-    width: 16px;
-    height: 10px;
+    bottom: -7px;
+    width: 14px;
+    height: 7px;
     transform: translateX(-50%);
-    background: var(--glass-tier-1-bg);
+    background: var(--ql-label-bg);
+    -webkit-backdrop-filter: var(--ql-label-filter);
+    backdrop-filter: var(--ql-label-filter);
     clip-path: polygon(0 0, 100% 0, 50% 100%);
-    filter: drop-shadow(0 1px 0 var(--glass-tier-1-border));
     pointer-events: none;
     z-index: 1;
 }
@@ -2043,7 +2045,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
 .quicklink-item:hover .quicklink-title {
     opacity: 1;
     visibility: visible;
-    transform: translateX(-50%) translateY(0);
+    transform: translateX(-50%) translateY(0) scale(1);
 }
 
 .launchpad-btn:hover {
@@ -2366,9 +2368,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     opacity: var(--launchpad-page-inactive-opacity);
     transform: scale(var(--launchpad-page-inactive-scale));
     transform-origin: center;
-    transition:
-        opacity var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease),
-        transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);
+    /* No transition: the scroll position drives these directly (launchpad-grid.js). */
 }
 
 .launchpad-pages.paginated .launchpad-page.active {

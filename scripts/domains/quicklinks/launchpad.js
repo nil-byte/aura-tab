@@ -108,7 +108,6 @@ export const CONFIG = {
     GHOST_PAGE_DELAY: 500,
     GHOST_PAGE_RETRY_DELAY: 100,
     WHEEL_THRESHOLD: 80,
-    TRACKPAD_SWIPE_THRESHOLD: 15,
     GESTURE_END_TIMEOUT: 150,
     MOTION: {
         justDraggedLockMs: 150,
@@ -486,7 +485,9 @@ class Launchpad {
         this._resizeRemover = this._events.add(window, 'resize', this._boundHandlers.resize, { passive: true });
 
         if (this._dom.container) {
-            this._wheelRemover = this._events.add(this._dom.container, 'wheel', this._boundHandlers.wheel, { passive: false });
+            // Passive: a blocking wheel listener makes the browser wait for JS before every scroll
+            // step, which delays native trackpad paging.
+            this._wheelRemover = this._events.add(this._dom.container, 'wheel', this._boundHandlers.wheel, { passive: true });
         }
 
         this._timers.setTimeout('settled', () => {

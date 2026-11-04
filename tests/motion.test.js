@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
     createSpring,
-    isHorizontalTrackpadWheel,
     projectDistance,
     rubberband
 } from '../scripts/shared/motion.js';
@@ -81,14 +80,5 @@ describe('projectDistance', () => {
         expect(projectDistance(1000)).toBeCloseTo(499, 0);
         expect(projectDistance(-2000)).toBeLessThan(projectDistance(-1000));
         expect(projectDistance(0)).toBe(0);
-    });
-});
-
-describe('isHorizontalTrackpadWheel', () => {
-    it('accepts pixel-mode horizontal swipes only', () => {
-        expect(isHorizontalTrackpadWheel({ deltaMode: 0, deltaX: 6, deltaY: 1 })).toBe(true);
-        expect(isHorizontalTrackpadWheel({ deltaMode: 0, deltaX: 0, deltaY: 100 })).toBe(false);
-        expect(isHorizontalTrackpadWheel({ deltaMode: 1, deltaX: 3, deltaY: 0 })).toBe(false);
-        expect(isHorizontalTrackpadWheel({ deltaMode: 0, deltaX: 6, deltaY: 0, ctrlKey: true })).toBe(false);
     });
 });
