@@ -40,10 +40,6 @@ export async function freshDockWithMocks({
         default: store,
         store
     }));
-    // Run "after first paint" work immediately: jsdom never paints a wallpaper.
-    vi.doMock('../scripts/shared/idle.js', () => ({
-        afterFirstPaint: (task) => task()
-    }));
     vi.doMock('../scripts/libs/sortable-loader.js', () => ({
         getSortable: vi.fn(async () => FakeSortable)
     }));

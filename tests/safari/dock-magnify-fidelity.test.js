@@ -66,15 +66,19 @@ describe('Dock magnifier fidelity', () => {
         dock.container.appendChild(lowScaleEl);
         dock.container.appendChild(highScaleEl);
 
-        dock._applyMagnifierFrame({
-            slots: [
-                { el: lowScaleEl, scale: 1.06, translate: 0 },
-                { el: highScaleEl, scale: 1.28, translate: 0 }
-            ],
-            extras: [],
-            growth: 0,
-            baseIconSize: 48
-        });
+        dock._magnifierParams = {
+            baseIconSize: 48,
+            baseFontSize: 12,
+            baseWidth: 57.6,
+            baseRadiusRatio: 0.22
+        };
+
+        dock._magnifierSprings = new Map([
+            [lowScaleEl, { tick: () => ({ value: 61, settled: true }) }],
+            [highScaleEl, { tick: () => ({ value: 74, settled: true }) }]
+        ]);
+
+        dock._tickMagnifier(0);
 
         const lowZ = Number(lowScaleEl.style.zIndex || 0);
         const highZ = Number(highScaleEl.style.zIndex || 0);

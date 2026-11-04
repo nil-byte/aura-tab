@@ -8,7 +8,6 @@ import { installLaunchpadGridMethods } from './launchpad-grid.js';
 import { installLaunchpadSearchMethods } from './launchpad-search.js';
 import { installLaunchpadDragMethods } from './launchpad-drag.js';
 import { installLaunchpadFolderMethods, setFolderContextMenuRef } from './launchpad-folder.js';
-import { installLaunchpadPagerMethods } from './launchpad-pager.js';
 import { blurActiveElementWithin, restoreFocus } from '../../shared/focus-restoration.js';
 import {
     DragStateMachine,
@@ -108,14 +107,20 @@ export const CONFIG = {
     GHOST_PAGE_DELAY: 500,
     GHOST_PAGE_RETRY_DELAY: 100,
     WHEEL_THRESHOLD: 80,
+    TRACKPAD_SWIPE_THRESHOLD: 15,
     GESTURE_END_TIMEOUT: 150,
+    SWIPE: {
+        threshold: 50,
+        maxDeltaY: 100
+    },
     MOTION: {
         justDraggedLockMs: 150,
         searchDebounceMs: 150,
         deferredRerenderMs: 250,
         postDragCleanupMs: 250,
         settledDelayMs: 300,
-        deleteAnimationMs: 150
+        deleteAnimationMs: 150,
+        pageAnimationMs: 400
     },
     SORTABLE: {
         animationMs: 200,
@@ -142,6 +147,7 @@ class Launchpad {
         this._config = {
             ...CONFIG,
             MOTION: { ...CONFIG.MOTION },
+            SWIPE: { ...CONFIG.SWIPE },
             SORTABLE: { ...CONFIG.SORTABLE },
             DEFERRED_RENDER: { ...CONFIG.DEFERRED_RENDER },
             SEARCH: { ...CONFIG.SEARCH }
@@ -206,6 +212,7 @@ class Launchpad {
             hasTriggered: false
         };
 
+        this._swipeState = { startX: 0, startY: 0 };
         this._lastPointerPosition = { x: 0, y: 0 };
         this._folderLastPointerPosition = { x: 0, y: 0 };
         this._dragStyleBackup = null;
@@ -223,6 +230,8 @@ class Launchpad {
             overlayClick: this._handleOverlayClick.bind(this),
             containerClick: this._handleContainerClick.bind(this),
             containerContextMenu: this._handleContainerContextMenu.bind(this),
+            touchStart: this._handleTouchStart.bind(this),
+            touchEnd: this._handleTouchEnd.bind(this),
             pointerMove: this._handlePointerMove.bind(this),
             pointerMoveFolder: this._handleFolderPointerMove.bind(this),
             resize: this._handleResize.bind(this)
@@ -338,6 +347,11 @@ class Launchpad {
 
         if (this._dom.overlay) {
             this._events.add(this._dom.overlay, 'click', this._boundHandlers.overlayClick);
+        }
+
+        if (this._dom.container) {
+            this._events.add(this._dom.container, 'touchstart', this._boundHandlers.touchStart, { passive: true });
+            this._events.add(this._dom.container, 'touchend', this._boundHandlers.touchEnd, { passive: true });
         }
 
         if (this._dom.indicator) {
@@ -456,7 +470,6 @@ class Launchpad {
         this._renderPages();
         this._renderIndicator();
         this._goToPage(0, { force: true, animate: false });
-        this._pagerMount();
 
         document.body.classList.add('launchpad-open');
 
@@ -479,7 +492,6 @@ class Launchpad {
         this._resizeRemover = this._events.add(window, 'resize', this._boundHandlers.resize, { passive: true });
 
         if (this._dom.container) {
-            // Vertical wheels flip pages; horizontal swipes belong to Embla's wheel plugin.
             this._wheelRemover = this._events.add(this._dom.container, 'wheel', this._boundHandlers.wheel, { passive: false });
         }
 
@@ -502,7 +514,6 @@ class Launchpad {
             return;
         }
 
-        this._pagerCancel();
         this._state.isOpen = false;
         this._state.isPaused = false;
         this._state.openFolderId = null;
@@ -580,6 +591,8 @@ class Launchpad {
         this._timers.cancelAnimationFrame('dragEndPhase2');
         this._timers.cancelAnimationFrame('folderDragStart');
         this._timers.cancelAnimationFrame('folderDragFinalize');
+        this._timers.cancelAnimationFrame('pageTransitionRestore');
+        this._timers.cancelAnimationFrame('pageWrapStart');
         this._deferredRerenderExecutor?.cancel();
     }
 
@@ -597,6 +610,8 @@ class Launchpad {
     _resetVisualState() {
         this._state.currentPage = 0;
         if (this._dom.pagesContainer) {
+            this._dom.pagesContainer.style.transform = 'translate3d(0%, 0, 0)';
+            this._dom.pagesContainer.classList.remove('animating', 'jumping', 'looping');
             this._dom.pagesContainer.replaceChildren();
         }
     }
@@ -905,7 +920,6 @@ installLaunchpadGridMethods(Launchpad);
 installLaunchpadSearchMethods(Launchpad);
 installLaunchpadDragMethods(Launchpad);
 installLaunchpadFolderMethods(Launchpad);
-installLaunchpadPagerMethods(Launchpad);
 
 // Inject contextMenu reference to folder mixin (avoids circular import)
 setFolderContextMenuRef(contextMenu);

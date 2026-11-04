@@ -145,6 +145,7 @@
 
     --glass-saturate: 180%;
     --glass-filter-blur-xl: blur(var(--blur-xl)) saturate(var(--glass-saturate));
+    --glass-filter-quicklink-title: blur(var(--blur-md)) saturate(var(--glass-saturate));
     --glass-filter-launchpad-search: blur(var(--blur-sm)) saturate(150%);
     --glass-filter-quicklink-menu: blur(var(--blur-2xl)) saturate(var(--glass-saturate)) brightness(var(--glass-brightness-hover));
     --glass-brightness: 1.02;
@@ -204,11 +205,8 @@
     /* Strong ease-out for interactive UI (design-engineering convention) */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 
-    /* Spring curve sampled from scripts/shared/motion.js (response / damping ratio); plain
-       cubic-bezier fallback below. */
-    --spring-open: var(--ease-spring);
-    --spring-open-duration: var(--duration-normal);
-
+    --launchpad-page-transition-duration: 320ms;
+    --launchpad-page-transition-ease: var(--ease-out-strong);
     --launchpad-page-inactive-scale: 0.985;
     --launchpad-page-inactive-opacity: 0.92;
 
@@ -316,6 +314,7 @@
 
     --ql-magnify-scale-max: 1.35;
 
+    --ql-magnify-lift-ratio: 0.15;
 
     --ql-squircle-mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M 225,0 C 101,0 0,101 0,225 L 0,799 C 0,923 101,1024 225,1024 L 799,1024 C 923,1024 1024,923 1024,799 L 1024,225 C 1024,101 923,0 799,0 Z' fill='black'/%3E%3C/svg%3E");
 
@@ -342,14 +341,6 @@
 
     --ct-glass-overflow: 64px;
     --ct-glass-scale-compensate: 1.08;
-}
-
-@supports (transition-timing-function: linear(0, 1)) {
-    :root {
-        /* response 0.30s, damping ratio 0.84 (settles with a hint of overshoot) */
-        --spring-open: linear(0, 0.064, 0.188, 0.332, 0.473, 0.599, 0.705, 0.789, 0.854, 0.903, 0.938, 0.963, 0.98, 0.991, 0.997, 1.001, 1.003, 1.004, 1.004, 1.003, 1.003, 1.002, 1);
-        --spring-open-duration: 367ms;
-    }
 }
 
 @supports (corner-shape: superellipse(2)) {
@@ -1422,6 +1413,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     --ql-icon-radius: calc(var(--ql-icon-size) * var(--ql-radius-ratio));
 
     --ql-magnify-influence: calc(var(--ql-icon-size) * var(--ql-magnify-influence-ratio));
+    --ql-magnify-lift: calc(var(--ql-icon-size) * var(--ql-magnify-lift-ratio) * -1);
 
     --dock-panel-padding-v: calc(var(--ql-icon-size) * var(--ql-padding-v-ratio));
     --dock-panel-padding-h: calc(var(--ql-icon-size) * var(--ql-padding-h-ratio));
@@ -1441,8 +1433,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     left: 50%;
     transform: translateX(-50%);
 
-    /* The glass panel is drawn by .dock-surface so it can widen during magnification
-       without relayouting the icons. */
+    /* The glass panel is drawn by .dock-surface (clipped lens optics, specular rim). */
     background: transparent;
     border: none;
     box-shadow: none;
@@ -1505,19 +1496,11 @@ html[data-first-paint='disarming'] #background-media .background-image {
 .quicklinks-container[data-position="top"] .quicklink-title {
     top: calc(100% + var(--space-3));
     bottom: auto;
-    transform: translateX(-50%) translateY(-8px) scale(0.9);
-    transform-origin: 50% 0;
+    transform: translateX(-50%) translateY(-6px);
 }
 
 .quicklinks-container[data-position="top"] .quicklink-item:hover .quicklink-title {
-    transform: translateX(-50%) translateY(0) scale(1);
-}
-
-/* Below a top Dock the pointer flips to point up at the icon. */
-.quicklinks-container[data-position="top"] .quicklink-title::after {
-    top: -9px;
-    bottom: auto;
-    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    transform: translateX(-50%) translateY(0);
 }
 
 @media (max-width: 899px) {
@@ -1526,10 +1509,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
 
 .dock-surface {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    inset: 0;
     background: var(--dock-glass-bg);
     border-radius: var(--dock-panel-effective-radius);
     corner-shape: superellipse(1.5);
@@ -1546,8 +1526,6 @@ html[data-first-paint='disarming'] #background-media .background-image {
     pointer-events: none;
     /* Below the icons, above the (transparent) container background. */
     z-index: -1;
-    /* No paint containment: it would clip the outer shadow. */
-    contain: layout style size;
 }
 
 /* Specular rim: brightest where the light hits (follows the pointer along the Dock) and a fainter
@@ -1569,7 +1547,6 @@ html[data-first-paint='disarming'] #background-media .background-image {
         linear-gradient(#000 0 0);
     pointer-events: none;
     z-index: 1;
-    transition: background-position var(--duration-fast) var(--ease-out);
 }
 
 .dock-surface::after {
@@ -1582,6 +1559,14 @@ html[data-first-paint='disarming'] #background-media .background-image {
     corner-shape: inherit;
     pointer-events: none;
     z-index: var(--z-base);
+}
+
+.quicklinks-container.show {
+    opacity: 1;
+}
+
+.quicklinks-container.hidden {
+    display: none;
 }
 
 /* Adapt to what is behind the glass (Dock#_applyBackdropTone): denser over bright wallpapers so
@@ -1597,17 +1582,9 @@ html[data-first-paint='disarming'] #background-media .background-image {
     --dock-glass-specular: rgba(255, 255, 255, 0.70);
 }
 
-.quicklinks-container.show {
-    opacity: 1;
-}
-
-.quicklinks-container.hidden {
-    display: none;
-}
-
-/* Chromium: refract the rim of the glass (dock-lens.js). Safari keeps the plain glass. */
-/* Refracting glass (dock-lens.js): the surface shows a filtered copy of the wallpaper instead of
-   a backdrop blur, so it can be nearly clear and bend the wallpaper at its rim. */
+/* Chromium: the surface shows a refracted copy of the wallpaper (dock-lens.js) instead of a
+   backdrop blur, so it can be nearly clear and bend the wallpaper at its rim. Safari keeps the
+   plain glass. */
 .quicklinks-container.has-lens {
     --quicklinks-dock-filter: none;
 }
@@ -1709,6 +1686,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     user-select: none;
     -webkit-user-select: none;
 
+    --fisheye-scale: 1;
 
     height: var(--ql-icon-size);
 
@@ -1716,7 +1694,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
 }
 
 .quicklink-item:active .quicklink-icon {
-    transform: scale(var(--scale-press));
+    transform: scale(calc(var(--fisheye-scale) * var(--scale-press)));
     box-shadow: var(--shadow-press);
     transition: transform 0.08s var(--ease-default);
 }
@@ -1726,54 +1704,6 @@ html[data-first-paint='disarming'] #background-media .background-image {
 .quicklinks-container[data-position="bottom"].magnifying .quicklinks-add-btn:hover {
     transform: none;
     box-shadow: none;
-}
-
-/* Magnification scales icons from their baseline (see Dock#_applyMagnifierToElement). */
-.quicklinks-container.magnifying .quicklink-icon,
-.quicklinks-container.magnifying .launchpad-btn,
-.quicklinks-container.magnifying .quicklinks-add-btn {
-    transform-origin: 50% 100%;
-}
-
-/* Press feedback must win over the magnifying hover reset above (macOS darkens and settles the icon). */
-.quicklinks-container.magnifying .quicklink-item:active .quicklink-icon,
-.quicklinks-container.magnifying .launchpad-btn:active,
-.quicklinks-container.magnifying .quicklinks-add-btn:active {
-    transform: scale(var(--scale-press));
-    filter: brightness(0.82);
-    transition: transform 0.08s var(--ease-default), filter 0.08s var(--ease-default);
-}
-
-/* The first label waits a beat; once one has shown, labels follow the pointer instantly. */
-.quicklinks-container:not(.labels-warm) .quicklink-item:hover .quicklink-title {
-    transition-delay: 150ms;
-}
-
-.quicklink-item:focus-visible {
-    outline: none;
-}
-
-/* The icon is squircle-masked, so the ring is drawn by the item instead. */
-.quicklink-item:focus-visible::after {
-    content: '';
-    position: absolute;
-    inset: -4px;
-    border-radius: calc(var(--ql-icon-radius) + 4px);
-    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.9);
-    pointer-events: none;
-}
-
-.quicklink-item:focus-visible .quicklink-title {
-    opacity: 1;
-    visibility: visible;
-    transform: translateX(-50%) translateY(0) scale(1);
-}
-
-/* Positioned so the per-frame z-index lets the enlarged icon overlap its neighbours. */
-.quicklinks-container .launchpad-btn,
-.quicklinks-container .quicklinks-add-wrapper,
-.quicklinks-container .dock-separator {
-    position: relative;
 }
 
 .quicklinks-container.magnify-off .quicklink-item:hover .quicklink-icon,
@@ -1811,6 +1741,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     position: relative;
     transform-origin: center;
 
+    will-change: transform;
     contain: layout style;
 }
 
@@ -1849,48 +1780,50 @@ html[data-first-paint='disarming'] #background-media .background-image {
     text-transform: uppercase;
 }
 
-/* Dock label: a legible dark glass pill (macOS style), sized with the Dock and never
-   magnified with the icon. */
 .quicklink-title {
-    --ql-label-bg: rgba(30, 30, 36, 0.66);
-    --ql-label-filter: blur(24px) saturate(190%);
-
     position: absolute;
-    bottom: calc(100% + var(--space-3));
+    bottom: calc(100% + var(--space-4));
     left: 50%;
-    transform: translateX(-50%) translateY(8px) scale(0.9);
-    transform-origin: 50% 100%;
-    padding: 9px 19px 10px;
-    font-size: clamp(16px, calc(var(--ql-icon-size) * 0.36), 21px);
-    font-weight: var(--font-semibold);
-    line-height: 1.15;
-    letter-spacing: -0.012em;
-    color: rgba(255, 255, 255, 0.97);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+    transform: translateX(-50%) translateY(6px);
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--ql-font-size, var(--text-xs));
+    font-weight: var(--font-medium);
+    letter-spacing: 0.01em;
+    color: var(--text-primary);
 
-    /* Soft sheen on the upper half, like light on a glass capsule. */
-    background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 55%),
-        var(--ql-label-bg);
-    border: 0.5px solid rgba(255, 255, 255, 0.16);
-    -webkit-backdrop-filter: var(--ql-label-filter);
-    backdrop-filter: var(--ql-label-filter);
+    background: var(--glass-tier-1-bg);
+    border: 0.5px solid var(--glass-tier-1-border);
+    -webkit-backdrop-filter: var(--glass-filter-quicklink-title);
+    backdrop-filter: var(--glass-filter-quicklink-title);
     border-radius: 64px;
     white-space: nowrap;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
     transition:
-        opacity 140ms var(--ease-out),
-        transform var(--spring-open-duration) var(--spring-open),
-        visibility 140ms var(--ease-default);
+        opacity var(--duration-fast) var(--ease-spring),
+        transform var(--duration-fast) var(--ease-spring),
+        visibility var(--duration-fast) var(--ease-default);
 
     box-shadow:
-        0 10px 30px rgba(0, 0, 0, 0.30),
-        0 2px 6px rgba(0, 0, 0, 0.18),
-        inset 0 0.5px 0 rgba(255, 255, 255, 0.28),
-        inset 0 -0.5px 0 rgba(0, 0, 0, 0.20);
+        var(--shadow-elevation-2),
+        var(--shadow-glass-inset);
     z-index: var(--z-tooltip);
+}
+
+.quicklink-title::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 15%;
+    right: 15%;
+    height: 1px;
+    background: linear-gradient(90deg,
+            transparent 0%,
+            rgba(255, 255, 255, 0.2) 50%,
+            transparent 100%);
+    border-radius: 1px;
+    pointer-events: none;
 }
 
 .quicklink-title::after {
@@ -1898,13 +1831,12 @@ html[data-first-paint='disarming'] #background-media .background-image {
     position: absolute;
     left: 50%;
     bottom: -9px;
-    width: 18px;
-    height: 9px;
+    width: 16px;
+    height: 10px;
     transform: translateX(-50%);
-    background: var(--ql-label-bg);
-    -webkit-backdrop-filter: var(--ql-label-filter);
-    backdrop-filter: var(--ql-label-filter);
+    background: var(--glass-tier-1-bg);
     clip-path: polygon(0 0, 100% 0, 50% 100%);
+    filter: drop-shadow(0 1px 0 var(--glass-tier-1-border));
     pointer-events: none;
     z-index: 1;
 }
@@ -1940,6 +1872,8 @@ html[data-first-paint='disarming'] #background-media .background-image {
         0 1px 2px rgba(0, 0, 0, 0.1),
         inset 0 1px 0 var(--border-default);
     transform-origin: center;
+
+    will-change: transform;
 }
 
 .launchpad-btn:focus,
@@ -2014,6 +1948,8 @@ html[data-first-paint='disarming'] #background-media .background-image {
 
     transition: transform var(--duration-fast) var(--ease-spring);
     transform-origin: center;
+
+    will-change: transform;
 }
 
 .quicklinks-add-btn:active {
@@ -2039,7 +1975,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
 .quicklink-item:hover .quicklink-title {
     opacity: 1;
     visibility: visible;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateX(-50%) translateY(0);
 }
 
 .launchpad-btn:hover {
@@ -2230,8 +2166,8 @@ html[data-first-paint='disarming'] #background-media .background-image {
     opacity: 0;
 
     transition:
-        transform var(--spring-open-duration) var(--spring-open),
-        opacity var(--duration-normal) var(--ease-out);
+        transform var(--duration-normal) var(--ease-spring),
+        opacity var(--duration-normal) var(--ease-spring);
 
     --lp-grid-columns: 6;
     --lp-grid-rows: 4;
@@ -2311,20 +2247,41 @@ html[data-first-paint='disarming'] #background-media .background-image {
     width: 100%;
     max-width: var(--lp-max-width, 900px);
 
-    overflow: hidden;
-    /* Horizontal touch drags belong to Embla (launchpad-pager.js). */
-    touch-action: pan-y pinch-zoom;
+    overflow-x: hidden;
+    overflow-y: visible;
     flex: 1;
     display: flex;
     align-items: center;
 }
 
-/* Embla Carousel moves this container (launchpad-pager.js). */
 .launchpad-pages {
     display: flex;
     flex-direction: row;
     width: 100%;
+    transform: translate3d(0, 0, 0);
+    transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);
     backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+.launchpad-pages.animating,
+.launchpad-pages.looping,
+.launchpad-pages.jumping {
+    will-change: transform;
+}
+
+.launchpad-pages.animating .launchpad-page,
+.launchpad-pages.looping .launchpad-page {
+    will-change: transform, opacity;
+}
+
+.launchpad-pages.jumping,
+.launchpad-pages.jumping .launchpad-page {
+    transition: none !important;
+}
+
+body.launchpad-dragging .launchpad-pages {
+    will-change: transform;
 }
 
 .launchpad-page {
@@ -2341,6 +2298,10 @@ html[data-first-paint='disarming'] #background-media .background-image {
     contain: layout style;
 }
 
+.launchpad-page.wrap-clone {
+    pointer-events: none;
+}
+
 .launchpad-pages.paginated .launchpad-page {
     justify-items: start;
     align-content: start;
@@ -2348,7 +2309,9 @@ html[data-first-paint='disarming'] #background-media .background-image {
     opacity: var(--launchpad-page-inactive-opacity);
     transform: scale(var(--launchpad-page-inactive-scale));
     transform-origin: center;
-    /* No transition: Embla's scroll progress drives these directly (launchpad-pager.js). */
+    transition:
+        opacity var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease),
+        transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);
 }
 
 .launchpad-pages.paginated .launchpad-page.active {
@@ -2822,7 +2785,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     transform: scale(0.5);
     opacity: 0;
     transition:
-        transform var(--spring-open-duration) var(--spring-open),
+        transform var(--duration-normal) var(--ease-spring),
         opacity var(--duration-fast) var(--ease-out);
 }
 
