@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
     createSpring,
-    createWheelGesture,
     isHorizontalTrackpadWheel,
     projectDistance,
     rubberband
@@ -91,47 +90,5 @@ describe('isHorizontalTrackpadWheel', () => {
         expect(isHorizontalTrackpadWheel({ deltaMode: 0, deltaX: 0, deltaY: 100 })).toBe(false);
         expect(isHorizontalTrackpadWheel({ deltaMode: 1, deltaX: 3, deltaY: 0 })).toBe(false);
         expect(isHorizontalTrackpadWheel({ deltaMode: 0, deltaX: 6, deltaY: 0, ctrlKey: true })).toBe(false);
-    });
-});
-
-describe('createWheelGesture', () => {
-    afterEach(() => vi.useRealTimers());
-
-    it('reports start, cumulative moves, and an end after the stream goes quiet', () => {
-        vi.useFakeTimers();
-        let clock = 0;
-        const events = [];
-        const gesture = createWheelGesture({
-            now: () => clock,
-            onStart: () => events.push('start'),
-            onMove: (total) => events.push(total),
-            onEnd: (total, velocity) => events.push(['end', total, velocity > 0])
-        });
-        for (const d of [5, 5, 5]) {
-            clock += 16;
-            gesture.push(d);
-        }
-        vi.advanceTimersByTime(100);
-        expect(events).toEqual(['start', 5, 10, 15, ['end', 15, true]]);
-    });
-
-    it('ends on decaying momentum and swallows the rest of it', () => {
-        vi.useFakeTimers();
-        let clock = 0;
-        const ends = [];
-        const moves = [];
-        const gesture = createWheelGesture({
-            now: () => clock,
-            onMove: (total) => moves.push(total),
-            onEnd: (total) => ends.push(total)
-        });
-        for (const d of [20, 30, 30, 15, 10, 6, 4, 2, 1]) {
-            clock += 16;
-            gesture.push(d);
-        }
-        expect(ends).toHaveLength(1);
-        expect(moves.length).toBeLessThan(9);
-        vi.advanceTimersByTime(100);
-        expect(ends).toHaveLength(1);
     });
 });

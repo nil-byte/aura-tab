@@ -1,21 +1,24 @@
 /**
- * Liquid-glass edge refraction for the Dock surface (Chromium only).
+ * Liquid-glass edge refraction for the Dock surface.
  *
  * The rim of the glass is modelled as a convex squircle bezel (height y = ⁴√(1-(1-x)⁴), after
- * kube.io's "Liquid Glass in the Browser"). Its slope bends the backdrop towards the centre, which
+ * kube.io's "Liquid Glass in the Browser"). Its slope bends the view towards the centre, which
  * reads as a thick lens at the edges while the middle stays flat. The bend is encoded in a
- * displacement map (R = x, G = y, 128 = none) and applied with an SVG filter in `backdrop-filter`,
- * so it refracts the browser's real backdrop (wallpaper, overlay, brightness) with no copy to keep
- * in sync. Safari cannot use SVG filters as backdrop filters and keeps the plain glass.
+ * displacement map (R = x, G = y, 128 = none).
+ *
+ * The map is applied with a plain CSS `filter` to a copy of the wallpaper placed inside the glass
+ * and aligned with the real one (the --ct-wallpaper-* variables the background system publishes).
+ * Filtering our own layer instead of using `backdrop-filter: url()` keeps Chromium from mixing a
+ * stale backdrop snapshot into the magnifying icons, and keeps the filter region as small as the Dock.
  */
 import { IS_SAFARI } from '../../platform/target.js';
 
 export const LENS_FILTER_ID = 'aura-dock-lens';
 
 const LENS = Object.freeze({
-    bezelRatio: 0.42,     // bezel width relative to the corner radius
-    maxBezelPx: 22,
-    scalePx: 18,          // strongest displacement, at the steepest part of the rim
+    bezelRatio: 0.75,     // bezel width relative to the corner radius
+    maxBezelPx: 30,
+    scalePx: 32,          // strongest displacement, at the steepest part of the rim
     mapResolution: 1      // map pixels per CSS pixel (the filter stretches it)
 });
 
@@ -92,24 +95,25 @@ function buildMapDataUrl(width, height, radius) {
 }
 
 export function isLensSupported() {
+    // WebKit renders SVG filters on the CPU; keep Safari on the plain (CSS) glass.
     if (IS_SAFARI) return false;
     try {
         if (globalThis.matchMedia?.('(prefers-reduced-transparency: reduce)').matches) return false;
-        return Boolean(globalThis.CSS?.supports?.('backdrop-filter', `url(#${LENS_FILTER_ID})`));
+        return Boolean(globalThis.CSS?.supports?.('filter', `url(#${LENS_FILTER_ID})`));
     } catch {
         return false;
     }
 }
 
 /**
- * Adds the lens to a glass element. The map is rebuilt for the resting size; while the Dock
- * magnifies, the same map is stretched to the live size (only the side bezels widen briefly).
- * @param {HTMLElement} host element whose backdrop-filter references the lens
+ * Builds the optics inside a glass element: a clipped, filtered layer holding a viewport-sized
+ * copy of the wallpaper. The map is rebuilt for the resting size; while the Dock magnifies it is
+ * stretched to the live size (only the side bezels widen briefly).
+ * @param {HTMLElement} host the glass surface (positioned, rounded)
  */
 export function createDockLens(host) {
-    if (!host || !isLensSupported()) {
-        return { active: false, setRestSize() {}, setLiveSize() {}, destroy() {} };
-    }
+    const inactive = { active: false, setRestSize() {}, setLiveSize() {}, setViewportOrigin() {}, destroy() {} };
+    if (!host || !isLensSupported()) return inactive;
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('aria-hidden', 'true');
@@ -143,6 +147,14 @@ export function createDockLens(host) {
     svg.append(filter);
     document.body.appendChild(svg);
 
+    const optics = document.createElement('div');
+    optics.className = 'dock-glass-optics';
+    optics.setAttribute('aria-hidden', 'true');
+    const scene = document.createElement('div');
+    scene.className = 'dock-glass-scene';
+    optics.appendChild(scene);
+    host.prepend(optics);
+
     let restKey = '';
     const setSize = (width, height) => {
         const w = `${Math.max(1, width).toFixed(1)}`;
@@ -167,7 +179,12 @@ export function createDockLens(host) {
         setLiveSize(width, height) {
             if (restKey) setSize(width, height);
         },
+        /** Where the glass's top-left corner is in the viewport, so the wallpaper copy lines up. */
+        setViewportOrigin(x, y) {
+            scene.style.transform = `translate3d(${(-x).toFixed(2)}px, ${(-y).toFixed(2)}px, 0)`;
+        },
         destroy() {
+            optics.remove();
             svg.remove();
         }
     };

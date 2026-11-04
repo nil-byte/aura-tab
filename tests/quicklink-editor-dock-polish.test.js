@@ -7,21 +7,23 @@ const dockSource = fs.readFileSync('scripts/domains/quicklinks/dock.js', 'utf8')
 const settingsSource = fs.readFileSync('scripts/domains/settings/content-dock.js', 'utf8');
 
 describe('quicklink editor and top Dock polish contracts', () => {
-    it('matches the reference Dock glass surface without extra tinting or highlights', () => {
-        expect(css).toContain('--dock-glass-bg: rgba(255, 255, 255, 0.13)');
-        expect(css).toContain('--dock-glass-border: rgba(255, 255, 255, 0.20)');
-        expect(css).toContain('--dock-glass-blur: 18px');
+    it('draws the Dock as liquid glass: clear blur, specular rim, depth and adaptive tint', () => {
+        expect(css).toContain('--dock-glass-bg: rgba(255, 255, 255, 0.11)');
+        expect(css).toContain('--dock-glass-blur: 12px');
         expect(css).toContain('--quicklinks-dock-filter: blur(var(--dock-glass-blur)) saturate(180%)');
         expect(css).toContain('--ql-padding-h-ratio: 0.25');
         expect(css).toContain('--dock-panel-radius: calc(var(--ql-icon-size) * 0.4)');
-        expect(css).toContain('--dock-corner-shape-fallback: 0.752');
         expect(css).toContain('corner-shape: superellipse(1.5)');
-        expect(css).toContain('var(--one-if-corner-shape-supported, var(--dock-corner-shape-fallback, 1))');
         expect(css).toMatch(/\.quicklinks-container\s*\{[^}]*border:\s*none;[^}]*box-shadow:\s*none;/s);
         expect(css).not.toContain('.quicklinks-container::before {');
         // The glass panel lives on .dock-surface so magnification can widen it without relayout.
-        expect(css).toMatch(/\.dock-surface\s*\{[^}]*background:\s*var\(--dock-glass-bg\);[^}]*corner-shape:\s*superellipse\(1\.5\);[^}]*backdrop-filter:\s*var\(--quicklinks-dock-filter\);/s);
-        expect(css).toMatch(/\.dock-surface::after\s*\{[^}]*inset:\s*0;[^}]*border:\s*1px solid var\(--dock-glass-border\);[^}]*corner-shape:\s*inherit;/s);
+        expect(css).toMatch(/\.dock-surface\s*\{[^}]*background:\s*var\(--dock-glass-bg\);[^}]*backdrop-filter:\s*var\(--quicklinks-dock-filter\);[^}]*box-shadow:[^}]*inset/s);
+        // Specular ring lit from the pointer's side.
+        expect(css).toMatch(/\.dock-surface::before\s*\{[^}]*radial-gradient\([^)]*var\(--glass-light-x/s);
+        expect(css).toMatch(/\.dock-surface::after\s*\{[^}]*border:\s*1px solid var\(--dock-glass-border\);/s);
+        expect(css).toContain('.quicklinks-container[data-backdrop-tone="light"]');
+        expect(css).toContain('.quicklinks-container[data-backdrop-tone="dark"]');
+        expect(css).toContain('url(#aura-dock-lens)');
     });
 
     it('uses a pill tooltip with a centered downward pointer', () => {

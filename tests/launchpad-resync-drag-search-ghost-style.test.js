@@ -342,7 +342,7 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
         cleanup();
     });
 
-    it('touch swipe: should navigate pages on horizontal swipe when open', async () => {
+    it('touch swipe: pages scroll natively (scroll-snap) instead of a JS swipe handler', async () => {
         setStorageData({
             storageVersion: 4,
             quicklinksItems: [],
@@ -365,26 +365,14 @@ describe('Launchpad resync + drag/search/ghost/style defensive branches', () => 
 
         launchpad._renderPages = vi.fn();
         launchpad._renderIndicator = vi.fn();
-        launchpad._goToPage = vi.fn();
         launchpad._initSortables = vi.fn();
 
         await launchpad.open();
 
-        store.getPageCount = vi.fn(() => 3);
-        launchpad._state.currentPage = 1;
-        launchpad._goToPage.mockClear();
-
-        expect(registeredTypes).toContain('touchstart');
-        expect(registeredTypes).toContain('touchend');
-
-        launchpad._boundHandlers.touchStart({
-            touches: [{ clientX: 100, clientY: 10 }]
-        });
-        launchpad._boundHandlers.touchEnd({
-            changedTouches: [{ clientX: 40, clientY: 12 }]
-        });
-
-        expect(launchpad._goToPage).toHaveBeenCalledWith(2);
+        // A JS swipe handler on top of native scrolling would turn one swipe into two page turns.
+        expect(registeredTypes).not.toContain('touchstart');
+        expect(registeredTypes).not.toContain('touchend');
+        expect(typeof launchpad._handlePagesScroll).toBe('function');
 
         launchpad.close();
         launchpad.destroy?.();

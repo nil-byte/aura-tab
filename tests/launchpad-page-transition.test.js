@@ -8,12 +8,19 @@ class LaunchpadPageHarness {
     constructor() {
         this._state = {
             isDestroyed: false,
+            isOpen: true,
             currentPage: 0
         };
         this._dom = {
+            pagesWrapper: document.createElement('div'),
             pagesContainer: document.createElement('div'),
             indicator: document.createElement('div')
         };
+        this._dom.pagesWrapper.appendChild(this._dom.pagesContainer);
+        Object.defineProperty(this._dom.pagesWrapper, 'clientWidth', { value: 1000 });
+        this._dom.pagesWrapper.scrollTo = vi.fn(({ left }) => {
+            this._dom.pagesWrapper.scrollLeft = left;
+        });
         this._timers = new TimerManager();
         this._config = {
             MOTION: {
@@ -70,87 +77,58 @@ describe('Launchpad page transitions', () => {
         vi.useRealTimers();
     });
 
-    it('animates a one-page loop bridge when circular navigation wraps from first to last page', () => {
-        harness._state.currentPage = 0;
-
-        harness._goToPage(-1);
-
-        expect(harness._state.currentPage).toBe(3);
-        expect(harness._dom.pagesContainer.children).toHaveLength(5);
-        expect(harness._dom.pagesContainer.firstElementChild.classList.contains('wrap-clone')).toBe(true);
-        expect(harness._dom.pagesContainer.firstElementChild.classList.contains('active')).toBe(true);
-        expect(harness._dom.pagesContainer.firstElementChild.getAttribute('aria-hidden')).toBe('true');
-        expect(harness._dom.pagesContainer.firstElementChild.hasAttribute('data-page')).toBe(false);
-        expect(harness._dom.pagesContainer.firstElementChild.querySelector('.launchpad-item')?.hasAttribute('data-id')).toBe(false);
-        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-100%, 0, 0)');
-        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(true);
-        expect(harness._dom.pagesContainer.querySelector('.launchpad-page[data-page="3"]')?.classList.contains('wrap-clone')).toBe(false);
-        expect(harness._dom.pagesContainer.querySelector('.launchpad-item[data-id="item-3"]')?.closest('.wrap-clone')).toBeNull();
-
-        runNextFrame();
-
-        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(0%, 0, 0)');
-        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(true);
-        expect(harness._dom.pagesContainer.classList.contains('looping')).toBe(true);
-        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
-        expect(harness._dom.pagesContainer.style.transition).toBe('');
-
-        vi.advanceTimersByTime(400);
-
-        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-300%, 0, 0)');
-        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(false);
-        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(true);
-        expect(harness._dom.pagesContainer.style.transition).toBe('none');
-        expect(harness._dom.pagesContainer.querySelector('[data-page="3"]').classList.contains('active')).toBe(true);
-        expect(harness._dom.pagesContainer.querySelector('.wrap-clone')).toBeNull();
-
-        runNextFrame();
-        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
-        expect(harness._dom.pagesContainer.style.transition).toBe('');
-    });
-
-    it('animates a one-page loop bridge when circular navigation wraps from last to first page', () => {
-        harness._state.currentPage = 3;
-
-        harness._goToPage(4);
-
-        expect(harness._state.currentPage).toBe(0);
-        expect(harness._dom.pagesContainer.children).toHaveLength(5);
-        expect(harness._dom.pagesContainer.lastElementChild.classList.contains('wrap-clone')).toBe(true);
-        expect(harness._dom.pagesContainer.lastElementChild.classList.contains('active')).toBe(true);
-        expect(harness._dom.pagesContainer.lastElementChild.getAttribute('aria-hidden')).toBe('true');
-        expect(harness._dom.pagesContainer.lastElementChild.hasAttribute('data-page')).toBe(false);
-        expect(harness._dom.pagesContainer.lastElementChild.querySelector('.launchpad-item')?.hasAttribute('data-id')).toBe(false);
-        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-400%, 0, 0)');
-        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(true);
-        expect(harness._dom.pagesContainer.classList.contains('looping')).toBe(true);
-        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
-        expect(harness._dom.pagesContainer.style.transition).toBe('');
-        expect(harness._dom.pagesContainer.querySelector('.launchpad-page[data-page="0"]')?.classList.contains('wrap-clone')).toBe(false);
-        expect(harness._dom.pagesContainer.querySelector('.launchpad-item[data-id="item-0"]')?.closest('.wrap-clone')).toBeNull();
-
-        vi.advanceTimersByTime(400);
-
-        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(0%, 0, 0)');
-        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(false);
-        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(true);
-        expect(harness._dom.pagesContainer.style.transition).toBe('none');
-        expect(harness._dom.pagesContainer.querySelector('[data-page="0"]').classList.contains('active')).toBe(true);
-        expect(harness._dom.pagesContainer.querySelector('.wrap-clone')).toBeNull();
-    });
-
-    it('keeps adjacent page movement animated', () => {
+    it('scrolls the native pager smoothly to the target page', () => {
         harness._state.currentPage = 1;
 
         harness._goToPage(2);
 
         expect(harness._state.currentPage).toBe(2);
-        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-200%, 0, 0)');
-        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(true);
-        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
-        expect(harness._dom.pagesContainer.style.transition).toBe('');
+        expect(harness._dom.pagesWrapper.scrollTo).toHaveBeenLastCalledWith({ left: 2000, behavior: 'smooth' });
         expect(harness._dom.pagesContainer.querySelector('[data-page="2"]').classList.contains('active')).toBe(true);
         expect(harness._dom.pagesContainer.querySelector('[data-page="1"]').classList.contains('active')).toBe(false);
+    });
+
+    it('jumps without animation when asked', () => {
+        harness._goToPage(3, { animate: false });
+
+        expect(harness._dom.pagesWrapper.scrollTo).toHaveBeenLastCalledWith({ left: 3000, behavior: 'instant' });
+    });
+
+    it('wraps around from the first page to the last and back', () => {
+        harness._state.currentPage = 0;
+        harness._goToPage(-1);
+        expect(harness._state.currentPage).toBe(3);
+        expect(harness._dom.pagesWrapper.scrollTo).toHaveBeenLastCalledWith({ left: 3000, behavior: 'smooth' });
+
+        harness._goToPage(4);
+        expect(harness._state.currentPage).toBe(0);
+        expect(harness._dom.pagesWrapper.scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
+    });
+
+    it('follows native swipes: the nearest page becomes current as the scroller moves', () => {
+        harness._dom.pagesWrapper.scrollLeft = 1480;
+        harness._handlePagesScroll();
+        runNextFrame();
+
+        expect(harness._state.currentPage).toBe(1);
+        expect(harness._dom.pagesContainer.querySelector('[data-page="1"]').classList.contains('active')).toBe(true);
+    });
+
+    it('does not flicker through intermediate pages during a programmatic scroll', () => {
+        harness._state.currentPage = 3;
+        harness._goToPage(4);
+        expect(harness._state.currentPage).toBe(0);
+
+        harness._dom.pagesWrapper.scrollLeft = 2000;
+        harness._handlePagesScroll();
+        runNextFrame();
+        expect(harness._state.currentPage).toBe(0);
+
+        harness._dom.pagesWrapper.scrollLeft = 0;
+        harness._handlePagesScroll();
+        runNextFrame();
+        expect(harness._state.currentPage).toBe(0);
+        expect(harness._programmaticScroll).toBeNull();
     });
 
     it('uses dedicated non-overshooting motion tokens for normal page switches', () => {
@@ -164,10 +142,9 @@ describe('Launchpad page transitions', () => {
         expect(pageCurve).toBeTruthy();
         const points = pageCurve[1].split(',').map(Number);
         expect(Math.max(...points)).toBeLessThanOrEqual(1);
-        expect(css).toContain('transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);');
-        expect(css).toContain('.launchpad-pages.jumping');
-        expect(css).toContain('.launchpad-pages.looping');
-        expect(css).toContain('.launchpad-page.wrap-clone');
         expect(css).toContain('.launchpad-page.active');
+        // Paging is a native scroll-snap scroller.
+        expect(css).toMatch(/\.launchpad-pages-wrapper\s*\{[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x mandatory;[^}]*overscroll-behavior-x:\s*contain;/s);
+        expect(css).toMatch(/\.launchpad-page\s*\{[^}]*scroll-snap-align:\s*start;[^}]*scroll-snap-stop:\s*always;/s);
     });
 });
