@@ -59,6 +59,15 @@ export function t(key, params) {
 }
 
 /**
+ * Like t(), but returns `fallback` when no dictionary has `key` — for keys built at runtime
+ * (error codes, optional label keys), where t() would otherwise show the raw key.
+ */
+export function tOr(key, fallback) {
+    if (!key) return fallback;
+    return DICTS[getLocale()]?.[key] ?? DICTS.en?.[key] ?? fallback;
+}
+
+/**
  * Translate every `[data-i18n]` element under `root`.
  * Targets, in order: explicit `data-i18n-attr` attribute, `placeholder` on inputs,
  * empty-text `aria-label` / `title`, otherwise textContent.

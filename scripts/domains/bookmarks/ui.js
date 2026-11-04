@@ -118,7 +118,7 @@ class BookmarkImportUI {
             }
         } catch (error) {
             console.error('[BookmarkImportUI] Failed to parse bookmarks:', error);
-            this._showError(t('bookmarkImportError') || 'Failed to read bookmarks');
+            this._showError(t('bookmarkImportError'));
         }
     }
 
@@ -149,10 +149,10 @@ class BookmarkImportUI {
             <div class="bookmark-import-backdrop"></div>
             <div class="bookmark-import-sheet" role="dialog" aria-modal="true" aria-labelledby="bookmark-import-title">
                 <header class="bookmark-import-header">
-                    <button class="bookmark-import-close" aria-label="${t('close') || 'Close'}">
+                    <button class="bookmark-import-close" aria-label="${t('close')}">
                         ${ICONS.close}
                     </button>
-                    <h2 id="bookmark-import-title" class="bookmark-import-title">${t('bookmarkImportTitle') || 'Import from Bookmarks'}</h2>
+                    <h2 id="bookmark-import-title" class="bookmark-import-title">${t('bookmarkImportTitle')}</h2>
                 </header>
                 <div class="bookmark-import-content">
                     <!-- Dynamic content -->
@@ -190,7 +190,7 @@ class BookmarkImportUI {
         content.innerHTML = `
             <div class="bookmark-import-loading">
                 <div class="bookmark-import-spinner"></div>
-                <p>${t('bookmarkImportLoading') || 'Reading bookmarks...'}</p>
+                <p>${t('bookmarkImportLoading')}</p>
             </div>
         `;
         footer.innerHTML = '';
@@ -204,28 +204,28 @@ class BookmarkImportUI {
         content.innerHTML = `
             <div class="bookmark-import-warning">
                 <div class="bookmark-import-warning-icon">${ICONS.warning}</div>
-                <h3>${t('bookmarkImportExtremeTitle') || 'Large Bookmark Collection Detected'}</h3>
-                <p>${t('bookmarkImportExtremeDesc', { count: stats.totalBookmarks }) || `Found ${stats.totalBookmarks} bookmarks. For best performance, consider importing in batches or selecting specific folders.`}</p>
+                <h3>${t('bookmarkImportExtremeTitle')}</h3>
+                <p>${t('bookmarkImportExtremeDesc', { count: stats.totalBookmarks })}</p>
                 <div class="bookmark-import-stats">
                     <div class="stat-item">
                         <span class="stat-value">${stats.totalBookmarks}</span>
-                        <span class="stat-label">${t('totalBookmarks') || 'Total Bookmarks'}</span>
+                        <span class="stat-label">${t('totalBookmarks')}</span>
                     </div>
                     <div class="stat-item">
                         <span class="stat-value">${stats.folderCount}</span>
-                        <span class="stat-label">${t('folders') || 'Folders'}</span>
+                        <span class="stat-label">${t('folders')}</span>
                     </div>
                     <div class="stat-item">
                         <span class="stat-value">${BOOKMARK_IMPORT_CONFIG.MAX_IMPORT_COUNT}</span>
-                        <span class="stat-label">${t('maxImport') || 'Max per Import'}</span>
+                        <span class="stat-label">${t('maxImport')}</span>
                     </div>
                 </div>
             </div>
         `;
 
         footer.innerHTML = `
-            <button class="bookmark-import-btn secondary" data-action="cancel">${t('cancel') || 'Cancel'}</button>
-            <button class="bookmark-import-btn primary" data-action="continue">${t('continue') || 'Continue'}</button>
+            <button class="bookmark-import-btn secondary" data-action="cancel">${t('cancel')}</button>
+            <button class="bookmark-import-btn primary" data-action="continue">${t('continue')}</button>
         `;
 
         footer.querySelector('[data-action="cancel"]')?.addEventListener('click', () => this.close());
@@ -257,7 +257,7 @@ class BookmarkImportUI {
                 <label class="bookmark-folder-item loose">
                     <input type="checkbox" data-loose="true" ${this._includeLoose ? 'checked' : ''}>
                     <span class="folder-icon">${ICONS.file}</span>
-                    <span class="folder-name">${t('uncategorizedBookmarks') || 'Uncategorized'}</span>
+                    <span class="folder-name">${t('uncategorizedBookmarks')}</span>
                     <span class="folder-count">(${this._looseBookmarks.length})</span>
                 </label>
             `;
@@ -273,10 +273,10 @@ class BookmarkImportUI {
             </div>
             <div class="bookmark-import-options">
                 <label class="bookmark-option">
-                    <span>${t('importMode') || 'Import Mode'}:</span>
+                    <span>${t('importMode')}:</span>
                     <select id="import-mode-select">
-                        <option value="smart" ${this._smartCompact ? 'selected' : ''}>${t('smartCompact') || 'Smart Compact'}</option>
-                        <option value="strict" ${!this._smartCompact ? 'selected' : ''}>${t('strictMode') || 'Strict (1 folder = 1 page)'}</option>
+                        <option value="smart" ${this._smartCompact ? 'selected' : ''}>${t('smartCompact')}</option>
+                        <option value="strict" ${!this._smartCompact ? 'selected' : ''}>${t('strictMode')}</option>
                     </select>
                 </label>
             </div>
@@ -284,16 +284,16 @@ class BookmarkImportUI {
                 <label class="bookmark-option-checkbox">
                     <input type="checkbox" id="validate-links-checkbox" ${this._validateLinks ? 'checked' : ''}>
                     <span class="option-text">
-                        <span class="option-label">${t('validateLinksOption') || 'Validate link availability'}</span>
-                        <span class="option-hint">${t('validateLinksHint') || 'Check if links are accessible (slower)'}</span>
+                        <span class="option-label">${t('validateLinksOption')}</span>
+                        <span class="option-hint">${t('validateLinksHint')}</span>
                     </span>
                 </label>
             </div>
         `;
 
         footer.innerHTML = `
-            <button class="bookmark-import-btn secondary" data-action="cancel">${t('cancel') || 'Cancel'}</button>
-            <button class="bookmark-import-btn primary" data-action="import">${t('startImport') || 'Start Import'}</button>
+            <button class="bookmark-import-btn secondary" data-action="cancel">${t('cancel')}</button>
+            <button class="bookmark-import-btn primary" data-action="import">${t('startImport')}</button>
         `;
 
         footer.querySelector('[data-action="cancel"]')?.addEventListener('click', () => this.close());
@@ -324,7 +324,7 @@ class BookmarkImportUI {
 
         content.innerHTML = `
             <div class="bookmark-import-progress">
-                <div class="progress-title">${t('importingBookmarks') || 'Importing bookmarks...'}</div>
+                <div class="progress-title">${t('importingBookmarks')}</div>
                 <div class="progress-bar">
                     <div class="progress-fill" id="import-progress-fill" style="width: 0%"></div>
                 </div>
@@ -344,7 +344,7 @@ class BookmarkImportUI {
 
         content.innerHTML = `
             <div class="bookmark-import-progress">
-                <div class="progress-title">${t('validatingLinks') || 'Validating links...'}</div>
+                <div class="progress-title">${t('validatingLinks')}</div>
                 <div class="progress-bar">
                     <div class="progress-fill" id="validate-progress-fill" style="width: 0%"></div>
                 </div>
@@ -358,7 +358,7 @@ class BookmarkImportUI {
         `;
 
         footer.innerHTML = `
-            <button class="bookmark-import-btn secondary" data-action="cancel-validate">${t('cancel') || 'Cancel'}</button>
+            <button class="bookmark-import-btn secondary" data-action="cancel-validate">${t('cancel')}</button>
         `;
 
         footer.querySelector('[data-action="cancel-validate"]')?.addEventListener('click', () => {
@@ -376,23 +376,23 @@ class BookmarkImportUI {
 
         let extraInfo = '';
         if (result.failed > 0) {
-            extraInfo += `<p class="warning">${t('importFailed', { count: result.failed }) || `${result.failed} bookmarks failed to import`}</p>`;
+            extraInfo += `<p class="warning">${t('importFailed', { count: result.failed })}</p>`;
         }
         if (result.skipped > 0) {
-            extraInfo += `<p class="info">${t('skipInvalidLinks', { count: result.skipped }) || `Skipped ${result.skipped} invalid links`}</p>`;
+            extraInfo += `<p class="info">${t('skipInvalidLinks', { count: result.skipped })}</p>`;
         }
 
         content.innerHTML = `
             <div class="bookmark-import-done">
                 <div class="done-icon">${ICONS.check}</div>
-                <h3>${t('importComplete') || 'Import Complete'}</h3>
-                <p>${t('importedBookmarks', { count: result.success }) || `Successfully imported ${result.success} bookmarks`}</p>
+                <h3>${t('importComplete')}</h3>
+                <p>${t('importedBookmarks', { count: result.success })}</p>
                 ${extraInfo}
             </div>
         `;
 
         footer.innerHTML = `
-            <button class="bookmark-import-btn primary" data-action="done">${t('done') || 'Done'}</button>
+            <button class="bookmark-import-btn primary" data-action="done">${t('done')}</button>
         `;
 
         footer.querySelector('[data-action="done"]')?.addEventListener('click', () => this.close());
@@ -408,13 +408,13 @@ class BookmarkImportUI {
         content.innerHTML = `
             <div class="bookmark-import-error">
                 <div class="error-icon">${ICONS.error}</div>
-                <h3>${t('importError') || 'Import Error'}</h3>
+                <h3>${t('importError')}</h3>
                 <p>${escapeHtml(message)}</p>
             </div>
         `;
 
         footer.innerHTML = `
-            <button class="bookmark-import-btn primary" data-action="close">${t('close') || 'Close'}</button>
+            <button class="bookmark-import-btn primary" data-action="close">${t('close')}</button>
         `;
 
         footer.querySelector('[data-action="close"]')?.addEventListener('click', () => this.close());
@@ -454,7 +454,7 @@ class BookmarkImportUI {
             warningHtml = `
                 <div class="preview-warning">
                     <span class="warning-icon">${ICONS.warning}</span>
-                    <span>${t('bookmarkImportTruncated', { count: preview.truncatedCount, total: BOOKMARK_IMPORT_CONFIG.MAX_IMPORT_COUNT }) || `${preview.truncatedCount} bookmarks will be skipped (max ${BOOKMARK_IMPORT_CONFIG.MAX_IMPORT_COUNT})`}</span>
+                    <span>${t('bookmarkImportTruncated', { count: preview.truncatedCount, total: BOOKMARK_IMPORT_CONFIG.MAX_IMPORT_COUNT })}</span>
                 </div>
             `;
         }
@@ -462,8 +462,8 @@ class BookmarkImportUI {
         previewEl.innerHTML = `
             <div class="preview-stats">
                 <span class="stats-icon">${ICONS.chart}</span>
-                <span>${t('previewStats', { pages: preview.totalPages, items: preview.totalItems }) || `${preview.totalPages} pages, ${preview.totalItems} links`}</span>
-                ${preview.duplicateCount > 0 ? `<span class="duplicate-notice"><span class="warning-icon-small">${ICONS.warning}</span> ${t('duplicatesSkipped', { count: preview.duplicateCount }) || `${preview.duplicateCount} duplicates will be skipped`}</span>` : ''}
+                <span>${t('previewStats', { pages: preview.totalPages, items: preview.totalItems })}</span>
+                ${preview.duplicateCount > 0 ? `<span class="duplicate-notice"><span class="warning-icon-small">${ICONS.warning}</span> ${t('duplicatesSkipped', { count: preview.duplicateCount })}</span>` : ''}
             </div>
             ${warningHtml}
         `;
@@ -520,14 +520,14 @@ class BookmarkImportUI {
                     t('bookmarkImportPartialWarning', {
                         success: finalResult.success,
                         failed: finalResult.failed
-                    }) || `Imported ${finalResult.success} bookmarks, ${finalResult.failed} failed`,
+                    }),
                     { type: 'warning' }
                 );
                 return;
             }
 
             toast(
-                t('bookmarkImportSuccess', { count: finalResult.success }) || `Imported ${finalResult.success} bookmarks`,
+                t('bookmarkImportSuccess', { count: finalResult.success }),
                 { type: 'success' }
             );
         } catch (error) {
@@ -538,17 +538,15 @@ class BookmarkImportUI {
 
     _resolveImportFailureMessage(result) {
         if (result?.errorCode === 'SYNC_QUOTA_EXCEEDED') {
-            return t('bookmarkImportQuotaExceeded')
-                || 'Import failed: sync storage quota exceeded';
+            return t('bookmarkImportQuotaExceeded');
         }
         if (result?.errorCode === 'SYNC_QUOTA_PRECHECK_FAILED') {
-            return t('bookmarkImportPrecheckFailed')
-                || 'Import failed: unable to complete storage quota precheck';
+            return t('bookmarkImportPrecheckFailed');
         }
         if (result?.errorMessage) {
             return result.errorMessage;
         }
-        return t('importError') || 'Import failed';
+        return t('importError');
     }
 
     async _runValidation() {

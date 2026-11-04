@@ -346,5 +346,9 @@
   "localBackupSection": "本地备份",
   "webdavBackupSectionDesc": "配置您自己的 WebDAV 服务器，并保留可恢复的备份版本。",
   "webdavCredentialsLocalHint": "凭据将保存在此浏览器的本地存储中。",
-  "linkManagerSectionDesc": "在这里整理当前的快捷链接与文件夹，备份操作已单独收纳到下方。"
+  "linkManagerSectionDesc": "在这里整理当前的快捷链接与文件夹，备份操作已单独收纳到下方。",
+  "errorUnsafeUrl": "出于安全原因，已阻止打开该链接",
+  "webdavConfigRequired": "请先完成 WebDAV 配置并测试连接",
+  "macSettingsContentLoadError": "设置内容加载失败",
+  "photosRetry": "重试"
 }

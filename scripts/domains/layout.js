@@ -462,7 +462,7 @@ export class LayoutManager extends DisposableComponent {
         await libraryStore.remove(currentBg.id);
         toast(t("photosUnfavorited"), {
           action: {
-            label: t("photosUndo") || "Undo",
+            label: t("photosUndo"),
             onClick: async () => {
               if (!snapshot) return;
               const ok = await libraryStore.upsert(snapshot);

@@ -1,4 +1,4 @@
-import { t } from '../../platform/i18n.js';
+import { t, tOr } from '../../platform/i18n.js';
 import { toast } from '../../shared/toast.js';
 import { patchSyncSettings } from '../../platform/settings-repo.js';
 import { browserServices } from '../../platform/browser-services.js';
@@ -15,8 +15,7 @@ function esc(value) {
 }
 
 function i18n(key, fallback = '') {
-    if (!key) return fallback;
-    return t(key) || fallback;
+    return tOr(key, fallback);
 }
 
 function attr(name, value) {
@@ -209,7 +208,7 @@ export class SettingsBuilder {
             await this._persistValue(row, normalized, section);
         } catch (error) {
             console.error('[settings:builder] persist failed:', { rowId: row?.id, error });
-            toast(t('settingsSaveFailed') || 'Failed to save settings');
+            toast(t('settingsSaveFailed'));
             return;
         }
         this.state.values.set(row.id, normalized);

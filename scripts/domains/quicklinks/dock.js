@@ -913,7 +913,7 @@ class Dock extends DisposableComponent {
         const safeUrl = store.getSafeUrl(item.url);
         if (!safeUrl) {
             console.warn('[Dock] Blocked potentially unsafe URL:', item.url);
-            toast(t('errorUnsafeUrl') || 'URL blocked for security reasons');
+            toast(t('errorUnsafeUrl'));
             return;
         }
         if (store.settings.newTab) {

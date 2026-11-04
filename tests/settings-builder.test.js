@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../scripts/platform/i18n.js', () => ({
-    t: mocks.t
+    t: mocks.t,
+    tOr: (key, fallback) => (key ? mocks.t(key) : fallback)
 }));
 
 vi.mock('../scripts/platform/settings-repo.js', () => ({

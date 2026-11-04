@@ -72,10 +72,10 @@ export function mount({ title, version, items, moreUrl, onClose, onMore }) {
   root.classList.remove(cls.open)
   const titleEl = root.querySelector(`.${cls.title}`)
   titleEl.dataset.i18n = 'changelog_title'
-  titleEl.textContent = title || t('changelog_title') || "What's new"
+  titleEl.textContent = title || t('changelog_title')
 
   const verEl = root.querySelector(`.${cls.version}`)
-  verEl.innerHTML = `<span data-i18n="changelog_subtitle">${t('changelog_subtitle') || 'Version'}</span> ${version || ''}`
+  verEl.innerHTML = `<span data-i18n="changelog_subtitle">${t('changelog_subtitle')}</span> ${version || ''}`
 
   const listEl = root.querySelector(`.${cls.list}`)
   listEl.innerHTML = ''
@@ -121,7 +121,7 @@ export function updateContent({ items, version }) {
   // Update version if needed
   if (version) {
     const verEl = root.querySelector(`.${cls.version}`)
-    verEl.innerHTML = `<span data-i18n="changelog_subtitle">${t('changelog_subtitle') || 'Version'}</span> ${version}`
+    verEl.innerHTML = `<span data-i18n="changelog_subtitle">${t('changelog_subtitle')}</span> ${version}`
   }
 
   // Re-run i18n

@@ -135,10 +135,10 @@ export class LinkManagerComponent {
                         <!-- Batch Action Button Group -->
                         <div class="link-manager-bulk-actions hidden">
                             <button type="button" class="mac-button mac-button--small link-manager-clear-btn">
-                                ${t("linkManagerClearSelection") || "Clear selection"}
+                                ${t("linkManagerClearSelection")}
                             </button>
                             <button type="button" class="mac-button mac-button--small mac-button--danger link-manager-delete-btn">
-                                ${t("linkManagerDeleteSelected") || "Delete selected"}
+                                ${t("linkManagerDeleteSelected")}
                             </button>
                         </div>
 
@@ -149,7 +149,7 @@ export class LinkManagerComponent {
                                 <path d="M21 21l-4.35-4.35"/>
                             </svg>
                             <input type="text" class="mac-search-input" 
-                                   placeholder="${t("linkManagerSearchPlaceholder") || "Search"}"
+                                   placeholder="${t("linkManagerSearchPlaceholder")}"
                                    value="${escapeHtml(this._searchQuery)}">
                         </div>
                     </div>
@@ -161,7 +161,7 @@ export class LinkManagerComponent {
                         <input type="checkbox" class="select-all-input">
                         <span class="checkmark"></span>
                     </label>
-                    <span class="select-all-label">${t("selectAll") || "Select all"}</span>
+                    <span class="select-all-label">${t("selectAll")}</span>
                 </div>
 
                 <!-- List Container -->
@@ -172,13 +172,13 @@ export class LinkManagerComponent {
                 <!-- Pagination Footer -->
                 <div class="link-manager-footer">
                     <div class="link-manager-pagination">
-                        <button type="button" class="mac-icon-button pagination-prev" title="${t("photosPrev") || "Previous"}" disabled>
+                        <button type="button" class="mac-icon-button pagination-prev" title="${t("photosPrev")}" disabled>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <polyline points="15 18 9 12 15 6"></polyline>
                             </svg>
                         </button>
                         <span class="pagination-info"></span>
-                        <button type="button" class="mac-icon-button pagination-next" title="${t("photosNext") || "Next"}" disabled>
+                        <button type="button" class="mac-icon-button pagination-next" title="${t("photosNext")}" disabled>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <polyline points="9 18 15 12 9 6"></polyline>
                             </svg>
@@ -204,17 +204,13 @@ export class LinkManagerComponent {
     );
 
     if (totalCountEl) {
-      totalCountEl.textContent =
-        t("itemCount", { count: this._items.length }) ||
-        `${this._items.length} items`;
+      totalCountEl.textContent = t("itemCount", { count: this._items.length });
       totalCountEl.classList.toggle("hidden", this._selection.size > 0);
     }
 
     const hasSelection = this._selection.size > 0;
     if (selectionInfoEl) {
-      selectionInfoEl.textContent =
-        t("linkManagerSelectedCount", { count: this._selection.size }) ||
-        `${this._selection.size} selected`;
+      selectionInfoEl.textContent = t("linkManagerSelectedCount", { count: this._selection.size });
       selectionInfoEl.classList.toggle("hidden", !hasSelection);
     }
     if (bulkActionsEl) {
@@ -256,8 +252,8 @@ export class LinkManagerComponent {
                     <span class="empty-state-text">
                         ${
                           this._searchQuery
-                            ? t("linkManagerNoResults") || "No search results"
-                            : t("linkManagerEmpty") || "No links"
+                            ? t("linkManagerNoResults")
+                            : t("linkManagerEmpty")
                         }
                     </span>
                 </li>
@@ -314,13 +310,13 @@ export class LinkManagerComponent {
                 </div>
 
                 <div class="list-item-actions">
-                    <button type="button" class="mac-icon-button edit-btn" title="${t("contextEdit") || "Edit"}"${this._isProcessing ? " disabled" : ""}>
+                    <button type="button" class="mac-icon-button edit-btn" title="${t("contextEdit")}"${this._isProcessing ? " disabled" : ""}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                         </svg>
                     </button>
-                    <button type="button" class="mac-icon-button delete-btn" title="${t("contextDelete") || "Delete"}"${this._isProcessing ? " disabled" : ""}>
+                    <button type="button" class="mac-icon-button delete-btn" title="${t("contextDelete")}"${this._isProcessing ? " disabled" : ""}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="3 6 5 6 21 6"></polyline>
                             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -504,14 +500,13 @@ export class LinkManagerComponent {
 
   _showUndoToast(count) {
     clearTimeout(this._undoTimer);
-    const message =
-      t("linkManagerDeletedCount", { count }) || `Deleted ${count} links`;
+    const message = t("linkManagerDeletedCount", { count });
 
     toast(message, {
       type: "success",
       duration: CONFIG.UNDO_TIMEOUT_MS,
       action: {
-        label: t("linkManagerUndo") || "Undo",
+        label: t("linkManagerUndo"),
         onClick: () => this._handleUndo(),
       },
     });
@@ -531,7 +526,7 @@ export class LinkManagerComponent {
 
     try {
       await store.restoreItemsFromSnapshot(snapshots);
-      toast(t("linkManagerUndoSuccess") || "Restored", { type: "success" });
+      toast(t("linkManagerUndoSuccess"), { type: "success" });
     } finally {
       this._isProcessing = false;
       this._renderList();

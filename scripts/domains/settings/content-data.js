@@ -1,5 +1,5 @@
 import { browserServices } from "../../platform/browser-services.js";
-import { t } from "../../platform/i18n.js";
+import { t, tOr } from "../../platform/i18n.js";
 import { confirmDialog } from "../../shared/confirm-dialog.js";
 import { escapeHtml } from "../../shared/text.js";
 
@@ -167,7 +167,7 @@ async function _initLinkManager(container, context = {}) {
   } catch (error) {
     if (context.isCurrent && !context.isCurrent()) return;
     console.error("[DataSettings] Failed to init Link Manager:", error);
-    managerContainer.innerHTML = `<p style="color: var(--text-tertiary); font-size: 13px;">${t("linkManagerLoadError") || "Failed to load link manager"}</p>`;
+    managerContainer.innerHTML = `<p style="color: var(--text-tertiary); font-size: 13px;">${t("linkManagerLoadError")}</p>`;
   }
 }
 
@@ -222,7 +222,7 @@ async function _handleExportData(container) {
   try {
     if (exportBtn) {
       exportBtn.disabled = true;
-      exportBtn.textContent = t("exportingData") || "Exporting...";
+      exportBtn.textContent = t("exportingData");
     }
 
     const { getBackupManager } = await import(
@@ -234,7 +234,7 @@ async function _handleExportData(container) {
       const result = await backupManager.downloadBackupStreaming({
         onProgress: ({ percent }) => {
           if (exportBtn) {
-            exportBtn.textContent = `${t("exportingData") || "Exporting..."} ${Math.round(percent)}%`;
+            exportBtn.textContent = `${t("exportingData")} ${Math.round(percent)}%`;
           }
         },
       });
@@ -267,7 +267,7 @@ async function _handleImportData(e) {
   const { toast } = await import("../../shared/toast.js");
 
   if (!file.name.toLowerCase().endsWith(".zip")) {
-    toast(t("importFormatChanged") || "Please select a valid ZIP file", {
+    toast(t("importFormatChanged"), {
       type: "error",
     });
     return;
@@ -277,7 +277,7 @@ async function _handleImportData(e) {
   if (!confirmed) return;
 
   try {
-    toast(t("webdavRestoring") || "Restoring...", {
+    toast(t("webdavRestoring"), {
       type: "info",
       duration: 5000,
     });
@@ -297,7 +297,7 @@ async function _handleImportData(e) {
         const errorKey = result.error
           ? `import_${result.error}`
           : "settingsImportFailed";
-        toast(t(errorKey) || t("settingsImportFailed"), { type: "error" });
+        toast(tOr(errorKey, t("settingsImportFailed")), { type: "error" });
       }
     });
   } catch (error) {
@@ -456,7 +456,7 @@ async function _handleWebDAVTestConnection(container) {
 
   const validation = _validateWebDAVConfig(config);
   if (!validation.valid) {
-    toast(t(validation.error) || validation.error, { type: "error" });
+    toast(t(validation.error), { type: "error" });
     return;
   }
 
@@ -465,7 +465,7 @@ async function _handleWebDAVTestConnection(container) {
   const testBtn = container.querySelector("#webdavTestConnection");
   if (testBtn) {
     testBtn.disabled = true;
-    testBtn.textContent = t("webdavConnecting") || "Connecting...";
+    testBtn.textContent = t("webdavConnecting");
   }
 
   try {
@@ -477,31 +477,31 @@ async function _handleWebDAVTestConnection(container) {
     if (result.success) {
       const dirOk = await client.ensureDir();
       if (dirOk) {
-        toast(t("webdavConnectionSuccess") || "Connection successful", {
+        toast(t("webdavConnectionSuccess"), {
           type: "success",
         });
         _showVersionsSection(container);
         await _handleWebDAVRefreshList(container);
       } else {
-        toast(t("webdavDirCreateFailed") || "Failed to create directory", {
+        toast(t("webdavDirCreateFailed"), {
           type: "error",
         });
       }
     } else {
       const errorKey = `webdav_${result.message}`;
-      toast(t(errorKey) || t("webdavConnectionFailed") || "Connection failed", {
+      toast(tOr(errorKey, t("webdavConnectionFailed")), {
         type: "error",
       });
     }
   } catch (error) {
     console.error("[DataSettings] WebDAV test connection error:", error);
-    toast(t("webdavConnectionFailed") || "Connection failed", {
+    toast(t("webdavConnectionFailed"), {
       type: "error",
     });
   } finally {
     if (testBtn) {
       testBtn.disabled = false;
-      testBtn.textContent = t("webdavTestConnection") || "Test connection";
+      testBtn.textContent = t("webdavTestConnection");
     }
   }
 }
@@ -512,7 +512,7 @@ async function _handleWebDAVBackup(container) {
 
   const validation = _validateWebDAVConfig(config);
   if (!validation.valid) {
-    toast(t(validation.error) || validation.error, { type: "error" });
+    toast(t(validation.error), { type: "error" });
     return;
   }
 
@@ -521,7 +521,7 @@ async function _handleWebDAVBackup(container) {
   const backupBtn = container.querySelector("#webdavBackupNow");
   if (backupBtn) {
     backupBtn.disabled = true;
-    backupBtn.textContent = t("webdavBackingUp") || "Backing up...";
+    backupBtn.textContent = t("webdavBackingUp");
   }
 
   try {
@@ -535,7 +535,7 @@ async function _handleWebDAVBackup(container) {
         await backupManager.createBackupForUpload({
           onProgress: ({ percent }) => {
             if (backupBtn) {
-              backupBtn.textContent = `${t("webdavBackingUp") || "Backing up..."} ${Math.round(percent)}%`;
+              backupBtn.textContent = `${t("webdavBackingUp")} ${Math.round(percent)}%`;
             }
           },
         });
@@ -555,13 +555,13 @@ async function _handleWebDAVBackup(container) {
       }
 
       if (uploadOk) {
-        toast(t("webdavBackupSuccess") || "Backup successful", {
+        toast(t("webdavBackupSuccess"), {
           type: "success",
         });
         _showVersionsSection(container);
         await _handleWebDAVRefreshList(container);
       } else {
-        toast(t("webdavBackupFailed") || "Backup failed", { type: "error" });
+        toast(t("webdavBackupFailed"), { type: "error" });
       }
     });
   } catch (error) {
@@ -569,12 +569,12 @@ async function _handleWebDAVBackup(container) {
     if (error?.message === "backup_too_large") {
       toast(t("settingsBackupTooLarge"), { type: "error" });
     } else {
-      toast(t("webdavBackupFailed") || "Backup failed", { type: "error" });
+      toast(t("webdavBackupFailed"), { type: "error" });
     }
   } finally {
     if (backupBtn) {
       backupBtn.disabled = false;
-      backupBtn.textContent = t("webdavBackupNow") || "Backup now";
+      backupBtn.textContent = t("webdavBackupNow");
     }
   }
 }
@@ -588,7 +588,7 @@ async function _handleWebDAVRefreshList(container) {
   const validation = _validateWebDAVConfig(config);
   if (!validation.valid) {
     listContainer.innerHTML = `
-            <div class="webdav-empty">${t("webdavConfigRequired") || "Please complete WebDAV configuration and test connection first"}</div>
+            <div class="webdav-empty">${t("webdavConfigRequired")}</div>
         `;
     return;
   }
@@ -609,7 +609,7 @@ async function _handleWebDAVRefreshList(container) {
 
     if (files.length === 0) {
       listContainer.innerHTML = `
-                <div class="webdav-empty">${t("webdavNoVersions") || "No backup versions"}</div>
+                <div class="webdav-empty">${t("webdavNoVersions")}</div>
             `;
       return;
     }
@@ -618,7 +618,7 @@ async function _handleWebDAVRefreshList(container) {
   } catch (error) {
     console.error("[DataSettings] WebDAV list files error:", error);
     listContainer.innerHTML = `
-            <div class="webdav-empty">${t("webdavListFailed") || "Failed to get list"}</div>
+            <div class="webdav-empty">${t("webdavListFailed")}</div>
         `;
   }
 }
@@ -649,10 +649,10 @@ function _renderVersionsList(container, files) {
                 </div>
                 <div class="webdav-version-actions">
                     <button class="mac-button mac-button--small webdav-restore-btn" data-filename="${escapeHtml(file.filename)}">
-                        ${t("webdavRestore") || "Restore"}
+                        ${t("webdavRestore")}
                     </button>
                     <button class="mac-button mac-button--small webdav-delete-btn" data-filename="${escapeHtml(file.filename)}">
-                        ${t("webdavDelete") || "Delete"}
+                        ${t("webdavDelete")}
                     </button>
                 </div>
             </div>
@@ -681,16 +681,15 @@ async function _handleWebDAVRestore(container, filename) {
   const { toast } = await import("../../shared/toast.js");
 
   const confirmed = await confirmDialog(
-    t("webdavRestoreConfirm") ||
-      "Restore will overwrite all current data, continue?",
-    { confirmLabel: t("webdavRestore") || "Restore" },
+    t("webdavRestoreConfirm"),
+    { confirmLabel: t("webdavRestore") },
   );
   if (!confirmed) return;
 
   const config = _getWebDAVConfigFromForm(container);
   const validation = _validateWebDAVConfig(config);
   if (!validation.valid) {
-    toast(t(validation.error) || validation.error, { type: "error" });
+    toast(t(validation.error), { type: "error" });
     return;
   }
 
@@ -699,7 +698,7 @@ async function _handleWebDAVRestore(container, filename) {
   _setVersionButtonsDisabled(container, true);
 
   try {
-    toast(t("webdavRestoring") || "Restoring...", {
+    toast(t("webdavRestoring"), {
       type: "info",
       duration: 5000,
     });
@@ -710,7 +709,7 @@ async function _handleWebDAVRestore(container, filename) {
 
       const zipBlob = await client.getFile(filename);
       if (!zipBlob) {
-        toast(t("webdavRestoreFailed") || "Restore failed", { type: "error" });
+        toast(t("webdavRestoreFailed"), { type: "error" });
         return;
       }
 
@@ -722,7 +721,7 @@ async function _handleWebDAVRestore(container, filename) {
       const result = await backupManager.restoreFromBackup(zipBlob);
 
       if (result.success) {
-        toast(t("webdavRestoreSuccess") || "Restore successful, reloading...", {
+        toast(t("webdavRestoreSuccess"), {
           type: "success",
         });
         backupManager.triggerReload();
@@ -730,14 +729,14 @@ async function _handleWebDAVRestore(container, filename) {
         const errorKey = result.error
           ? `import_${result.error}`
           : "webdavRestoreFailed";
-        toast(t(errorKey) || t("webdavRestoreFailed") || "Restore failed", {
+        toast(tOr(errorKey, t("webdavRestoreFailed")), {
           type: "error",
         });
       }
     });
   } catch (error) {
     console.error("[DataSettings] WebDAV restore error:", error);
-    toast(t("webdavRestoreFailed") || "Restore failed", { type: "error" });
+    toast(t("webdavRestoreFailed"), { type: "error" });
   } finally {
     _setVersionButtonsDisabled(container, false);
   }
@@ -747,10 +746,9 @@ async function _handleWebDAVDelete(container, filename) {
   const { toast } = await import("../../shared/toast.js");
 
   const confirmed = await confirmDialog(
-    t("webdavDeleteConfirm") ||
-      "Are you sure you want to delete this backup version?",
+    t("webdavDeleteConfirm"),
     {
-      confirmLabel: t("webdavDelete") || "Delete",
+      confirmLabel: t("webdavDelete"),
       confirmVariant: "danger",
     },
   );
@@ -759,7 +757,7 @@ async function _handleWebDAVDelete(container, filename) {
   const config = _getWebDAVConfigFromForm(container);
   const validation = _validateWebDAVConfig(config);
   if (!validation.valid) {
-    toast(t(validation.error) || validation.error, { type: "error" });
+    toast(t(validation.error), { type: "error" });
     return;
   }
 
@@ -772,14 +770,14 @@ async function _handleWebDAVDelete(container, filename) {
     const ok = await client.deleteFile(filename);
 
     if (ok) {
-      toast(t("webdavDeleteSuccess") || "Deleted", { type: "success" });
+      toast(t("webdavDeleteSuccess"), { type: "success" });
       await _handleWebDAVRefreshList(container);
     } else {
-      toast(t("webdavDeleteFailed") || "Delete failed", { type: "error" });
+      toast(t("webdavDeleteFailed"), { type: "error" });
     }
   } catch (error) {
     console.error("[DataSettings] WebDAV delete error:", error);
-    toast(t("webdavDeleteFailed") || "Delete failed", { type: "error" });
+    toast(t("webdavDeleteFailed"), { type: "error" });
   }
 }
 
@@ -832,8 +830,7 @@ async function _withBackupProtection(task) {
 
     const message = document.createElement("div");
     message.textContent =
-      t("settingsBackupInProgress") ||
-      "Backup or restore in progress, do not close the page or data loss may occur!";
+      t("settingsBackupInProgress");
 
     dialog.appendChild(spinner);
     dialog.appendChild(message);

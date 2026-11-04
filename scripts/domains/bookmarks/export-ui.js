@@ -120,10 +120,10 @@ class LinkExportUI {
             <div class="bookmark-import-backdrop"></div>
             <div class="bookmark-import-sheet" role="dialog" aria-modal="true" aria-labelledby="export-title">
                 <header class="bookmark-import-header">
-                    <button class="bookmark-import-close" aria-label="${t('close') || 'Close'}">
+                    <button class="bookmark-import-close" aria-label="${t('close')}">
                         ${ICONS.close}
                     </button>
-                    <h2 id="export-title" class="bookmark-import-title">${t('linkExportTitle') || 'Export Quick Links'}</h2>
+                    <h2 id="export-title" class="bookmark-import-title">${t('linkExportTitle')}</h2>
                 </header>
                 <div class="bookmark-import-content">
                     <!-- Dynamic content -->
@@ -165,13 +165,13 @@ class LinkExportUI {
         content.innerHTML = `
             <div class="bookmark-import-warning">
                 <div class="bookmark-import-warning-icon">${ICONS.empty}</div>
-                <h3>${t('exportEmptyTitle') || 'No Data to Export'}</h3>
-                <p>${t('exportEmptyDesc') || 'Add some quick links first, then come back to export them.'}</p>
+                <h3>${t('exportEmptyTitle')}</h3>
+                <p>${t('exportEmptyDesc')}</p>
             </div>
         `;
 
         footer.innerHTML = `
-            <button class="bookmark-import-btn primary" data-action="close">${t('close') || 'Close'}</button>
+            <button class="bookmark-import-btn primary" data-action="close">${t('close')}</button>
         `;
 
         footer.querySelector('[data-action="close"]')?.addEventListener('click', () => this.close());
@@ -189,39 +189,39 @@ class LinkExportUI {
 
         content.innerHTML = `
             <div class="export-stats">
-                <span>${t('exportStats', { pages: stats.totalPages, items: stats.totalItems }) || `${stats.totalPages} pages, ${stats.totalItems} links`}</span>
+                <span>${t('exportStats', { pages: stats.totalPages, items: stats.totalItems })}</span>
             </div>
             <div class="export-formats">
                 <label class="export-format-item">
                     <input type="radio" name="export-format" value="json" checked>
                     <span class="format-icon">${ICONS.json}</span>
                     <span class="format-info">
-                        <span class="format-name">${t('exportFormatJson') || 'JSON Format'}</span>
-                            <span class="format-desc">${t('exportFormatJsonDesc') || 'Full export (not directly importable)'}</span>
+                        <span class="format-name">${t('exportFormatJson')}</span>
+                            <span class="format-desc">${t('exportFormatJsonDesc')}</span>
                     </span>
                 </label>
                 <label class="export-format-item">
                     <input type="radio" name="export-format" value="html">
                     <span class="format-icon">${ICONS.html}</span>
                     <span class="format-info">
-                        <span class="format-name">${t('exportFormatHtml') || 'HTML Format'}</span>
-                        <span class="format-desc">${t('exportFormatHtmlDesc') || 'Browser-compatible bookmark format'}</span>
+                        <span class="format-name">${t('exportFormatHtml')}</span>
+                        <span class="format-desc">${t('exportFormatHtmlDesc')}</span>
                     </span>
                 </label>
                 <label class="export-format-item">
                     <input type="radio" name="export-format" value="csv">
                     <span class="format-icon">${ICONS.csv}</span>
                     <span class="format-info">
-                        <span class="format-name">${t('exportFormatCsv') || 'CSV Format'}</span>
-                        <span class="format-desc">${t('exportFormatCsvDesc') || 'Excel compatible'}</span>
+                        <span class="format-name">${t('exportFormatCsv')}</span>
+                        <span class="format-desc">${t('exportFormatCsvDesc')}</span>
                     </span>
                 </label>
             </div>
         `;
 
         footer.innerHTML = `
-            <button class="bookmark-import-btn secondary" data-action="cancel">${t('cancel') || 'Cancel'}</button>
-            <button class="bookmark-import-btn primary" data-action="export">${t('linkExportBtn') || 'Export'}</button>
+            <button class="bookmark-import-btn secondary" data-action="cancel">${t('cancel')}</button>
+            <button class="bookmark-import-btn primary" data-action="export">${t('linkExportBtn')}</button>
         `;
 
         footer.querySelector('[data-action="cancel"]')?.addEventListener('click', () => this.close());
@@ -255,7 +255,7 @@ class LinkExportUI {
         }
 
         linkExporter.downloadFile(content, filename, mimeType);
-        toast(t('exportSuccess') || 'Export successful', { type: 'success' });
+        toast(t('exportSuccess'), { type: 'success' });
         this.close();
     }
 }

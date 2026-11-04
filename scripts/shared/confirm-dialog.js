@@ -26,8 +26,8 @@ export function confirmDialog(message, options = {}) {
 
   const {
     title = "",
-    confirmLabel = t("confirm") || "Confirm",
-    cancelLabel = t("cancel") || "Cancel",
+    confirmLabel = t("confirm"),
+    cancelLabel = t("cancel"),
     confirmVariant = "primary",
   } = options;
 

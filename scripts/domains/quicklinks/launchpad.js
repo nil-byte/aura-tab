@@ -758,7 +758,7 @@ class Launchpad {
         const safeUrl = store.getSafeUrl(item.url);
         if (!safeUrl) {
             console.warn('[Launchpad] Blocked potentially unsafe URL:', item.url);
-            toast(t('errorUnsafeUrl') || 'URL blocked for security reasons');
+            toast(t('errorUnsafeUrl'));
             return;
         }
 

@@ -555,29 +555,29 @@ export class PhotosWindow extends MacWindowBase {
                 <div class="immersive-toolbar" id="immersiveToolbar">
                     <!-- Left: Info + Favorite -->
                     <div class="immersive-toolbar-group immersive-toolbar-left">
-                        <button class="immersive-action" id="immersiveInfo" title="${t('photosDetailInfo') || 'Info'}">
+                        <button class="immersive-action" id="immersiveInfo" title="${t('photosDetailInfo')}">
                             ${ICONS.info}
                         </button>
-                        <button class="immersive-action" id="immersiveFavorite" title="${t('ariaFavorite') || 'Favorite'}">
+                        <button class="immersive-action" id="immersiveFavorite" title="${t('ariaFavorite')}">
                             ${ICONS.heart}
                         </button>
                     </div>
                     <!-- Center: Navigation + Count -->
                     <div class="immersive-toolbar-group immersive-toolbar-center">
-                        <button class="immersive-nav" id="immersiveToolbarPrev" title="${t('photosPrev') || 'Previous'}">
+                        <button class="immersive-nav" id="immersiveToolbarPrev" title="${t('photosPrev')}">
                             ${ICONS.chevronLeft}
                         </button>
                         <span class="immersive-counter" id="immersiveCounter">1 / 1</span>
-                        <button class="immersive-nav" id="immersiveToolbarNext" title="${t('photosNext') || 'Next'}">
+                        <button class="immersive-nav" id="immersiveToolbarNext" title="${t('photosNext')}">
                             ${ICONS.chevronRight}
                         </button>
                     </div>
                     <!-- Right: Apply Wallpaper + Download -->
                     <div class="immersive-toolbar-group immersive-toolbar-right">
-                        <button class="immersive-action" id="immersiveApply" title="${t('photosDetailApply') || 'Apply'}">
+                        <button class="immersive-action" id="immersiveApply" title="${t('photosDetailApply')}">
                             ${ICONS.apply}
                         </button>
-                        <button class="immersive-action" id="immersiveDownload" title="${t('photosDetailDownload') || 'Download'}">
+                        <button class="immersive-action" id="immersiveDownload" title="${t('photosDetailDownload')}">
                             ${ICONS.download}
                         </button>
                     </div>
@@ -687,13 +687,13 @@ export class PhotosWindow extends MacWindowBase {
                 'bing': 'photosBing'
             };
             const titleMap = {
-                'all': t('photosAll') || 'All',
-                'favorites': t('photosFavorites') || 'Favorites',
-                'local': t('photosLocal') || 'Local',
+                'all': t('photosAll'),
+                'favorites': t('photosFavorites'),
+                'local': t('photosLocal'),
                 'unsplash': 'Unsplash',
                 'pixabay': 'Pixabay',
                 'pexels': 'Pexels',
-                'bing': t('photosBing') || 'Bing'
+                'bing': t('photosBing')
             };
             const i18nKey = i18nMap[category];
             if (i18nKey) {
@@ -775,7 +775,7 @@ export class PhotosWindow extends MacWindowBase {
                 errorIcon.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
                 const errorTitle = document.createElement('div');
                 errorTitle.className = 'photos-empty-title';
-                errorTitle.textContent = t('photosLoadError') || 'Failed to load';
+                errorTitle.textContent = t('photosLoadError');
                 errorWrap.appendChild(errorIcon);
                 errorWrap.appendChild(errorTitle);
                 this._photosBody.appendChild(errorWrap);
@@ -871,24 +871,24 @@ export class PhotosWindow extends MacWindowBase {
             case 'pexels':
             case 'bing':
                 title.dataset.i18n = 'photosNoFavorites';
-                title.textContent = t('photosNoFavorites') || 'No favorites yet';
+                title.textContent = t('photosNoFavorites');
                 hint.dataset.i18n = 'photosNoFavoritesHint';
-                hint.textContent = t('photosNoFavoritesHint') || '';
+                hint.textContent = t('photosNoFavoritesHint');
                 if (hint.textContent) wrap.appendChild(hint);
                 break;
             case 'local':
                 title.dataset.i18n = 'photosNoLocalFiles';
-                title.textContent = t('photosNoLocalFiles') || 'No local files';
+                title.textContent = t('photosNoLocalFiles');
                 hint.dataset.i18n = 'photosNoLocalFilesHint';
-                hint.textContent = t('photosNoLocalFilesHint') || '';
+                hint.textContent = t('photosNoLocalFilesHint');
                 if (hint.textContent) wrap.appendChild(hint);
                 break;
             case 'all':
             default:
                 title.dataset.i18n = 'photosNoItems';
-                title.textContent = t('photosNoItems') || 'No items';
+                title.textContent = t('photosNoItems');
                 hint.dataset.i18n = 'photosNoItemsHint';
-                hint.textContent = t('photosNoItemsHint') || '';
+                hint.textContent = t('photosNoItemsHint');
                 if (hint.textContent) wrap.appendChild(hint);
                 break;
         }
@@ -1049,7 +1049,7 @@ export class PhotosWindow extends MacWindowBase {
             await this._renderCategory(this._currentCategory || 'local');
         } catch (error) {
             console.error('[PhotosWindow] Failed to upload local files:', error);
-            toast((t('bgUploadFailed') || 'Upload failed') + ': ' + (error.message || t('unknownError') || 'Unknown error'));
+            toast((t('bgUploadFailed')) + ': ' + (error.message || t('unknownError')));
         }
     }
     async _updateAllCounts() {
@@ -1119,7 +1119,7 @@ export class PhotosWindow extends MacWindowBase {
             if (!btn) continue;
             btn.classList.toggle('is-active', Boolean(isFavorited));
             btn.innerHTML = isFavorited ? ICONS.heartFillSmall : ICONS.heartSmall;
-            btn.title = isFavorited ? (t('ariaUnfavorite') || 'Unfavorite') : (t('ariaFavorite') || 'Favorite');
+            btn.title = isFavorited ? (t('ariaUnfavorite')) : (t('ariaFavorite'));
         }
         const shouldRemoveOnUnfavorite =
             this._currentCategory === 'favorites' ||
@@ -1235,14 +1235,14 @@ export class PhotosWindow extends MacWindowBase {
             btn.className = `photos-card-btn photos-card-btn--local photos-card-badge photos-card-badge--local${isLocalPresent ? ' is-active' : ''}`;
             btn.innerHTML = isLocalPresent ? ICONS.cloudFillSmall : ICONS.cloudSmall;
             btn.title = isLocalPresent
-                ? (t('photosLocalRemove') || 'Remove local image')
-                : (t('photosLocalRestore') || 'Restore local image');
+                ? (t('photosLocalRemove'))
+                : (t('photosLocalRestore'));
         } else {
             btn.className = `photos-card-btn photos-card-btn--favorite photos-card-badge photos-card-badge--heart${isFavorited ? ' is-active' : ''}`;
             btn.innerHTML = isFavorited ? ICONS.heartFillSmall : ICONS.heartSmall;
             btn.title = isFavorited
-                ? (t('ariaUnfavorite') || 'Unfavorite')
-                : (t('ariaFavorite') || 'Favorite');
+                ? (t('ariaUnfavorite'))
+                : (t('ariaFavorite'));
         }
         el.appendChild(btn);
         return el;
@@ -1375,11 +1375,11 @@ export class PhotosWindow extends MacWindowBase {
             }
             if (backgroundImage) {
                 await this._backgroundSystem.applyBackground(backgroundImage);
-                toast(t('photosApplied') || 'Wallpaper applied');
+                toast(t('photosApplied'));
             }
         } catch (error) {
             console.error('[PhotosWindow] Failed to apply wallpaper:', error);
-            toast(t('photosApplyError') || 'Failed to apply wallpaper');
+            toast(t('photosApplyError'));
         }
     }
     async _toggleItemFromGrid(id, source) {
@@ -1409,7 +1409,7 @@ export class PhotosWindow extends MacWindowBase {
                 this._finishHotReload();
             }
             this._pendingFavoriteRemoves.delete(id);
-            toast(t('photosFavorited') || 'Added to favorites');
+            toast(t('photosFavorited'));
             this._maybeInsertLibraryCard(pending);
             this._updateGridCardFavoriteState(id, true);
             this._requestIdle(() => void this._updateAllCounts(), { timeout: 800 });
@@ -1450,10 +1450,10 @@ export class PhotosWindow extends MacWindowBase {
                     this._requestIdle(() => void this._updateStorageStats(), { timeout: 1200 });
                 }
             }, undoDurationMs);
-            toast(t('photosUnfavorited') || 'Removed from favorites', {
+            toast(t('photosUnfavorited'), {
                 duration: undoDurationMs,
                 action: {
-                    label: t('photosUndo') || 'Undo',
+                    label: t('photosUndo'),
                     onClick: async () => {
                         const entry = this._pendingFavoriteRemoves.get(id);
                         const toRestore = entry?.item || null;
@@ -1471,7 +1471,7 @@ export class PhotosWindow extends MacWindowBase {
                                 this._finishHotReload();
                             }
                             this._pendingFavoriteRemoves.delete(id);
-                            toast(t('photosFavorited') || 'Added to favorites');
+                            toast(t('photosFavorited'));
                             this._maybeInsertLibraryCard(toRestore);
                         }
                         this._updateGridCardFavoriteState(id, true);
@@ -1485,7 +1485,7 @@ export class PhotosWindow extends MacWindowBase {
             await this._syncImmersiveAfterStateChange();
             return;
         }
-        toast(t('photosFavoriteHint') || 'Use the wallpaper browser to add favorites');
+        toast(t('photosFavoriteHint'));
     }
     async _toggleLocalById(id) {
         const { localFilesManager } = await import('../backgrounds/source-local.js');
@@ -1497,7 +1497,7 @@ export class PhotosWindow extends MacWindowBase {
                 const ok = await localFilesManager.restoreExportedFile(pending.exported);
                 if (ok) {
                     this._pendingLocalDeletes.delete(id);
-                    toast(t('photosLocalRestored') || 'Local image restored');
+                    toast(t('photosLocalRestored'));
                 }
             } finally {
                 this._finishHotReload();
@@ -1530,7 +1530,7 @@ export class PhotosWindow extends MacWindowBase {
         }
         const exported = await localFilesManager.exportFileForUndo(id);
         if (!exported) {
-            toast(t('bgDeleteFailed') || 'Delete failed');
+            toast(t('bgDeleteFailed'));
             return;
         }
         const items = await this._getLocalItems();
@@ -1555,9 +1555,9 @@ export class PhotosWindow extends MacWindowBase {
         this._removeGridCard(id, { source: 'local' });
         this._requestIdle(() => void this._updateAllCounts(), { timeout: 800 });
         await this._syncImmersiveAfterStateChange();
-        toast(t('photosLocalRemoved') || 'Local image removed', {
+        toast(t('photosLocalRemoved'), {
             action: {
-                label: t('photosUndo') || 'Undo',
+                label: t('photosUndo'),
                 onClick: async () => {
                     const entry = this._pendingLocalDeletes.get(id);
                     if (!entry) return;
@@ -1566,7 +1566,7 @@ export class PhotosWindow extends MacWindowBase {
                         const ok = await localFilesManager.restoreExportedFile(entry.exported);
                         if (ok) {
                             this._pendingLocalDeletes.delete(id);
-                            toast(t('photosLocalRestored') || 'Local image restored');
+                            toast(t('photosLocalRestored'));
                         }
                     } finally {
                         this._finishHotReload();
@@ -1639,21 +1639,21 @@ export class PhotosWindow extends MacWindowBase {
         return `${mb.toFixed(1)} MB`;
     }
     async _clearAssetsCache() {
-        const confirmText = t('photosStorageClearConfirm') || 'Clear all cached images?';
+        const confirmText = t('photosStorageClearConfirm');
         toast(confirmText, {
             duration: 5000,
             action: {
-                label: t('photosStorageClearAction') || 'Clear',
+                label: t('photosStorageClearAction'),
                 onClick: async () => {
                     try {
                         await assetsStore.clear();
-                        toast(t('photosStorageCleared') || 'Cache cleared');
+                        toast(t('photosStorageCleared'));
                         await this._updateStorageStats();
                         this._thumbLoadedCache.clear();
                         this._invalidateCategoryCache(null);
                     } catch (error) {
                         console.error('[PhotosWindow] Failed to clear cache:', error);
-                        toast(t('photosStorageClearFailed') || 'Failed to clear cache');
+                        toast(t('photosStorageClearFailed'));
                     }
                 }
             }

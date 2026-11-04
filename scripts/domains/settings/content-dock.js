@@ -182,8 +182,8 @@ export function createStepperRow({ prefix, labelKey, storageKey, min, max }) {
 }
 
 function renderStepperControl(prefix, defaultValue) {
-  const decreaseLabel = t("ariaDecrease") || "Decrease";
-  const increaseLabel = t("ariaIncrease") || "Increase";
+  const decreaseLabel = t("ariaDecrease");
+  const increaseLabel = t("ariaIncrease");
   return `
         <div class="mac-stepper">
             <button class="mac-stepper-btn" id="${prefix}Decrease" aria-label="${decreaseLabel}">
@@ -244,7 +244,7 @@ function bindStepperEvents(
       console.error("[settings:dock] persist failed:", error);
       applyStepperUi(refs, current, min, max);
       const { toast } = await import("../../shared/toast.js");
-      toast(t("settingsSaveFailed") || "Failed to save settings");
+      toast(t("settingsSaveFailed"));
     }
   };
 

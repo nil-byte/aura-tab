@@ -20,7 +20,7 @@ async function patchBackgroundSettings(patch) {
       "[settings:appearance] patchBackgroundSettings failed:",
       error,
     );
-    toast(t("settingsSaveFailed") || "Failed to save settings");
+    toast(t("settingsSaveFailed"));
     return null;
   }
 }
@@ -30,7 +30,7 @@ async function patchSyncSettings(patch) {
     return await rawPatchSyncSettings(patch);
   } catch (error) {
     console.error("[settings:appearance] patchSyncSettings failed:", error);
-    toast(t("settingsSaveFailed") || "Failed to save settings");
+    toast(t("settingsSaveFailed"));
     return null;
   }
 }
@@ -487,7 +487,7 @@ async function _handleLocalFilesUpload(container, files) {
     await backgroundSystem.whenReady();
     await backgroundSystem.addLocalFiles(files, { origin: "mac-settings" });
     await _loadLocalFiles(container);
-    toast(t("bgUploadSuccess") || "Images uploaded");
+    toast(t("bgUploadSuccess"));
   } catch (error) {
     console.error("[MacSettings] Failed to upload local files:", error);
     toast(t("bgUploadFailed") + ": " + (error.message || t("unknownError")));
@@ -582,7 +582,7 @@ async function _deleteLocalFile(container, id) {
     await _loadLocalFiles(container);
   } catch (error) {
     console.error("[MacSettings] Failed to delete local file:", error);
-    toast(t("bgDeleteFailed") || "Delete failed");
+    toast(t("bgDeleteFailed"));
   }
 }
 

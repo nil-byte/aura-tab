@@ -481,7 +481,7 @@ export class ImmersiveViewer {
             imageEl.classList.remove('is-transitioning', 'is-blur-placeholder');
             if (loadingEl) loadingEl.style.display = 'none';
             if (errorEl) {
-                if (errorTextEl) errorTextEl.textContent = t('downloadFailed') || 'Preview failed';
+                if (errorTextEl) errorTextEl.textContent = t('downloadFailed');
                 errorEl.style.display = 'flex';
             }
             return;
@@ -546,7 +546,7 @@ export class ImmersiveViewer {
                     imageEl.src = '';
                     if (loadingEl) loadingEl.style.display = 'none';
                     if (errorEl) {
-                        if (errorTextEl) errorTextEl.textContent = t('downloadFailed') || 'Preview failed';
+                        if (errorTextEl) errorTextEl.textContent = t('downloadFailed');
                         errorEl.style.display = 'flex';
                     }
                     return;
@@ -576,7 +576,7 @@ export class ImmersiveViewer {
                 imageEl.src = '';
                 if (loadingEl) loadingEl.style.display = 'none';
                 if (errorEl) {
-                    if (errorTextEl) errorTextEl.textContent = t('downloadFailed') || 'Preview failed';
+                    if (errorTextEl) errorTextEl.textContent = t('downloadFailed');
                     errorEl.style.display = 'flex';
                 }
                 return;
@@ -791,7 +791,7 @@ export class ImmersiveViewer {
         };
 
         if (item.description) {
-            addRow(t('photosDetailDescription') || 'Description', item.description);
+            addRow(t('photosDetailDescription'), item.description);
         }
 
         if (item.username) {
@@ -802,14 +802,14 @@ export class ImmersiveViewer {
                 a.target = '_blank';
                 a.rel = 'noopener noreferrer';
                 a.textContent = `@${item.username}`;
-                addRow(t('photosDetailAuthor') || 'Author', a);
+                addRow(t('photosDetailAuthor'), a);
             } else {
-                addRow(t('photosDetailAuthor') || 'Author', `@${item.username}`);
+                addRow(t('photosDetailAuthor'), `@${item.username}`);
             }
         }
 
         if (item.width && item.height) {
-            addRow(t('photosDetailDimensions') || 'Size', `${item.width} × ${item.height}`);
+            addRow(t('photosDetailDimensions'), `${item.width} × ${item.height}`);
         }
 
         if (item.provider) {
@@ -821,20 +821,20 @@ export class ImmersiveViewer {
                 a.target = '_blank';
                 a.rel = 'noopener noreferrer';
                 a.textContent = String(item.provider);
-                addRow(t('photosDetailSource') || 'Source', a);
+                addRow(t('photosDetailSource'), a);
             } else {
-                addRow(t('photosDetailSource') || 'Source', String(item.provider));
+                addRow(t('photosDetailSource'), String(item.provider));
             }
         }
 
         if (typeof item.likes === 'number' && Number.isFinite(item.likes)) {
-            addRow(t('photosDetailLikes') || 'Likes', item.likes.toLocaleString());
+            addRow(t('photosDetailLikes'), item.likes.toLocaleString());
         }
 
         if (item.favoritedAt) {
             const date = new Date(item.favoritedAt);
             if (!Number.isNaN(date.getTime())) {
-                addRow(t('photosDetailFavoritedOn') || 'Favorited', date.toLocaleDateString());
+                addRow(t('photosDetailFavoritedOn'), date.toLocaleDateString());
             }
         }
 
@@ -857,15 +857,15 @@ export class ImmersiveViewer {
             favoriteBtn.classList.toggle('is-local-present', isLocalPresent);
             favoriteBtn.innerHTML = isLocalPresent ? ICONS.cloudFill : ICONS.cloudOutline;
             favoriteBtn.title = isLocalPresent
-                ? (t('photosLocalRemove') || 'Remove local image')
-                : (t('photosLocalRestore') || 'Restore local image');
+                ? (t('photosLocalRemove'))
+                : (t('photosLocalRestore'));
             return;
         }
 
         const isFavorited = this._currentDetailItem.isFavorited === true;
         favoriteBtn.classList.toggle('is-favorited', isFavorited);
         favoriteBtn.innerHTML = isFavorited ? ICONS.heartFill : ICONS.heart;
-        favoriteBtn.title = isFavorited ? (t('ariaUnfavorite') || 'Unfavorite') : (t('ariaFavorite') || 'Favorite');
+        favoriteBtn.title = isFavorited ? (t('ariaUnfavorite')) : (t('ariaFavorite'));
     }
 
     async _toggleFavorite() {
@@ -888,7 +888,7 @@ export class ImmersiveViewer {
         const safeUrl = this._host._safeUrl(url, { allowBlob: true, allowExtension: true });
 
         if (!safeUrl) {
-            toast(t('downloadFailed') || 'Download not available');
+            toast(t('downloadFailed'));
             return;
         }
 
@@ -901,10 +901,10 @@ export class ImmersiveViewer {
             a.download = `${this._host._safeFilenamePart(`wallpaper-${item.id}`)}.jpg`;
             a.click();
             URL.revokeObjectURL(objectUrl);
-            toast(t('downloadStarted') || 'Download started');
+            toast(t('downloadStarted'));
         } catch (e) {
             console.error('[ImmersiveViewer] Download failed:', e);
-            toast(t('downloadFailed') || 'Download failed');
+            toast(t('downloadFailed'));
         }
     }
 
@@ -922,7 +922,7 @@ export class ImmersiveViewer {
                 applyBtn.disabled = true;
                 applyBtn.classList.add('is-loading');
                 applyBtn.innerHTML = ICONS.spinner;
-                applyBtn.title = t('photosApplying') || 'Applying...';
+                applyBtn.title = t('photosApplying');
             }
 
             await this._host._applyWallpaper(

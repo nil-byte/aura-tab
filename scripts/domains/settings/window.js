@@ -1,5 +1,5 @@
 import { MacWindowBase } from '../../platform/mac-window-base.js';
-import { t, initHtmlI18n } from '../../platform/i18n.js';
+import { t, tOr, initHtmlI18n } from '../../platform/i18n.js';
 import { registerGeneralContent, registerAboutContent, registerChangelogContent } from './content-core.js';
 import { registerAppearanceContent } from './content-appearance.js';
 import { registerDockContent } from './content-dock.js';
@@ -128,7 +128,7 @@ export class MacSettingsWindow extends MacWindowBase {
 
         const title = this._window?.querySelector('#macSettingsTitle');
         if (title) {
-            title.textContent = t('macSettingsGeneral') || 'General';
+            title.textContent = t('macSettingsGeneral');
         }
     }
 
@@ -149,8 +149,8 @@ export class MacSettingsWindow extends MacWindowBase {
             <!-- Title Bar (Drag Area) -->
             <div class="mac-titlebar mac-settings-titlebar" id="macSettingsTitlebar">
                 <div class="mac-window-controls">
-                    <button type="button" class="mac-window-btn mac-window-btn--close" id="macSettingsClose" aria-label="${t('ariaClose') || 'Close'}"></button>
-                    <button type="button" class="mac-window-btn mac-window-btn--minimize" id="macSettingsMinimize" aria-label="${t('ariaMinimize') || 'Minimize'}"></button>
+                    <button type="button" class="mac-window-btn mac-window-btn--close" id="macSettingsClose" aria-label="${t('ariaClose')}"></button>
+                    <button type="button" class="mac-window-btn mac-window-btn--minimize" id="macSettingsMinimize" aria-label="${t('ariaMinimize')}"></button>
                     <button type="button" class="mac-window-btn mac-window-btn--expand" id="macSettingsExpand" data-i18n="ariaExpand" data-i18n-attr="aria-label" aria-label=""></button>
                 </div>
             </div>
@@ -230,7 +230,7 @@ export class MacSettingsWindow extends MacWindowBase {
             } else {
                 delete title.dataset.i18n;
             }
-            title.textContent = t(menuItem?.labelKey) || menuKey;
+            title.textContent = tOr(menuItem?.labelKey, menuKey);
         }
 
         this._renderContent(menuKey);
@@ -250,6 +250,7 @@ export class MacSettingsWindow extends MacWindowBase {
             renderRoot.isConnected
         );
         const renderer = this._contentRenderers.get(menuKey);
+        // Every menu registers a renderer (content-*.js); nothing to draw until it has.
         if (renderer) {
             const context = { menuKey, isCurrent };
             const finish = () => {
@@ -262,7 +263,7 @@ export class MacSettingsWindow extends MacWindowBase {
                 console.error('[MacSettingsWindow] Failed to render settings content:', error);
                 renderRoot.innerHTML = `
                     <div class="mac-settings-placeholder">
-                        <p>${t('macSettingsContentLoadError') || 'Failed to load settings content'}</p>
+                        <p>${t('macSettingsContentLoadError')}</p>
                     </div>
                 `;
                 initHtmlI18n(renderRoot);
@@ -277,13 +278,6 @@ export class MacSettingsWindow extends MacWindowBase {
             } catch (error) {
                 fail(error);
             }
-        } else {
-            renderRoot.innerHTML = `
-                <div class="mac-settings-placeholder">
-                    <p>${t('macSettingsContentPlaceholder') || 'Content for ' + menuKey}</p>
-                </div>
-            `;
-            initHtmlI18n(renderRoot);
         }
     }
 }

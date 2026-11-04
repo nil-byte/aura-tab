@@ -346,5 +346,9 @@
   "localBackupSection": "Local Backup",
   "webdavBackupSectionDesc": "Configure your own WebDAV server and keep restorable backup versions available.",
   "webdavCredentialsLocalHint": "Credentials are stored locally in this browser.",
-  "linkManagerSectionDesc": "Organize your current quick links and folders here. Backup actions are grouped below."
+  "linkManagerSectionDesc": "Organize your current quick links and folders here. Backup actions are grouped below.",
+  "errorUnsafeUrl": "URL blocked for security reasons",
+  "webdavConfigRequired": "Please complete the WebDAV configuration and test the connection first",
+  "macSettingsContentLoadError": "Failed to load settings content",
+  "photosRetry": "Retry"
 }
