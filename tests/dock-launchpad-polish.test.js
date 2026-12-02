@@ -361,6 +361,8 @@ describe('Dock & Launchpad polish', () => {
             expect(contextMenuCss).toContain('prefers-reduced-transparency: reduce');
 
             const dockCss = fs.readFileSync(`${process.cwd()}/styles/domains/dock.css`, 'utf8');
+            expect(dockCss).toContain('--ql-tooltip-caret-w');
+            expect(dockCss).toContain('--ql-tooltip-caret-h');
             expect(dockCss).toContain('clip-path: polygon(50% 0, 0 100%, 100% 100%)');
             expect(dockCss).toContain('@keyframes dock-bounce-top');
             expect(dockCss).toContain('.launchpad-btn:focus-visible');
