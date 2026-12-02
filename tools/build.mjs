@@ -188,7 +188,6 @@ export async function build(target, { outDir = join(ROOT, 'dist', target) } = {}
         copyEntry(config.changelog, 'assets/changelog.json');
     }
     copyEntry('scripts/platform/locales');
-    copyEntry('scripts/libs/sortable.min.js');
 
     const targetPlugin = createTargetPlugin(target);
     const browsers = ['chrome120', 'safari17'];

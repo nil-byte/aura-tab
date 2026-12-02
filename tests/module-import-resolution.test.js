@@ -94,7 +94,12 @@ describe('runtime module graph', () => {
                 expect(existsSync(join(outDir, 'scripts/boot/first-paint.js'))).toBe(true);
                 expect(existsSync(join(outDir, 'background-worker.js'))).toBe(true);
                 expect(existsSync(join(outDir, 'scripts/platform/locales/en.json'))).toBe(true);
-                expect(existsSync(join(outDir, 'scripts/libs/sortable.min.js'))).toBe(true);
+                expect(existsSync(join(outDir, 'scripts/libs/sortable.min.js'))).toBe(false);
+                expect(
+                    readdirSync(join(outDir, 'scripts/chunks')).some((name) =>
+                        /sortable/i.test(name)
+                    )
+                ).toBe(true);
                 expect(existsSync(join(outDir, 'styles/bundle.css'))).toBe(true);
                 expect(existsSync(join(outDir, 'styles/photos.css'))).toBe(true);
                 expect(existsSync(join(outDir, 'scripts/libs/interact.min.js'))).toBe(false);

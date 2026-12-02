@@ -33,6 +33,7 @@
         "node": ">=20.19.0"
     },
     "dependencies": {
-        "fflate": "^0.8.3"
+        "fflate": "^0.8.3",
+        "sortablejs": "^1.15.7"
     }
 }
