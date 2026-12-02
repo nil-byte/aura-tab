@@ -15,7 +15,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'dist', 'playground');
 const PORT = Number(process.env.PORT) || 5178;
 
-build('chrome', { outDir: OUT });
+await build('chrome', { outDir: OUT });
 cpSync(join(ROOT, 'tools/playground/extension-shim.js'), join(OUT, 'extension-shim.js'));
 const htmlPath = join(OUT, 'newtab.html');
 writeFileSync(

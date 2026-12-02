@@ -9,12 +9,6 @@ import {
 } from './storage-model.js';
 import { IS_SAFARI } from './target.js';
 
-function cloneShallow(value) {
-    if (Array.isArray(value)) return value.slice();
-    if (isPlainObject(value)) return { ...value };
-    return value;
-}
-
 export function createBackgroundSettingsDefaults(overrides = {}) {
     return createBackgroundDefaultsFromModel(overrides);
 }
@@ -28,7 +22,7 @@ function cloneDefaultByKey(key) {
     if (key === 'backgroundSettings') {
         return createBackgroundSettingsDefaults();
     }
-    return cloneShallow(SYNC_SETTINGS_DEFAULTS[key]);
+    return structuredClone(SYNC_SETTINGS_DEFAULTS[key]);
 }
 
 export function resolveSyncSettingsDefaults(requestedDefaults = {}) {
@@ -51,7 +45,7 @@ export function resolveSyncSettingsDefaults(requestedDefaults = {}) {
         }
 
         if (typeof fallback !== 'undefined') {
-            resolved[key] = cloneShallow(fallback);
+            resolved[key] = structuredClone(fallback);
             continue;
         }
 

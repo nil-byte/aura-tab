@@ -1,11 +1,4 @@
-import {
-    strToU8,
-    Zip,
-    ZipDeflate,
-    ZipPassThrough,
-    Unzip,
-    UnzipInflate
-} from '../libs/fflate.esm.js';
+import { strToU8, Zip, ZipDeflate, ZipPassThrough, Unzip, UnzipInflate } from 'fflate';
 import { idbCursorAll } from '../shared/storage.js';
 import { browserServices } from './browser-services.js';
 import { splitLibraryItemsByKind } from './storage-model.js';

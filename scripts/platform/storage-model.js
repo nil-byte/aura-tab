@@ -29,23 +29,11 @@ export const SYNC_BUDGET = Object.freeze({
     maxBytesTotal: 80 * 1024
 });
 
-function cloneJsonish(value) {
-    if (Array.isArray(value)) {
-        return value.map((item) => cloneJsonish(item));
-    }
-    if (isPlainObject(value)) {
-        return Object.fromEntries(
-            Object.entries(value).map(([key, item]) => [key, cloneJsonish(item)])
-        );
-    }
-    return value;
-}
-
 function createBackgroundSettingsWithoutApiKeys(overrides = {}) {
     const next = isPlainObject(overrides) ? overrides : {};
     const texture = isPlainObject(next.texture) ? next.texture : {};
     return {
-        ...cloneJsonish(BACKGROUND_DEFAULT_SETTINGS),
+        ...structuredClone(BACKGROUND_DEFAULT_SETTINGS),
         ...next,
         texture: {
             ...(BACKGROUND_DEFAULT_SETTINGS.texture || {}),
@@ -145,7 +133,7 @@ export function buildFavoritesRemoteShardDocs(items = {}) {
     for (const [id, item] of Object.entries(items || {})) {
         if (typeof id !== 'string' || !id) continue;
         const shardIndex = stableShardIndex(id, SYNC_SHARDS.favoritesRemote);
-        docs[getFavoritesRemoteShardKey(shardIndex)][id] = cloneJsonish(item);
+        docs[getFavoritesRemoteShardKey(shardIndex)][id] = structuredClone(item);
     }
     return docs;
 }
@@ -157,7 +145,7 @@ export function readFavoritesRemoteItems(rawDocs = {}) {
         if (!isPlainObject(shard)) continue;
         for (const [id, item] of Object.entries(shard)) {
             if (typeof id === 'string' && id) {
-                items[id] = cloneJsonish(item);
+                items[id] = structuredClone(item);
             }
         }
     }
@@ -170,11 +158,11 @@ export function splitLibraryItemsByKind(items = {}) {
     for (const [id, item] of Object.entries(items || {})) {
         if (!isPlainObject(item) || typeof id !== 'string' || !id) continue;
         if (item.kind === 'remote') {
-            remoteItems[id] = cloneJsonish(item);
+            remoteItems[id] = structuredClone(item);
             continue;
         }
         if (item.kind === 'local') {
-            localItems[id] = cloneJsonish(item);
+            localItems[id] = structuredClone(item);
         }
     }
     return { remoteItems, localItems };
@@ -182,8 +170,8 @@ export function splitLibraryItemsByKind(items = {}) {
 
 export function mergeLibraryItems(localItems = {}, remoteItems = {}) {
     return {
-        ...cloneJsonish(remoteItems),
-        ...cloneJsonish(localItems)
+        ...structuredClone(remoteItems),
+        ...structuredClone(localItems)
     };
 }
 
@@ -199,9 +187,9 @@ export function stableShardIndex(id, shardCount) {
 
 export function getDefaultSyncDocs() {
     return {
-        [SYNC_DOC_KEYS.appSettings]: cloneJsonish(APP_SETTINGS_DEFAULTS),
-        [SYNC_DOC_KEYS.cloudConfig]: cloneJsonish(CLOUD_CONFIG_DEFAULTS),
-        [SYNC_DOC_KEYS.quicklinksLayout]: cloneJsonish(QUICKLINKS_LAYOUT_DEFAULTS),
+        [SYNC_DOC_KEYS.appSettings]: structuredClone(APP_SETTINGS_DEFAULTS),
+        [SYNC_DOC_KEYS.cloudConfig]: structuredClone(CLOUD_CONFIG_DEFAULTS),
+        [SYNC_DOC_KEYS.quicklinksLayout]: structuredClone(QUICKLINKS_LAYOUT_DEFAULTS),
         ...Object.fromEntries(
             Array.from({ length: SYNC_SHARDS.quicklinksEntities }, (_, index) => [
                 getQuicklinksEntityShardKey(index),
@@ -219,9 +207,9 @@ export function getDefaultSyncDocs() {
 
 export function getDefaultLocalDocs() {
     return {
-        [LOCAL_DOC_KEYS.deviceState]: cloneJsonish(DEVICE_STATE_DEFAULTS),
-        [LOCAL_DOC_KEYS.localMediaState]: cloneJsonish(LOCAL_MEDIA_STATE_DEFAULTS),
-        [LOCAL_DOC_KEYS.transientQueues]: cloneJsonish(TRANSIENT_QUEUES_DEFAULTS)
+        [LOCAL_DOC_KEYS.deviceState]: structuredClone(DEVICE_STATE_DEFAULTS),
+        [LOCAL_DOC_KEYS.localMediaState]: structuredClone(LOCAL_MEDIA_STATE_DEFAULTS),
+        [LOCAL_DOC_KEYS.transientQueues]: structuredClone(TRANSIENT_QUEUES_DEFAULTS)
     };
 }
 
@@ -229,7 +217,7 @@ export function normalizeAppSettings(value) {
     const next = isPlainObject(value) ? value : {};
     const backgroundSettings = createBackgroundSettingsWithoutApiKeys(next.backgroundSettings);
     return {
-        ...cloneJsonish(APP_SETTINGS_DEFAULTS),
+        ...structuredClone(APP_SETTINGS_DEFAULTS),
         ...next,
         backgroundSettings
     };
@@ -240,7 +228,7 @@ export function normalizeCloudConfig(value) {
     const apiKeys = isPlainObject(next.apiKeys) ? next.apiKeys : {};
     const webdav = isPlainObject(next.webdav) ? next.webdav : {};
     return {
-        ...cloneJsonish(CLOUD_CONFIG_DEFAULTS),
+        ...structuredClone(CLOUD_CONFIG_DEFAULTS),
         ...next,
         apiKeys: {
             ...(CLOUD_CONFIG_DEFAULTS.apiKeys || {}),
@@ -256,11 +244,11 @@ export function normalizeCloudConfig(value) {
 function normalizeQuicklinksLayout(value) {
     const next = isPlainObject(value) ? value : {};
     return {
-        ...cloneJsonish(QUICKLINKS_LAYOUT_DEFAULTS),
+        ...structuredClone(QUICKLINKS_LAYOUT_DEFAULTS),
         ...next,
         items: Array.isArray(next.items)
             ? next.items.filter((item) => typeof item === 'string' && item)
-            : cloneJsonish(QUICKLINKS_LAYOUT_DEFAULTS.items),
+            : structuredClone(QUICKLINKS_LAYOUT_DEFAULTS.items),
         dockPins: Array.isArray(next.dockPins)
             ? next.dockPins.filter((item) => typeof item === 'string' && item)
             : [],
@@ -270,12 +258,14 @@ function normalizeQuicklinksLayout(value) {
     };
 }
 
+/** @returns {Record<string, any>} */
 function normalizeDeviceState(value) {
     const next = isPlainObject(value) ? value : {};
-    const normalized = cloneJsonish(DEVICE_STATE_DEFAULTS);
+    /** @type {Record<string, any>} */
+    const normalized = structuredClone(DEVICE_STATE_DEFAULTS);
     for (const key of Object.keys(DEVICE_STATE_DEFAULTS)) {
         if (Object.hasOwn(next, key)) {
-            normalized[key] = cloneJsonish(next[key]);
+            normalized[key] = structuredClone(next[key]);
         }
     }
     return normalized;
@@ -287,7 +277,7 @@ export function normalizeLocalMediaState(value) {
         backgroundFiles: isPlainObject(next.backgroundFiles) ? next.backgroundFiles : {},
         libraryItems: isPlainObject(next.libraryItems) ? next.libraryItems : {},
         libraryItemsWriteId: Object.hasOwn(next, 'libraryItemsWriteId')
-            ? cloneJsonish(next.libraryItemsWriteId)
+            ? structuredClone(next.libraryItemsWriteId)
             : LOCAL_MEDIA_STATE_DEFAULTS.libraryItemsWriteId
     };
 }
@@ -317,7 +307,7 @@ export function buildVirtualSyncSnapshot(rawDocs = {}) {
     const quicklinksLayout = normalizeQuicklinksLayout(rawDocs[SYNC_DOC_KEYS.quicklinksLayout]);
 
     return {
-        ...cloneJsonish(appSettings),
+        ...structuredClone(appSettings),
         backgroundSettings: composeBackgroundSettings(appSettings, cloudConfig),
         quicklinksEnabled: quicklinksLayout.enabled,
         quicklinksStyle: quicklinksLayout.style,
@@ -327,10 +317,10 @@ export function buildVirtualSyncSnapshot(rawDocs = {}) {
         quicklinksShowBackdrop: quicklinksLayout.showBackdrop,
         launchpadGridColumns: quicklinksLayout.launchpadGridColumns,
         launchpadGridRows: quicklinksLayout.launchpadGridRows,
-        quicklinksItems: cloneJsonish(quicklinksLayout.items),
-        quicklinksDockPins: cloneJsonish(quicklinksLayout.dockPins),
-        quicklinksTags: cloneJsonish(quicklinksLayout.tags),
-        webdavConfig: cloneJsonish(cloudConfig.webdav)
+        quicklinksItems: structuredClone(quicklinksLayout.items),
+        quicklinksDockPins: structuredClone(quicklinksLayout.dockPins),
+        quicklinksTags: structuredClone(quicklinksLayout.tags),
+        webdavConfig: structuredClone(cloudConfig.webdav)
     };
 }
 
@@ -340,13 +330,13 @@ export function buildVirtualLocalSnapshot(rawDocs = {}) {
     const transientQueues = normalizeTransientQueues(rawDocs[LOCAL_DOC_KEYS.transientQueues]);
 
     return {
-        currentBackground: cloneJsonish(deviceState.currentBackground),
+        currentBackground: structuredClone(deviceState.currentBackground),
         lastBackgroundChange: deviceState.lastBackgroundChange,
         lastBackgroundColor: deviceState.lastBackgroundColor,
-        backgroundFiles: cloneJsonish(localMediaState.backgroundFiles),
-        libraryItems: cloneJsonish(localMediaState.libraryItems),
+        backgroundFiles: structuredClone(localMediaState.backgroundFiles),
+        libraryItems: structuredClone(localMediaState.libraryItems),
         libraryItemsWriteId: localMediaState.libraryItemsWriteId,
-        libraryDownloadQueueV1: cloneJsonish(transientQueues.libraryDownloadQueueV1),
+        libraryDownloadQueueV1: structuredClone(transientQueues.libraryDownloadQueueV1),
         assetsHealthCheckLastRun: deviceState.assetsHealthCheckLastRun
     };
 }
@@ -386,7 +376,7 @@ export function isManagedLocalKey(key) {
 export function applyLegacySyncPatch(rawDocs, patch) {
     const nextDocs = {
         ...getDefaultSyncDocs(),
-        ...cloneJsonish(rawDocs)
+        ...structuredClone(rawDocs)
     };
     let appSettings = normalizeAppSettings(nextDocs[SYNC_DOC_KEYS.appSettings]);
     let cloudConfig = normalizeCloudConfig(nextDocs[SYNC_DOC_KEYS.cloudConfig]);
@@ -418,7 +408,7 @@ export function applyLegacySyncPatch(rawDocs, patch) {
         }
 
         if (Object.hasOwn(APP_SETTINGS_DEFAULTS, key)) {
-            appSettings[key] = cloneJsonish(value);
+            appSettings[key] = structuredClone(value);
             continue;
         }
 
@@ -470,7 +460,7 @@ export function applyLegacySyncPatch(rawDocs, patch) {
 export function applyLegacyLocalPatch(rawDocs, patch) {
     const nextDocs = {
         ...getDefaultLocalDocs(),
-        ...cloneJsonish(rawDocs)
+        ...structuredClone(rawDocs)
     };
     const deviceState = normalizeDeviceState(nextDocs[LOCAL_DOC_KEYS.deviceState]);
     const localMediaState = normalizeLocalMediaState(nextDocs[LOCAL_DOC_KEYS.localMediaState]);
@@ -483,18 +473,18 @@ export function applyLegacyLocalPatch(rawDocs, patch) {
             case 'lastBackgroundChange':
             case 'lastBackgroundColor':
             case 'assetsHealthCheckLastRun':
-                deviceState[key] = cloneJsonish(value);
+                deviceState[key] = structuredClone(value);
                 break;
             case 'backgroundFiles':
             case 'libraryItems':
             case 'libraryItemsWriteId':
-                localMediaState[key] = cloneJsonish(value);
+                localMediaState[key] = structuredClone(value);
                 break;
             case 'libraryDownloadQueueV1':
-                transientQueues.libraryDownloadQueueV1 = cloneJsonish(value);
+                transientQueues.libraryDownloadQueueV1 = structuredClone(value);
                 break;
             default:
-                passthrough[key] = cloneJsonish(value);
+                passthrough[key] = structuredClone(value);
                 break;
         }
     }
@@ -563,18 +553,20 @@ export function translateLocalDocChange(rawChanges) {
 
 export function pickRequestedValues(source, request) {
     if (request === null) {
-        return cloneJsonish(source);
+        return structuredClone(source);
     }
     if (typeof request === 'string') {
-        return { [request]: cloneJsonish(source[request]) };
+        return { [request]: structuredClone(source[request]) };
     }
     if (Array.isArray(request)) {
-        return Object.fromEntries(request.map((key) => [key, cloneJsonish(source[key])]));
+        return Object.fromEntries(request.map((key) => [key, structuredClone(source[key])]));
     }
     const out = {};
     for (const [key, fallback] of Object.entries(request || {})) {
         out[key] =
-            typeof source[key] === 'undefined' ? cloneJsonish(fallback) : cloneJsonish(source[key]);
+            typeof source[key] === 'undefined'
+                ? structuredClone(fallback)
+                : structuredClone(source[key]);
     }
     return out;
 }

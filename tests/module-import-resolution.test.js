@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,19 +11,27 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 function collectJavaScriptFiles(directory) {
     return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
         const path = join(directory, entry.name);
-        if (entry.isDirectory()) return collectJavaScriptFiles(path);
+        if (entry.isDirectory()) {
+            return entry.name === 'libs' ? [] : collectJavaScriptFiles(path);
+        }
         return extname(entry.name) === '.js' ? [path] : [];
     });
 }
 
-const STATIC_IMPORT_PATTERN = /(?:import|export)\s+(?:[^'";]+?\s+from\s+)?['"](\.[^'"]+)['"]/g;
-const DYNAMIC_IMPORT_PATTERN = /import\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+const IMPORT_EXPORT_FROM_PATTERN =
+    /\b(?:import|export)\s*(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\}))?)\s*from\s*['"](\.[^'"]+)['"]/g;
+const SIDE_EFFECT_IMPORT_PATTERN = /(?:^|[;\n}])\s*import\s*['"](\.[^'"]+)['"]/g;
+const DYNAMIC_IMPORT_PATTERN = /\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/g;
 
-function findMissingRelativeImports(rootDir, patterns) {
-    const files = [
+function getOutputJavaScriptFiles(rootDir) {
+    return [
         join(rootDir, 'background-worker.js'),
         ...collectJavaScriptFiles(join(rootDir, 'scripts'))
     ];
+}
+
+function findMissingRelativeImports(rootDir, patterns) {
+    const files = getOutputJavaScriptFiles(rootDir);
     const missing = [];
 
     for (const file of files) {
@@ -40,36 +49,76 @@ function findMissingRelativeImports(rootDir, patterns) {
     return missing;
 }
 
+function readAllBundleJs(rootDir) {
+    return getOutputJavaScriptFiles(rootDir)
+        .map((file) => readFileSync(file, 'utf8'))
+        .join('\n');
+}
+
 describe('runtime module graph', () => {
     it('resolves every relative JavaScript import to a real file', () => {
         const missing = findMissingRelativeImports(projectRoot, [
-            STATIC_IMPORT_PATTERN,
+            IMPORT_EXPORT_FROM_PATTERN,
+            SIDE_EFFECT_IMPORT_PATTERN,
             DYNAMIC_IMPORT_PATTERN
         ]);
         expect(missing).toEqual([]);
     });
 
-    it('excludes cross-platform dead code from chrome and safari builds without breaking static imports', () => {
+    it('bundles chrome and safari extensions with target pruning and valid chunk graphs', async () => {
         const tempRoot = mkdtempSync(join(tmpdir(), 'aura-tab-build-'));
         try {
             const chromeOut = join(tempRoot, 'chrome');
             const safariOut = join(tempRoot, 'safari');
 
-            build('chrome', { outDir: chromeOut });
-            build('safari', { outDir: safariOut });
+            await build('chrome', { outDir: chromeOut });
+            await build('safari', { outDir: safariOut });
 
-            expect(findMissingRelativeImports(chromeOut, [STATIC_IMPORT_PATTERN])).toEqual([]);
-            expect(findMissingRelativeImports(safariOut, [STATIC_IMPORT_PATTERN])).toEqual([]);
+            expect(
+                findMissingRelativeImports(chromeOut, [
+                    IMPORT_EXPORT_FROM_PATTERN,
+                    SIDE_EFFECT_IMPORT_PATTERN,
+                    DYNAMIC_IMPORT_PATTERN
+                ])
+            ).toEqual([]);
+            expect(
+                findMissingRelativeImports(safariOut, [
+                    IMPORT_EXPORT_FROM_PATTERN,
+                    SIDE_EFFECT_IMPORT_PATTERN,
+                    DYNAMIC_IMPORT_PATTERN
+                ])
+            ).toEqual([]);
 
-            expect(existsSync(join(chromeOut, 'scripts/platform/backup-manager.safari.js'))).toBe(false);
-            expect(existsSync(join(chromeOut, 'scripts/platform/backup-manager.chrome.js'))).toBe(true);
+            for (const outDir of [chromeOut, safariOut]) {
+                expect(existsSync(join(outDir, 'scripts/main.js'))).toBe(true);
+                expect(existsSync(join(outDir, 'scripts/boot/first-paint.js'))).toBe(true);
+                expect(existsSync(join(outDir, 'background-worker.js'))).toBe(true);
+                expect(existsSync(join(outDir, 'scripts/platform/locales/en.json'))).toBe(true);
+                expect(existsSync(join(outDir, 'scripts/libs/sortable.min.js'))).toBe(true);
+                expect(existsSync(join(outDir, 'styles/bundle.css'))).toBe(true);
+                expect(existsSync(join(outDir, 'styles/photos.css'))).toBe(true);
+                expect(existsSync(join(outDir, 'scripts/libs/interact.min.js'))).toBe(false);
+                expect(existsSync(join(outDir, 'scripts/libs/fflate.esm.js'))).toBe(false);
+            }
 
-            expect(existsSync(join(safariOut, 'scripts/domains/bookmarks'))).toBe(false);
-            expect(existsSync(join(safariOut, 'scripts/platform/backup-manager.chrome.js'))).toBe(false);
-            expect(existsSync(join(safariOut, 'scripts/platform/favicon-offscreen.js'))).toBe(false);
-            expect(existsSync(join(safariOut, 'scripts/platform/icon-fetch-bridge.js'))).toBe(false);
-            expect(existsSync(join(safariOut, 'scripts/platform/backup-manager.safari.js'))).toBe(true);
-            expect(readFileSync(join(safariOut, 'scripts/platform/target.js'), 'utf8')).toContain("PLATFORM = 'safari'");
+            expect(existsSync(join(chromeOut, 'favicon-offscreen.html'))).toBe(true);
+            expect(existsSync(join(chromeOut, 'scripts/platform/favicon-offscreen.js'))).toBe(true);
+            const chromeJs = readAllBundleJs(chromeOut);
+            expect(chromeJs).toContain('bookmark-import-modal');
+            expect(chromeJs).toContain('idb/icon-cache');
+            expect(chromeJs).not.toContain('platform:"safari"');
+            expect(chromeJs).not.toContain('backup-manager.safari');
+
+            expect(existsSync(join(safariOut, 'favicon-offscreen.html'))).toBe(false);
+            expect(existsSync(join(safariOut, 'scripts/platform/favicon-offscreen.js'))).toBe(
+                false
+            );
+            const safariJs = readAllBundleJs(safariOut);
+            expect(safariJs).not.toContain('favicon-offscreen.html');
+            expect(safariJs).not.toContain('faviconOffscreenParsePage');
+            expect(safariJs).not.toContain('"discoverIcon"');
+            expect(safariJs).not.toContain('bookmark-import-modal');
+            expect(safariJs).not.toContain('idb/icon-cache');
         } finally {
             rmSync(tempRoot, { recursive: true, force: true });
         }

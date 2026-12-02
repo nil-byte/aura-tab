@@ -91,16 +91,6 @@ async function fetchFaviconResource(url, { accept, contentTypePattern }) {
     };
 }
 
-function cloneValue(value) {
-    if (Array.isArray(value)) return value.map((item) => cloneValue(item));
-    if (isPlainObject(value)) {
-        return Object.fromEntries(
-            Object.entries(value).map(([key, item]) => [key, cloneValue(item)])
-        );
-    }
-    return value;
-}
-
 async function translateSyncDocChangeWithCurrentDocs(rawSyncArea, rawChanges) {
     const touched = SYNC_MANAGED_DOC_KEYS.some((key) => Object.hasOwn(rawChanges, key));
     if (!touched) return {};
@@ -260,11 +250,11 @@ function createManagedSyncArea(rawArea) {
                     continue;
                 }
                 if (key === 'webdavConfig') {
-                    resets[key] = cloneValue(CLOUD_CONFIG_DEFAULTS.webdav);
+                    resets[key] = structuredClone(CLOUD_CONFIG_DEFAULTS.webdav);
                     continue;
                 }
                 if (Object.hasOwn(APP_SETTINGS_DEFAULTS, key)) {
-                    resets[key] = cloneValue(APP_SETTINGS_DEFAULTS[key]);
+                    resets[key] = structuredClone(APP_SETTINGS_DEFAULTS[key]);
                     continue;
                 }
                 resets[key] = buildVirtualSyncSnapshot(getDefaultSyncDocs())[key];
@@ -321,7 +311,7 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
         const localItems =
             normalizeLocalMediaState(docs[LOCAL_DOC_KEYS.localMediaState]).libraryItems || {};
         if (!rawSyncArea) {
-            return cloneValue(localItems);
+            return structuredClone(localItems);
         }
         const syncDefaults = Object.fromEntries(
             Array.from({ length: SYNC_SHARDS.favoritesRemote }, (_, index) => [
@@ -426,7 +416,7 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
         if (managedKeys.length > 0) {
             const defaults = buildVirtualLocalSnapshot(getDefaultLocalDocs());
             const patch = Object.fromEntries(
-                managedKeys.map((key) => [key, cloneValue(defaults[key])])
+                managedKeys.map((key) => [key, structuredClone(defaults[key])])
             );
             await set(patch);
         }

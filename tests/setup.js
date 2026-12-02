@@ -224,12 +224,16 @@ if (IS_SAFARI) {
     global.browser = global.chrome;
 }
 
-global.navigator = {
-    ...global.navigator,
-    locks: {
-        request: vi.fn(async (name, options, callback) => callback())
-    }
-};
+Object.defineProperty(globalThis, 'navigator', {
+    value: {
+        ...globalThis.navigator,
+        locks: {
+            request: vi.fn(async (name, options, callback) => callback())
+        }
+    },
+    configurable: true,
+    writable: true
+});
 
 if (!global.crypto) {
     global.crypto = {};

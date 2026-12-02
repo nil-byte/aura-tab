@@ -1,30 +1,34 @@
 #!/usr/bin/env node
-// Builds a browser-specific copy of the extension into dist/<target>.
+// Builds and bundles a browser-specific copy of the extension into dist/<target>.
 //
 //   node tools/build.mjs --target chrome
 //   node tools/build.mjs --target safari
-//
-// Both targets ship the same source tree. They differ only in the manifest and in
-// scripts/platform/target.js, which tells runtime code which platform it runs on.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import process from 'node:process';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build as esbuild } from 'esbuild';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const TARGET_FILE = join(ROOT, 'scripts/platform/target.js');
+const BACKUP_FACADE_FILE = join(ROOT, 'scripts/platform/backup-manager.js');
+const FAVICON_WORKER_FILE = join(ROOT, 'scripts/platform/favicon-worker.js');
+const SAFARI_BOOKMARKS_DIR = join(ROOT, 'scripts/domains/bookmarks');
+const SAFARI_STUB_FILES = new Set([
+    join(ROOT, 'scripts/platform/icon-fetch-bridge.js'),
+    join(ROOT, 'scripts/platform/favicon-offscreen.js'),
+    join(ROOT, 'scripts/platform/backup-manager.chrome.js')
+]);
+const CHROME_STUB_FILES = new Set([join(ROOT, 'scripts/platform/backup-manager.safari.js')]);
 
 export const TARGETS = Object.freeze({
     chrome: {
         manifest: 'manifest.json',
-        exclude: ['scripts/platform/backup-manager.safari.js'],
-        files: [
+        staticFiles: [
             'newtab.html',
             'favicon-offscreen.html',
-            'background-worker.js',
             'LICENSE',
-            'styles',
-            'scripts',
             '_locales',
             'assets/backgrounds',
             'assets/icons',
@@ -35,17 +39,9 @@ export const TARGETS = Object.freeze({
         manifest: 'manifest.safari.json',
         // Release notes diverged before the merge; each store keeps its own history.
         changelog: 'assets/changelog.safari.json',
-        exclude: [
-            'scripts/domains/bookmarks',
-            'scripts/platform/backup-manager.chrome.js',
-            'scripts/platform/favicon-offscreen.js',
-            'scripts/platform/icon-fetch-bridge.js'
-        ],
-        files: [
+        staticFiles: [
             'newtab.html',
-            'background-worker.js',
-            'styles',
-            'scripts',
+            'LICENSE',
             '_locales',
             'assets/backgrounds',
             'assets/icons',
@@ -82,7 +78,73 @@ export function assertManifestVersionsMatch() {
     return versions[0][1];
 }
 
-export function build(target, { outDir = join(ROOT, 'dist', target) } = {}) {
+function createTargetPlugin(target) {
+    return {
+        name: `aura-target-${target}`,
+        setup(pluginBuild) {
+            pluginBuild.onResolve({ filter: /^\./ }, (args) => {
+                if (!args.resolveDir) return null;
+                const fullPath = resolve(args.resolveDir, args.path);
+
+                if (fullPath === TARGET_FILE || fullPath === BACKUP_FACADE_FILE) {
+                    return { path: fullPath, namespace: 'aura-virtual' };
+                }
+
+                if (target === 'safari') {
+                    if (fullPath === FAVICON_WORKER_FILE) {
+                        return { path: fullPath, namespace: 'aura-virtual' };
+                    }
+                    if (
+                        fullPath === SAFARI_BOOKMARKS_DIR ||
+                        fullPath.startsWith(`${SAFARI_BOOKMARKS_DIR}${sep}`) ||
+                        SAFARI_STUB_FILES.has(fullPath)
+                    ) {
+                        return { path: fullPath, namespace: 'aura-stub' };
+                    }
+                } else if (CHROME_STUB_FILES.has(fullPath)) {
+                    return { path: fullPath, namespace: 'aura-stub' };
+                }
+
+                return null;
+            });
+
+            pluginBuild.onLoad({ filter: /.*/, namespace: 'aura-virtual' }, (args) => {
+                if (args.path === TARGET_FILE) {
+                    return {
+                        contents: [
+                            `export const PLATFORM = '${target}';`,
+                            `export const IS_SAFARI = ${target === 'safari'};`,
+                            `export const IS_CHROME = ${target === 'chrome'};`
+                        ].join('\n'),
+                        loader: 'js',
+                        resolveDir: dirname(TARGET_FILE)
+                    };
+                }
+                if (args.path === BACKUP_FACADE_FILE) {
+                    return {
+                        contents: `export { BackupManager, getBackupManager } from './backup-manager.${target}.js';\n`,
+                        loader: 'js',
+                        resolveDir: dirname(BACKUP_FACADE_FILE)
+                    };
+                }
+                if (args.path === FAVICON_WORKER_FILE) {
+                    return {
+                        contents: 'export function registerFaviconWorker() {}\n',
+                        loader: 'js'
+                    };
+                }
+                return null;
+            });
+
+            pluginBuild.onLoad({ filter: /.*/, namespace: 'aura-stub' }, () => ({
+                contents: 'export {};\n',
+                loader: 'js'
+            }));
+        }
+    };
+}
+
+export async function build(target, { outDir = join(ROOT, 'dist', target) } = {}) {
     const config = TARGETS[target];
     if (!config) throw new Error(`Unknown target: ${target}`);
     assertManifestVersionsMatch();
@@ -90,48 +152,84 @@ export function build(target, { outDir = join(ROOT, 'dist', target) } = {}) {
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
 
-    const excluded = (config.exclude || []).map((rel) => join(ROOT, rel));
-    const filter = (src) =>
-        !src.endsWith('.DS_Store') &&
-        !excluded.some((prefix) => src === prefix || src.startsWith(`${prefix}${sep}`));
-
-    for (const entry of config.files) {
-        const from = join(ROOT, entry);
-        if (!existsSync(from)) throw new Error(`Missing build input: ${entry}`);
-        cpSync(from, join(outDir, entry), {
+    const copyFilter = (src) => !src.endsWith('.DS_Store');
+    const copyEntry = (srcRel, destRel = srcRel) => {
+        const from = join(ROOT, srcRel);
+        if (!existsSync(from)) throw new Error(`Missing build input: ${srcRel}`);
+        cpSync(from, join(outDir, destRel), {
             recursive: true,
-            filter
+            filter: copyFilter
         });
-    }
+    };
 
-    cpSync(join(ROOT, config.manifest), join(outDir, 'manifest.json'));
+    for (const entry of config.staticFiles) {
+        copyEntry(entry);
+    }
+    copyEntry(config.manifest, 'manifest.json');
     if (config.changelog) {
-        cpSync(join(ROOT, config.changelog), join(outDir, 'assets/changelog.json'));
+        copyEntry(config.changelog, 'assets/changelog.json');
     }
-    writeFileSync(
-        join(outDir, 'scripts/platform/target.js'),
-        readFileSync(join(ROOT, 'scripts/platform/target.js'), 'utf8').replace(
-            /export const PLATFORM = '[a-z]+';/,
-            `export const PLATFORM = '${target}';`
-        )
-    );
-    writeFileSync(
-        join(outDir, 'scripts/platform/backup-manager.js'),
-        `export { BackupManager, getBackupManager } from './backup-manager.${target}.js';\n`
-    );
-    if (target === 'safari') {
-        writeFileSync(
-            join(outDir, 'scripts/platform/favicon-worker.js'),
-            'export function registerFaviconWorker() {}\n'
-        );
-    }
+    copyEntry('scripts/platform/locales');
+    copyEntry('scripts/libs/sortable.min.js');
+
+    const targetPlugin = createTargetPlugin(target);
+    const browsers = ['chrome120', 'safari17'];
+    const mainEntries =
+        target === 'chrome'
+            ? {
+                  main: join(ROOT, 'scripts/main.js'),
+                  'platform/favicon-offscreen': join(ROOT, 'scripts/platform/favicon-offscreen.js')
+              }
+            : { main: join(ROOT, 'scripts/main.js') };
+
+    await Promise.all([
+        esbuild({
+            entryPoints: mainEntries,
+            outdir: join(outDir, 'scripts'),
+            bundle: true,
+            splitting: true,
+            format: 'esm',
+            target: browsers,
+            minify: true,
+            chunkNames: 'chunks/[name]-[hash]',
+            plugins: [targetPlugin],
+            logLevel: 'silent'
+        }),
+        esbuild({
+            entryPoints: [join(ROOT, 'background-worker.js')],
+            outfile: join(outDir, 'background-worker.js'),
+            bundle: true,
+            splitting: false,
+            format: 'esm',
+            target: browsers,
+            minify: true,
+            plugins: [targetPlugin],
+            logLevel: 'silent'
+        }),
+        esbuild({
+            entryPoints: [join(ROOT, 'scripts/boot/first-paint.js')],
+            outfile: join(outDir, 'scripts/boot/first-paint.js'),
+            bundle: true,
+            format: 'iife',
+            target: browsers,
+            minify: true,
+            logLevel: 'silent'
+        }),
+        esbuild({
+            entryPoints: [join(ROOT, 'styles/bundle.css'), join(ROOT, 'styles/photos.css')],
+            outdir: join(outDir, 'styles'),
+            bundle: false,
+            minify: true,
+            logLevel: 'silent'
+        })
+    ]);
 
     return outDir;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const target = parseTarget(process.argv.slice(2));
-    const outDir = build(target);
+    const outDir = await build(target);
     console.log(
         `Built ${target} extension v${readManifestVersion(TARGETS[target].manifest)} → ${outDir}`
     );

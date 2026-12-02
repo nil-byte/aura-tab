@@ -1,4 +1,4 @@
-import { clampNumber, isPlainObject } from '../../shared/text.js';
+import { clamp, isPlainObject } from '../../shared/text.js';
 import { browserServices } from '../../platform/browser-services.js';
 
 const LIBRARY_ITEMS_KEY = 'libraryItems';
@@ -254,7 +254,7 @@ class LibraryStore {
             const queue = isPlainObject(raw) ? raw : {};
             const now = Date.now();
             const entry = isPlainObject(queue[id]) ? queue[id] : {};
-            const attempts = clampNumber(entry.attempts || 0, 0, 20);
+            const attempts = clamp(entry.attempts || 0, 0, 20);
             queue[id] = { attempts, nextAt: now };
             await browserServices.storage.local.set({
                 [LIBRARY_DOWNLOAD_QUEUE_KEY]: queue
@@ -388,7 +388,7 @@ class LibraryStore {
                         }
                     }
                 } catch (e) {
-                    const attempts = clampNumber(Number(next.meta.attempts) || 0, 0, 20) + 1;
+                    const attempts = clamp(Number(next.meta.attempts) || 0, 0, 20) + 1;
                     const backoffMs = Math.min(
                         24 * 60 * 60 * 1000,
                         Math.max(60 * 1000, 2 ** Math.min(12, attempts) * 1000)

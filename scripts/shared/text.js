@@ -113,10 +113,6 @@ export function buildIconCacheKey(pageUrl, customIconUrl = '') {
 }
 
 export function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-}
-
-export function clampNumber(n, min, max) {
-    if (typeof n !== 'number' || !Number.isFinite(n)) return min;
-    return Math.min(max, Math.max(min, n));
+    if (typeof value !== 'number' || !Number.isFinite(value)) return min;
+    return Math.min(max, Math.max(min, value));
 }

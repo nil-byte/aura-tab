@@ -140,7 +140,9 @@ async function _loadLocaleDict(locale) {
     if (!filename) return;
 
     try {
-        const url = new URL(`./locales/${filename}`, import.meta.url).href;
+        const url =
+            browserServices.runtime.getUrl(`scripts/platform/locales/${filename}`) ||
+            new URL(`./locales/${filename}`, import.meta.url).href;
         const response = await fetch(url);
         if (response.ok) {
             DICTS[locale] = await response.json();
