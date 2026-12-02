@@ -14,32 +14,14 @@ class LaunchpadPageHarness {
             currentPage: 0
         };
         this._dragState = { isDragging: false };
-        this._scrollSnapPager = null;
-        this._scrollSnapPagerEl = null;
+        this._wheelPager = null;
+        this._wheelPagerTarget = null;
 
         const container = document.createElement('div');
         const pagesContainer = document.createElement('div');
         const indicator = document.createElement('div');
         container.appendChild(pagesContainer);
         container.appendChild(indicator);
-
-        let scrollLeftValue = 0;
-        Object.defineProperty(pagesContainer, 'clientWidth', {
-            configurable: true,
-            value: 1000
-        });
-        Object.defineProperty(pagesContainer, 'scrollLeft', {
-            configurable: true,
-            get: () => scrollLeftValue,
-            set: (next) => {
-                scrollLeftValue = Number(next) || 0;
-            }
-        });
-        pagesContainer.scrollTo = vi.fn((arg) => {
-            if (arg && typeof arg === 'object' && Number.isFinite(arg.left)) {
-                scrollLeftValue = arg.left;
-            }
-        });
 
         this._dom = {
             container,
@@ -49,7 +31,7 @@ class LaunchpadPageHarness {
         this._timers = new TimerManager();
         this._config = {
             MOTION: {
-                pageAnimationMs: 400
+                pageAnimationMs: 320
             }
         };
     }
@@ -71,15 +53,15 @@ class LaunchpadPageHarness {
     }
 
     destroy() {
-        this._scrollSnapPager?.destroy();
-        this._scrollSnapPager = null;
+        this._wheelPager?.destroy();
+        this._wheelPager = null;
         this._timers.destroy();
     }
 }
 
 installLaunchpadGridMethods(LaunchpadPageHarness);
 
-describe('Launchpad native scroll-snap page transitions', () => {
+describe('Launchpad GPU transition & pagination layout', () => {
     let harness;
     let rafCallbacks;
     let runNextFrame;
@@ -108,89 +90,15 @@ describe('Launchpad native scroll-snap page transitions', () => {
         vi.useRealTimers();
     });
 
-    it('scrolls to wrapped target page on circular backward navigation (-1 -> last page)', () => {
-        harness._state.currentPage = 0;
-
-        harness._goToPage(-1);
-
-        expect(harness._state.currentPage).toBe(3);
-        expect(harness._dom.pagesContainer.children).toHaveLength(4);
-        expect(harness._dom.pagesContainer.querySelector('.wrap-clone')).toBeNull();
-        expect(harness._dom.pagesContainer.scrollTo).toHaveBeenCalledWith({
-            left: 3000,
-            top: 0,
-            behavior: 'smooth'
-        });
-        expect(
-            harness._dom.pagesContainer.querySelector('[data-page="3"]').classList.contains('active')
-        ).toBe(true);
-        expect(
-            harness._dom.pagesContainer.querySelector('[data-page="3"]').getAttribute('aria-current')
-        ).toBe('page');
-        expect(
-            harness._dom.indicator.querySelector('.page-dot[data-page-index="3"]').classList.contains('active')
-        ).toBe(true);
-    });
-
-    it('scrolls to page 0 cleanly on circular forward navigation (4 -> first page)', () => {
-        harness._state.currentPage = 3;
-
-        harness._goToPage(4);
-
-        expect(harness._state.currentPage).toBe(0);
-        expect(harness._dom.pagesContainer.children).toHaveLength(4);
-        expect(harness._dom.pagesContainer.scrollTo).toHaveBeenCalledWith({
-            left: 0,
-            top: 0,
-            behavior: 'smooth'
-        });
-        expect(
-            harness._dom.pagesContainer.querySelector('[data-page="0"]').classList.contains('active')
-        ).toBe(true);
-        expect(
-            harness._dom.pagesContainer.querySelector('[data-page="0"]').getAttribute('aria-current')
-        ).toBe('page');
-        expect(
-            harness._dom.indicator.querySelector('.page-dot[data-page-index="0"]').classList.contains('active')
-        ).toBe(true);
-    });
-
-    it('supports adjacent animated switches and instant resets', () => {
+    it('animates adjacent page turns with translate3d and syncs active state & dots', () => {
         harness._state.currentPage = 1;
 
         harness._goToPage(2);
 
         expect(harness._state.currentPage).toBe(2);
-        expect(harness._dom.pagesContainer.scrollTo).toHaveBeenCalledWith({
-            left: 2000,
-            top: 0,
-            behavior: 'smooth'
-        });
-        expect(
-            harness._dom.pagesContainer.querySelector('[data-page="2"]').classList.contains('active')
-        ).toBe(true);
-        expect(
-            harness._dom.pagesContainer.querySelector('[data-page="1"]').classList.contains('active')
-        ).toBe(false);
-
-        harness._goToPage(0, { force: true, animate: false });
-        expect(harness._state.currentPage).toBe(0);
-        expect(harness._dom.pagesContainer.scrollTo).toHaveBeenLastCalledWith({
-            left: 0,
-            top: 0,
-            behavior: 'instant'
-        });
-    });
-
-    it('syncs currentPage, active class, and dots from native user scroll without calling scrollTo', () => {
-        harness._ensureScrollSnapPager();
-        harness._dom.pagesContainer.scrollTo.mockClear();
-
-        harness._dom.pagesContainer.scrollLeft = 2000;
-        harness._dom.pagesContainer.dispatchEvent(new Event('scroll'));
-        runNextFrame();
-
-        expect(harness._state.currentPage).toBe(2);
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-200%, 0, 0)');
+        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(true);
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
         expect(
             harness._dom.pagesContainer.querySelector('[data-page="2"]').classList.contains('active')
         ).toBe(true);
@@ -198,22 +106,68 @@ describe('Launchpad native scroll-snap page transitions', () => {
             harness._dom.pagesContainer.querySelector('[data-page="2"]').getAttribute('aria-current')
         ).toBe('page');
         expect(
+            harness._dom.pagesContainer.querySelector('[data-page="1"]').classList.contains('active')
+        ).toBe(false);
+        expect(
             harness._dom.indicator.querySelector('.page-dot[data-page-index="2"]').classList.contains('active')
         ).toBe(true);
-        expect(harness._dom.pagesContainer.scrollTo).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(320);
+        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(false);
     });
 
-    it('configures native CSS scroll-snap properties and preserves Launchpad motion tokens', () => {
+    it('supports circular wrap navigation (-1 -> last page and 4 -> first page)', () => {
+        harness._state.currentPage = 0;
+        harness._goToPage(-1);
+
+        expect(harness._state.currentPage).toBe(3);
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-300%, 0, 0)');
+        expect(
+            harness._dom.pagesContainer.querySelector('[data-page="3"]').classList.contains('active')
+        ).toBe(true);
+
+        harness._goToPage(4);
+
+        expect(harness._state.currentPage).toBe(0);
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(0%, 0, 0)');
+        expect(
+            harness._dom.pagesContainer.querySelector('[data-page="0"]').classList.contains('active')
+        ).toBe(true);
+    });
+
+    it('jumps instantaneously without transition when animate is false', () => {
+        harness._state.currentPage = 0;
+
+        harness._goToPage(2, { force: true, animate: false });
+
+        expect(harness._state.currentPage).toBe(2);
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-200%, 0, 0)');
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(true);
+        expect(harness._dom.pagesContainer.style.transition).toBe('none');
+
+        runNextFrame();
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
+        expect(harness._dom.pagesContainer.style.transition).toBe('');
+    });
+
+    it('keeps sparse paginated pages top-aligned to a uniform track height and column-centered', () => {
         const css = [
             fs.readFileSync(`${process.cwd()}/styles/base/tokens.css`, 'utf8'),
             fs.readFileSync(`${process.cwd()}/styles/domains/launchpad.css`, 'utf8')
         ].join('\n');
 
-        expect(css).toContain('scroll-snap-type: x mandatory;');
-        expect(css).toContain('scroll-snap-align: center;');
-        expect(css).toContain('scroll-snap-stop: always;');
+        expect(css).toContain('align-items: stretch;');
+        expect(css).toContain(
+            'transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);'
+        );
+
+        const paginatedMatch = css.match(/\.launchpad-pages\.paginated \.launchpad-page\s*\{([^}]*)\}/);
+        expect(paginatedMatch).not.toBeNull();
+        expect(paginatedMatch[1]).toContain('justify-items: center;');
+        expect(paginatedMatch[1]).toContain('align-content: start;');
+        expect(paginatedMatch[1]).not.toContain('justify-items: start;');
+
         expect(css).toContain('overscroll-behavior-x: contain;');
-        expect(css).toContain('scrollbar-width: none;');
         expect(css).toContain('--launchpad-page-transition-duration: 320ms;');
         expect(css).toContain('--launchpad-page-transition-ease: var(--ease-out-strong);');
         expect(css).toContain('.launchpad-page.active');

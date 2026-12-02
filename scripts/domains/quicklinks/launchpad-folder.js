@@ -31,7 +31,7 @@ const launchpadFolderLifecycleMethods = {
 
         const overlay = this._createFolderOverlayDom(folder);
         document.body.appendChild(overlay);
-        this._ensureFolderScrollSnapPager(overlay);
+        this._ensureFolderWheelPager(overlay);
 
         this._folderOverlayPreviousActive = document.activeElement;
         overlay.setAttribute('aria-hidden', 'false');
@@ -121,9 +121,9 @@ const launchpadFolderLifecycleMethods = {
         }
 
         this._destroyFolderOverlaySortable(overlay);
-        this._folderScrollSnapPager?.destroy?.();
-        this._folderScrollSnapPager = null;
-        this._folderScrollSnapPagerOverlay = null;
+        this._folderWheelPager?.destroy?.();
+        this._folderWheelPager = null;
+        this._folderWheelPagerOverlay = null;
 
         const children = Array.isArray(folder.children) ? folder.children : [];
         const { cols, pageSize, totalPages } = this._buildFolderPaginationMeta(children.length);
@@ -148,7 +148,7 @@ const launchpadFolderLifecycleMethods = {
         this._state.folderCurrentPage = currentPage;
         this._renderFolderIndicator(overlay, totalPages, currentPage);
         this._updateFolderPageDataAttributes(overlay);
-        this._ensureFolderScrollSnapPager(overlay);
+        this._ensureFolderWheelPager(overlay);
         this._goToFolderPage(overlay, currentPage, { force: true, animate: false });
 
         this._initFolderOverlaySortable(overlay, folderId);
@@ -181,9 +181,10 @@ const launchpadFolderLifecycleMethods = {
 
         this._resetFolderDragSession();
         this._destroyFolderOverlaySortable(overlay);
-        this._folderScrollSnapPager?.destroy?.();
-        this._folderScrollSnapPager = null;
-        this._folderScrollSnapPagerOverlay = null;
+        this._folderWheelPager?.destroy?.();
+        this._folderWheelPager = null;
+        this._folderWheelPagerOverlay = null;
+        this._timers.cancelAnimationFrame('folderPageTransitionRestore');
 
         // Recalculate transform-origin for close animation
         const folderId = this._state.openFolderId;

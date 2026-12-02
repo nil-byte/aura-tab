@@ -158,39 +158,40 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    align-items: stretch;
-    overflow: hidden;
+    align-items: center;
+    overflow-x: hidden;
+    overflow-y: visible;
     overscroll-behavior-x: contain;
 }
 
 .launchpad-pages {
     display: flex;
     flex-direction: row;
-    align-items: center;
+    align-items: stretch;
     width: 100%;
-    height: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+    transform: translate3d(0, 0, 0);
+    transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);
+    backface-visibility: hidden;
 }
 
-.launchpad-pages::-webkit-scrollbar {
-    display: none;
-}
-
+.launchpad-pages.animating,
+.launchpad-pages.jumping,
+.launchpad-pages.swiping,
 body.launchpad-dragging .launchpad-pages {
-    scroll-snap-type: none;
+    will-change: transform;
+}
+
+.launchpad-pages.jumping,
+.launchpad-pages.jumping .launchpad-page,
+.launchpad-pages.swiping,
+.launchpad-pages.swiping .launchpad-page {
+    transition: none !important;
 }
 
 .launchpad-page {
     flex: 0 0 100%;
     width: 100%;
     box-sizing: border-box;
-    scroll-snap-align: center;
-    scroll-snap-stop: always;
     display: grid;
     grid-template-columns: repeat(var(--lp-grid-columns, 6), 1fr);
     gap: var(--space-6);
@@ -201,15 +202,14 @@ body.launchpad-dragging .launchpad-pages {
         calc(var(--space-6) + var(--space-4)),
         calc((100% - var(--lp-max-width, 900px)) / 2 + var(--space-4))
     );
-    min-height: min(400px, 100%);
+    min-height: 400px;
 
     contain: layout style;
 }
 
 .launchpad-pages.paginated .launchpad-page {
-    justify-items: start;
+    justify-items: center;
     align-content: start;
-    justify-content: start;
     opacity: var(--launchpad-page-inactive-opacity);
     transform: scale(var(--launchpad-page-inactive-scale));
     transform-origin: center;
@@ -726,28 +726,21 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-folder-pages {
     display: flex;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+    transform: translate3d(0, 0, 0);
+    transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);
+    backface-visibility: hidden;
 }
 
-.launchpad-folder-pages::-webkit-scrollbar {
-    display: none;
-}
-
-body.launchpad-folder-dragging .launchpad-folder-pages {
-    scroll-snap-type: none;
+.launchpad-folder-pages.swiping,
+.launchpad-folder-pages.jumping {
+    transition: none !important;
+    will-change: transform;
 }
 
 .launchpad-folder-pages > .launchpad-folder-content {
     flex: 0 0 100%;
     min-height: 0;
     box-sizing: border-box;
-    scroll-snap-align: center;
-    scroll-snap-stop: always;
 }
 
 .launchpad-folder-indicator {

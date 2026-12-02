@@ -1,6 +1,6 @@
 import { store } from './store.js';
 import { readCssVarMs, readCssVarString } from '../../shared/dom.js';
-import { createScrollSnapPager } from './scroll-snap-pager.js';
+import { createWheelPager } from './wheel-pager.js';
 import {
     createItemElement as createLaunchpadItem,
     updateItemIcon as updateLaunchpadIcon,
@@ -295,6 +295,54 @@ const launchpadGridMethods = {
         });
     },
 
+    _setPageTransform(offsetPercent, { animate = true } = {}) {
+        const pagesContainer = this._dom?.pagesContainer;
+        if (!pagesContainer) return;
+
+        const transform = `translate3d(${offsetPercent}%, 0, 0)`;
+        pagesContainer.classList.remove('swiping');
+
+        if (!animate) {
+            this._timers.clearTimeout('pageAnimation');
+            this._timers.cancelAnimationFrame('pageTransitionRestore');
+            pagesContainer.classList.remove('animating');
+            pagesContainer.classList.add('jumping');
+            pagesContainer.style.transition = 'none';
+            pagesContainer.style.transform = transform;
+            void pagesContainer.offsetWidth;
+
+            const restoreTransition = () => {
+                if (this._state.isDestroyed || this._dom.pagesContainer !== pagesContainer) return;
+                pagesContainer.classList.remove('jumping');
+                pagesContainer.style.removeProperty('transition');
+            };
+
+            if (typeof requestAnimationFrame === 'function') {
+                this._timers.requestAnimationFrame('pageTransitionRestore', restoreTransition);
+            } else {
+                restoreTransition();
+            }
+            return;
+        }
+
+        this._timers.cancelAnimationFrame('pageTransitionRestore');
+        pagesContainer.classList.remove('jumping');
+        if (pagesContainer.style.transition === 'none') {
+            pagesContainer.style.removeProperty('transition');
+        }
+
+        pagesContainer.classList.add('animating');
+        this._timers.setTimeout(
+            'pageAnimation',
+            () => {
+                this._dom.pagesContainer?.classList.remove('animating');
+            },
+            this._config.MOTION.pageAnimationMs
+        );
+
+        pagesContainer.style.transform = transform;
+    },
+
     _goToPage(pageIndex, { force = false, animate = true } = {}) {
         if (this._state.isDestroyed) return;
 
@@ -315,13 +363,11 @@ const launchpadGridMethods = {
             return;
         }
 
+        this._wheelPager?.syncToPage();
         this._state.currentPage = normalizedIndex;
         this._updatePageActiveState();
         this._updateIndicator();
-
-        if (this._dom.pagesContainer) {
-            this._ensureScrollSnapPager()?.scrollToPage(normalizedIndex, { animate });
-        }
+        this._setPageTransform(-normalizedIndex * 100, { animate });
     },
 
     _renderIndicator() {
@@ -354,35 +400,56 @@ const launchpadGridMethods = {
         });
     },
 
-    _ensureScrollSnapPager() {
-        const pagesContainer = this._dom?.pagesContainer;
-        if (!pagesContainer) return null;
+    _ensureWheelPager() {
+        const wheelTarget = this._dom?.container || this._dom?.pagesContainer;
+        if (!wheelTarget) return null;
 
-        if (this._scrollSnapPager && this._scrollSnapPagerEl === pagesContainer) {
-            return this._scrollSnapPager;
+        if (this._wheelPager && this._wheelPagerTarget === wheelTarget) {
+            return this._wheelPager;
         }
 
-        this._scrollSnapPager?.destroy?.();
-        this._scrollSnapPagerEl = pagesContainer;
-        this._scrollSnapPager = createScrollSnapPager({
-            scroller: pagesContainer,
-            wheelTarget: this._dom?.container || pagesContainer,
+        this._wheelPager?.destroy?.();
+        this._wheelPagerTarget = wheelTarget;
+        this._wheelPager = createWheelPager({
+            wheelTarget,
             getPageCount: () => store.getPageCount(),
             getCurrentPage: () => this._state.currentPage,
+            getPageWidth: () =>
+                this._dom.pagesWrapper?.clientWidth ||
+                this._dom.pagesContainer?.clientWidth ||
+                window.innerWidth ||
+                900,
             isEnabled: () =>
                 !this._state.isDestroyed &&
                 this._state.isOpen &&
                 !this._dragState?.isDragging &&
                 !this._state.isSearching &&
                 !this._state.openFolderId,
-            onPageChange: (pageIndex) => {
-                this._state.currentPage = pageIndex;
-                this._updatePageActiveState();
-                this._updateIndicator();
+            onPreviewOffset: (offsetPx, pageWidth, currentPage) => {
+                const pagesContainer = this._dom?.pagesContainer;
+                if (!pagesContainer) return;
+                this._timers.clearTimeout('pageAnimation');
+                this._timers.cancelAnimationFrame('pageTransitionRestore');
+                pagesContainer.classList.remove('jumping', 'animating');
+                pagesContainer.classList.add('swiping');
+                if (pagesContainer.style.transition) {
+                    pagesContainer.style.removeProperty('transition');
+                }
+                const pct = -(currentPage * 100 + (offsetPx / Math.max(1, pageWidth)) * 100);
+                pagesContainer.style.transform = `translate3d(${pct.toFixed(4)}%, 0, 0)`;
+            },
+            onCommitPage: (targetPage) => {
+                this._goToPage(targetPage, { force: true, animate: true });
+            },
+            onSnapBack: (page) => {
+                const pagesContainer = this._dom?.pagesContainer;
+                if (!pagesContainer) return;
+                pagesContainer.classList.remove('swiping');
+                this._setPageTransform(-page * 100, { animate: true });
             }
         });
 
-        return this._scrollSnapPager;
+        return this._wheelPager;
     },
 
     _handleTouchStart(e) {
@@ -408,13 +475,6 @@ const launchpadGridMethods = {
         )
             return;
         if (store.getPageCount() <= 1) return;
-        if (
-            e?.target?.closest?.('.launchpad-pages') &&
-            this._dom.pagesContainer &&
-            this._dom.pagesContainer.scrollWidth > this._dom.pagesContainer.clientWidth
-        ) {
-            return;
-        }
         if (e.changedTouches.length === 0) return;
 
         const endX = e.changedTouches[0].clientX;

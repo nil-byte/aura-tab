@@ -18,7 +18,7 @@
         "scripts/platform/**/*.js",
         "scripts/libs/sortable-loader.js",
         "scripts/domains/quicklinks/store-schema.js",
-        "scripts/domains/quicklinks/scroll-snap-pager.js",
+        "scripts/domains/quicklinks/wheel-pager.js",
         "scripts/domains/photos/template.js",
         "scripts/domains/backgrounds/types.js",
         "scripts/domains/backgrounds/defaults.js",
