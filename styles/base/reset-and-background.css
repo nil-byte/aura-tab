@@ -1,0 +1,405 @@
+.engine-switcher-overlay,
+.quicklink-dialog-overlay {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.engine-switcher-overlay::before,
+.quicklink-dialog-overlay::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--ct-glass-overflow));
+    background-image: var(--ct-wallpaper-image);
+    background-color: var(--ct-wallpaper-color);
+    background-size: var(--ct-wallpaper-size);
+    background-position: var(--ct-wallpaper-position);
+    background-repeat: var(--ct-wallpaper-repeat);
+    filter: blur(var(--ct-glass-blur, 40px)) saturate(var(--ct-glass-saturate, 180%));
+    transform: scale(var(--ct-glass-scale-compensate));
+    transform-origin: center;
+    pointer-events: none;
+    z-index: -2;
+}
+
+.engine-switcher-overlay::after,
+.quicklink-dialog-overlay::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--ct-glass-tint, rgba(255, 255, 255, 0.12));
+    pointer-events: none;
+    z-index: -1;
+}
+
+.sortable-ghost {
+    opacity: 0 !important;
+    visibility: hidden !important;
+
+    transition: none !important;
+}
+
+.sortable-chosen {
+    transform: scale(1.02);
+    transition: none !important;
+}
+
+.sortable-fallback {
+    transition: none !important;
+    animation: none !important;
+    position: fixed !important;
+    z-index: var(--z-drag-mirror) !important;
+    pointer-events: none !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    cursor: grabbing !important;
+    opacity: 1 !important;
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    isolation: isolate;
+    contain: layout style;
+
+    filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.3)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2)) brightness(1.05) !important;
+}
+
+*,
+*::before,
+*::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+    height: 100%;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+}
+
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+    padding: var(--space-2) var(--space-4);
+    background: var(--glass-tier-4-bg);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    border-radius: var(--radius-sm);
+    z-index: var(--elevation-max);
+    text-decoration: none;
+}
+
+.skip-link:focus {
+    left: var(--space-4);
+    top: var(--space-4);
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    outline: none;
+    box-shadow: var(--shadow-focus);
+}
+
+body {
+    font-family: var(--font-system);
+    font-size: var(--text-base);
+    font-weight: var(--font-regular);
+    line-height: var(--leading-normal);
+    letter-spacing: var(--tracking-tight);
+    color: var(--text-primary);
+    background-color: var(--solid-background);
+    min-height: 100vh;
+    min-height: 100dvh;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+/* Subtle film grain above wallpaper — pointer-events none for zero hit-test cost */
+.ui-grain {
+    position: fixed;
+    inset: 0;
+    z-index: var(--elevation-bg-texture);
+    pointer-events: none;
+    opacity: 0.045;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 180px 180px;
+}
+
+::selection {
+    background: rgba(10, 132, 255, 0.3);
+    color: var(--text-primary);
+}
+
+:focus {
+    outline: none;
+}
+
+:focus-visible {
+    outline: none;
+}
+
+button:focus-visible,
+a:focus-visible {
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.4);
+}
+
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+a {
+    color: var(--color-blue);
+    text-decoration: none;
+    transition: opacity var(--transition-fast);
+}
+
+a:hover {
+    opacity: var(--opacity-hover);
+}
+
+
+button {
+    font-family: inherit;
+    font-size: inherit;
+    cursor: pointer;
+    border: none;
+    background: none;
+    color: inherit;
+}
+
+button:disabled {
+    cursor: not-allowed;
+    opacity: var(--opacity-disabled);
+}
+
+input,
+textarea,
+select {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+    background: transparent;
+    border: none;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--text-quaternary);
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--overlay-highlight);
+    border-radius: var(--radius-full);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.25);
+    background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+@supports (scrollbar-color: auto) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--overlay-highlight) transparent;
+    }
+}
+
+.light-orb {
+    position: fixed;
+    width: 60vmax;
+    height: 60vmax;
+    border-radius: 50%;
+    background: radial-gradient(circle,
+            rgba(255, 255, 255, 0.06) 0%,
+            rgba(255, 255, 255, 0.02) 40%,
+            rgba(255, 255, 255, 0) 70%);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    transition:
+        left var(--duration-slower) var(--ease-out),
+        top var(--duration-slower) var(--ease-out);
+    z-index: var(--z-base);
+    opacity: 0.5;
+    mix-blend-mode: screen;
+    filter: blur(var(--blur-md));
+}
+
+#background-wrapper {
+    position: fixed;
+    inset: 0;
+    z-index: var(--elevation-bg-wrapper);
+    overflow: hidden;
+    transition: opacity var(--bg-fade-in) ease-out;
+}
+
+html[data-first-paint='armed'] #background-wrapper,
+html[data-first-paint='armed'] #background-color,
+html[data-first-paint='armed'] #background-media .background-image {
+    transition: none !important;
+}
+
+/* Keep transitions suppressed during overlay fade-out so the wallpaper
+   (already opacity:1) doesn't re-animate while the overlay dissolves. */
+html[data-first-paint='disarming'] #background-wrapper,
+html[data-first-paint='disarming'] #background-color,
+html[data-first-paint='disarming'] #background-media .background-image {
+    transition: none !important;
+}
+
+#first-paint-overlay {
+    contain: strict;
+}
+
+#background-wrapper.hidden {
+    opacity: 0;
+}
+
+#background-media {
+    position: absolute;
+    inset: 0;
+    z-index: var(--elevation-bg-media);
+}
+
+#background-media .background-image {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    filter: blur(var(--bg-blur)) brightness(var(--bg-brightness));
+
+    transform: scale(var(--scale-lift));
+    transform-origin: center;
+
+    opacity: 0;
+    transition: opacity var(--bg-fade-in) ease-out;
+}
+
+#background-media .background-image.ready {
+    opacity: 1;
+}
+
+#background-media .background-image.hiding {
+    opacity: 0;
+}
+
+#background-color {
+    position: absolute;
+    inset: 0;
+    z-index: var(--elevation-bg-media);
+    background-color: var(--solid-background);
+    opacity: 1;
+    transition: opacity var(--bg-fade-in) ease-out;
+}
+
+#background-wrapper[data-type='color'] #background-color {
+    opacity: 1;
+}
+
+#background-wrapper[data-type='color'] #background-media {
+    display: none;
+}
+
+#background-wrapper[data-phase='startup'] #background-media .background-image,
+#background-wrapper[data-phase='startup'] #background-color {
+    transition-duration: var(--bg-startup-fade-in);
+}
+
+/* Fade out solid-color placeholder once a wallpaper image is ready.
+   #background-color sits after #background-media in DOM order (same z-index),
+   so it paints on top by default. This rule reveals the wallpaper beneath. */
+#background-wrapper:not([data-type='color']):has(.background-image.ready) #background-color {
+    opacity: 0;
+}
+
+#background-media::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom,
+            rgba(0, 0, 0, calc(var(--bg-overlay) * 0.8)),
+            rgba(0, 0, 0, var(--bg-overlay)),
+            rgba(0, 0, 0, calc(var(--bg-overlay) * 0.8)));
+    z-index: var(--elevation-bg-overlay);
+    pointer-events: none;
+}
+
+#background-texture {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: var(--texture-opacity);
+    z-index: var(--elevation-bg-texture);
+}
+
+#background-wrapper[data-texture='none'] #background-texture {
+    display: none;
+}
+
+#background-wrapper[data-texture='grain'] #background-texture {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: var(--texture-size);
+}
+
+#background-wrapper[data-texture='grid'] #background-texture {
+    background-image:
+        linear-gradient(var(--texture-color) 1px, transparent 1px),
+        linear-gradient(90deg, var(--texture-color) 1px, transparent 1px);
+    background-size: var(--texture-size) var(--texture-size);
+}
+
+#background-wrapper[data-texture='lines'] #background-texture {
+    background-image: repeating-linear-gradient(0deg,
+            var(--texture-color),
+            var(--texture-color) 1px,
+            transparent 1px,
+            transparent var(--texture-size));
+}

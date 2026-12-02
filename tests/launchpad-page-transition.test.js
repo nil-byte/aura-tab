@@ -154,7 +154,10 @@ describe('Launchpad page transitions', () => {
     });
 
     it('uses dedicated non-overshooting motion tokens for normal page switches', () => {
-        const css = fs.readFileSync(`${process.cwd()}/styles/bundle.css`, 'utf8');
+        const css = [
+            fs.readFileSync(`${process.cwd()}/styles/base/tokens.css`, 'utf8'),
+            fs.readFileSync(`${process.cwd()}/styles/domains/launchpad.css`, 'utf8')
+        ].join('\n');
 
         expect(css).toContain('--launchpad-page-transition-duration: 320ms;');
         expect(css).toContain('--launchpad-page-transition-ease: var(--ease-out-strong);');

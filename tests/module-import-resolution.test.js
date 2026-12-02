@@ -102,6 +102,10 @@ describe('runtime module graph', () => {
                 ).toBe(true);
                 expect(existsSync(join(outDir, 'styles/bundle.css'))).toBe(true);
                 expect(existsSync(join(outDir, 'styles/photos.css'))).toBe(true);
+                const bundledCss = readFileSync(join(outDir, 'styles/bundle.css'), 'utf8');
+                expect(bundledCss).not.toContain('@import');
+                expect(bundledCss).toContain('--launchpad-page-transition-duration');
+                expect(bundledCss).toContain('-webkit-backdrop-filter');
                 expect(existsSync(join(outDir, 'scripts/libs/interact.min.js'))).toBe(false);
                 expect(existsSync(join(outDir, 'scripts/libs/fflate.esm.js'))).toBe(false);
             }

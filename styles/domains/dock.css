@@ -1,0 +1,683 @@
+.quicklinks-container {
+
+    --ql-icon-size: var(--ql-base-size-medium);
+    --ql-font-size: var(--text-xs);
+
+    --ql-gap: calc(var(--ql-icon-size) * var(--ql-gap-ratio));
+    --ql-icon-radius: calc(var(--ql-icon-size) * var(--ql-radius-ratio));
+
+    --ql-magnify-influence: calc(var(--ql-icon-size) * var(--ql-magnify-influence-ratio));
+
+    --dock-panel-padding-v: calc(var(--ql-icon-size) * var(--ql-padding-v-ratio));
+    --dock-panel-padding-h: calc(var(--ql-icon-size) * var(--ql-padding-h-ratio));
+    --dock-panel-radius: calc(var(--ql-icon-size) * 0.4);
+    --dock-corner-shape-fallback: 0.752;
+    --dock-panel-effective-radius: calc(
+        var(--dock-panel-radius) *
+        var(--one-if-corner-shape-supported, var(--dock-corner-shape-fallback, 1))
+    );
+
+    --dock-separator-space: calc(var(--ql-icon-size) * var(--ql-separator-gap));
+
+    --quicklinks-dock-filter: blur(var(--dock-glass-blur)) saturate(180%);
+
+    position: fixed;
+    bottom: var(--space-10);
+    left: 50%;
+    transform: translateX(-50%);
+
+    /* The glass panel is drawn by .dock-surface (clipped lens optics, specular rim). */
+    background: transparent;
+    border: none;
+    box-shadow: none;
+
+    width: auto;
+    max-width: 95vw;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: center;
+    padding: var(--dock-panel-padding-v) var(--dock-panel-padding-h);
+    gap: 0;
+
+    z-index: var(--z-dock);
+
+    opacity: 0;
+    transition:
+        opacity var(--duration-slow) var(--ease-default),
+        transform var(--duration-normal) var(--ease-spring);
+
+    height: calc(var(--ql-icon-size) + (var(--dock-panel-padding-v) * 2));
+    box-sizing: border-box;
+    /* No will-change: opacity here: it would make the container a backdrop root and hide the
+       wallpaper from .dock-surface's backdrop-filter. */
+    will-change: transform;
+
+    overflow: visible;
+}
+
+.quicklinks-container[data-position="top"] {
+    top: var(--space-10);
+    bottom: auto;
+    align-items: flex-start;
+}
+
+.quicklinks-container[data-position="top"] .quicklinks-list {
+    align-items: flex-start;
+}
+
+.quicklinks-container[data-position="top"] .quicklink-icon,
+.quicklinks-container[data-position="top"] .launchpad-btn,
+.quicklinks-container[data-position="top"] .quicklinks-add-btn { transform: none; }
+
+.quicklinks-container[data-position="top"] .quicklink-item:hover .quicklink-icon {
+    transform: none;
+    filter: brightness(1.12) drop-shadow(0 5px 12px rgba(0, 0, 0, 0.2));
+}
+
+.quicklinks-container[data-position="top"] .launchpad-btn:hover,
+.quicklinks-container[data-position="top"] .quicklinks-add-btn:hover {
+    transform: none;
+    filter: brightness(1.12);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.quicklinks-container[data-position="top"] .quicklink-item:active .quicklink-icon,
+.quicklinks-container[data-position="top"] .launchpad-btn:active,
+.quicklinks-container[data-position="top"] .quicklinks-add-btn:active { transform: none; filter: brightness(.94); }
+
+.quicklinks-container[data-position="top"] .quicklink-title {
+    top: calc(100% + var(--space-3));
+    bottom: auto;
+    transform: translateX(-50%) translateY(-6px);
+}
+
+.quicklinks-container[data-position="top"] .quicklink-item:hover .quicklink-title {
+    transform: translateX(-50%) translateY(0);
+}
+
+@media (max-width: 899px) {
+    .quicklinks-container[data-position="top"] { top: 112px; }
+}
+
+.dock-surface {
+    position: absolute;
+    inset: 0;
+    background: var(--dock-glass-bg);
+    border-radius: var(--dock-panel-effective-radius);
+    corner-shape: superellipse(1.5);
+    -webkit-backdrop-filter: var(--quicklinks-dock-filter);
+    backdrop-filter: var(--quicklinks-dock-filter);
+    /* Lift off the wallpaper, a catch-light along the top edge, and light travelling through
+       the glass glowing at the inner rim. */
+    box-shadow:
+        0 12px 32px var(--dock-glass-shadow),
+        0 2px 6px rgba(0, 0, 0, 0.10),
+        inset 0 1px 0 rgba(255, 255, 255, 0.30),
+        inset 0 10px 18px -12px rgba(255, 255, 255, 0.22),
+        inset 0 -10px 18px -12px rgba(255, 255, 255, 0.14);
+    pointer-events: none;
+    /* Below the icons, above the (transparent) container background. */
+    z-index: -1;
+}
+
+/* Specular rim: brightest where the light hits (follows the pointer along the Dock) and a fainter
+   bounce on the opposite edge. Drawn as a 1.5px ring with a mask so the inside stays clear. */
+.dock-surface::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1.5px;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background:
+        radial-gradient(90% 160% at var(--glass-light-x, 28%) 0%, var(--dock-glass-specular), transparent 60%),
+        linear-gradient(330deg, rgba(255, 255, 255, 0.40), transparent 34%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.dock-surface::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--dock-glass-border);
+    box-sizing: border-box;
+    border-radius: inherit;
+    corner-shape: inherit;
+    pointer-events: none;
+    z-index: var(--z-base);
+}
+
+.quicklinks-container.show {
+    opacity: 1;
+}
+
+.quicklinks-container.hidden {
+    display: none;
+}
+
+/* Adapt to what is behind the glass (Dock#_applyBackdropTone): denser over bright wallpapers so
+   icons keep their contrast, clearer over dark ones. */
+.quicklinks-container[data-backdrop-tone="light"] {
+    --dock-glass-bg: rgba(255, 255, 255, 0.18);
+    --dock-glass-shadow: rgba(0, 0, 0, 0.28);
+    --dock-glass-border: rgba(255, 255, 255, 0.28);
+}
+
+.quicklinks-container[data-backdrop-tone="dark"] {
+    --dock-glass-bg: rgba(255, 255, 255, 0.08);
+    --dock-glass-specular: rgba(255, 255, 255, 0.70);
+}
+
+/* Chromium: the surface shows a refracted copy of the wallpaper (dock-lens.js) instead of a
+   backdrop blur, so it can be nearly clear and bend the wallpaper at its rim. Safari keeps the
+   plain glass. */
+.quicklinks-container.has-lens {
+    --quicklinks-dock-filter: none;
+}
+
+.dock-glass-optics {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    overflow: hidden;
+    filter: saturate(160%) brightness(1.05) url(#aura-dock-lens);
+    pointer-events: none;
+}
+
+/* Tint over the refracted wallpaper. */
+.dock-glass-optics::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--dock-glass-bg);
+}
+
+/* A viewport-sized copy of the wallpaper, shifted so it lines up with the real one
+   (mirrors #background-media .background-image and its overlay). */
+.dock-glass-scene {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background-color: var(--ct-wallpaper-color, var(--solid-background));
+    will-change: transform;
+}
+
+.dock-glass-scene::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: var(--ct-wallpaper-image, none);
+    background-size: var(--ct-wallpaper-size, cover);
+    background-position: var(--ct-wallpaper-position, center);
+    background-repeat: var(--ct-wallpaper-repeat, no-repeat);
+    transform: scale(var(--scale-lift));
+    transform-origin: center;
+    /* The wallpaper's own blur plus a light frost for the glass. */
+    filter: blur(calc(var(--bg-blur) + 3px)) brightness(var(--bg-brightness));
+}
+
+.dock-glass-scene::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom,
+            rgba(0, 0, 0, calc(var(--bg-overlay) * 0.8)),
+            rgba(0, 0, 0, var(--bg-overlay)),
+            rgba(0, 0, 0, calc(var(--bg-overlay) * 0.8)));
+}
+
+.quicklinks-container.no-backdrop .dock-surface {
+    display: none;
+}
+
+.quicklinks-container[data-style="large"] {
+    --ql-icon-size: var(--ql-base-size-large);
+    --ql-font-size: var(--text-sm);
+}
+
+.quicklinks-container[data-style="small"] {
+    --ql-icon-size: var(--ql-base-size-small);
+}
+
+.quicklinks-list {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: var(--ql-gap);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    flex-shrink: 0;
+}
+
+.quicklink-item {
+    box-sizing: border-box;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    color: var(--text-primary);
+    cursor: pointer;
+    padding: 0;
+    margin: 0;
+    user-select: none;
+    -webkit-user-select: none;
+
+    --fisheye-scale: 1;
+
+    height: var(--ql-icon-size);
+
+    contain: layout style;
+}
+
+.quicklink-item:active .quicklink-icon {
+    transform: scale(calc(var(--fisheye-scale) * var(--scale-press)));
+    box-shadow: var(--shadow-press);
+    transition: transform 0.08s var(--ease-default);
+}
+
+.quicklinks-container[data-position="bottom"].magnifying .quicklink-item:hover .quicklink-icon,
+.quicklinks-container[data-position="bottom"].magnifying .launchpad-btn:hover,
+.quicklinks-container[data-position="bottom"].magnifying .quicklinks-add-btn:hover {
+    transform: none;
+    box-shadow: none;
+}
+
+.quicklinks-container.magnify-off .quicklink-item:hover .quicklink-icon,
+.quicklinks-container.magnify-off .launchpad-btn:hover,
+.quicklinks-container.magnify-off .quicklinks-add-btn:hover {
+    transform: none;
+    box-shadow: none;
+    filter: none;
+}
+
+.quicklink-icon {
+    width: var(--ql-icon-size);
+    height: var(--ql-icon-size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+
+    -webkit-mask-image: var(--ql-squircle-mask);
+    mask-image: var(--ql-squircle-mask);
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+
+    border-radius: var(--ql-icon-radius);
+    border: none;
+
+    overflow: visible;
+    box-shadow: none;
+
+    transition: transform var(--duration-fast) var(--ease-spring);
+    position: relative;
+    transform-origin: center;
+
+    will-change: transform;
+    contain: layout style;
+}
+
+.quicklink-icon::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(180deg,
+            var(--overlay-highlight) 0%,
+            transparent 40%);
+    pointer-events: none;
+    opacity: 0.6;
+    transition: opacity var(--duration-fast) var(--ease-default);
+}
+
+.quicklink-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    border-radius: inherit;
+    display: block;
+    transform-origin: center;
+}
+
+.quicklink-icon img[src=""],
+.quicklink-icon img:not([src]) {
+    display: none;
+}
+
+.quicklink-icon-fallback {
+    font-size: calc(var(--ql-icon-size) * 0.4);
+    font-weight: var(--font-semibold);
+    color: var(--text-secondary);
+    text-transform: uppercase;
+}
+
+.quicklink-title {
+    position: absolute;
+    bottom: calc(100% + var(--space-4));
+    left: 50%;
+    transform: translateX(-50%) translateY(6px);
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--ql-font-size, var(--text-xs));
+    font-weight: var(--font-medium);
+    letter-spacing: 0.01em;
+    color: var(--text-primary);
+
+    background: var(--glass-tier-1-bg);
+    border: 0.5px solid var(--glass-tier-1-border);
+    -webkit-backdrop-filter: var(--glass-filter-quicklink-title);
+    backdrop-filter: var(--glass-filter-quicklink-title);
+    border-radius: 64px;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+        opacity var(--duration-fast) var(--ease-spring),
+        transform var(--duration-fast) var(--ease-spring),
+        visibility var(--duration-fast) var(--ease-default);
+
+    box-shadow:
+        var(--shadow-elevation-2),
+        var(--shadow-glass-inset);
+    z-index: var(--z-tooltip);
+}
+
+.quicklink-title::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 15%;
+    right: 15%;
+    height: 1px;
+    background: linear-gradient(90deg,
+            transparent 0%,
+            rgba(255, 255, 255, 0.2) 50%,
+            transparent 100%);
+    border-radius: 1px;
+    pointer-events: none;
+}
+
+.quicklink-title::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -9px;
+    width: 16px;
+    height: 10px;
+    transform: translateX(-50%);
+    background: var(--glass-tier-1-bg);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    filter: drop-shadow(0 1px 0 var(--glass-tier-1-border));
+    pointer-events: none;
+    z-index: 1;
+}
+
+.launchpad-btn {
+    width: var(--ql-icon-size);
+    height: var(--ql-icon-size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg,
+            var(--overlay-highlight) 0%,
+            var(--surface-glass) 100%);
+    border: 0.5px solid var(--overlay-highlight);
+
+    -webkit-mask-image: var(--ql-squircle-mask);
+    mask-image: var(--ql-squircle-mask);
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    border-radius: var(--ql-icon-radius);
+
+    color: var(--text-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
+
+    transition: transform var(--duration-fast) var(--ease-spring);
+    box-shadow:
+        0 2px 8px rgba(0, 0, 0, 0.15),
+        0 1px 2px rgba(0, 0, 0, 0.1),
+        inset 0 1px 0 var(--border-default);
+    transform-origin: center;
+
+    will-change: transform;
+}
+
+.launchpad-btn:focus,
+.launchpad-btn:focus-visible {
+    outline: none;
+    box-shadow: none;
+    border-radius: var(--ql-icon-radius);
+}
+
+.launchpad-btn:active {
+    transform: translateY(-2px) scale(var(--scale-press));
+    box-shadow: var(--shadow-press);
+}
+
+.launchpad-btn svg {
+    width: calc(var(--ql-icon-size) * 0.375);
+    height: calc(var(--ql-icon-size) * 0.375);
+}
+
+.launchpad-btn img {
+
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.dock-separator {
+    width: 1px;
+    height: calc(var(--ql-icon-size) * 0.55);
+    background: linear-gradient(180deg,
+            transparent 0%,
+            var(--overlay-highlight) 15%,
+            rgba(255, 255, 255, 0.22) 50%,
+            var(--overlay-highlight) 85%,
+            transparent 100%);
+    margin: 0 calc(var(--dock-separator-space) * 0.35);
+    flex-shrink: 0;
+    align-self: center;
+    border-radius: 0.5px;
+}
+
+.quicklinks-add-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.quicklinks-add-btn {
+    width: var(--ql-icon-size);
+    height: var(--ql-icon-size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg,
+            var(--border-default) 0%,
+            rgba(255, 255, 255, 0.05) 100%);
+    border: 1px dashed rgba(255, 255, 255, 0.25);
+
+    -webkit-mask-image: var(--ql-squircle-mask);
+    mask-image: var(--ql-squircle-mask);
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    border-radius: var(--ql-icon-radius);
+
+    color: var(--text-quaternary);
+    cursor: pointer;
+
+    transition: transform var(--duration-fast) var(--ease-spring);
+    transform-origin: center;
+
+    will-change: transform;
+}
+
+.quicklinks-add-btn:active {
+    transform: translateY(-2px) scale(var(--scale-press));
+    box-shadow: var(--shadow-press);
+}
+
+.quicklinks-add-btn svg {
+    width: calc(var(--ql-icon-size) * 0.42);
+    height: calc(var(--ql-icon-size) * 0.42);
+    opacity: 0.6;
+}
+
+.quicklink-item:hover .quicklink-icon {
+    transform: translateY(calc(var(--ql-icon-size) * -0.2)) scale(1.06);
+    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.25)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.15)) brightness(1.03);
+}
+
+.quicklink-item:hover .quicklink-icon::after {
+    opacity: 0.8;
+}
+
+.quicklink-item:hover .quicklink-title {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+}
+
+.launchpad-btn:hover {
+    background: var(--overlay-medium);
+    color: var(--text-primary);
+    transform: translateY(calc(var(--ql-icon-size) * -0.15)) scale(1.05);
+    box-shadow:
+        0 8px 20px rgba(0, 0, 0, 0.25),
+        0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.quicklinks-add-btn:hover {
+    background: var(--surface-glass-hover);
+    border-color: rgba(255, 255, 255, 0.35);
+    border-style: solid;
+    color: var(--text-secondary);
+    transform: translateY(calc(var(--ql-icon-size) * -0.15)) scale(1.05);
+    box-shadow:
+        0 8px 20px rgba(0, 0, 0, 0.25),
+        0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.quicklinks-add-btn:hover svg {
+    opacity: 0.9;
+}
+
+
+@keyframes dock-bounce {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    30% {
+        transform: translateY(-30px);
+    }
+
+    50% {
+        transform: translateY(0);
+    }
+
+    70% {
+        transform: translateY(-15px);
+    }
+
+    85% {
+        transform: translateY(0);
+    }
+}
+
+.quicklink-item.bouncing .quicklink-icon {
+    animation: dock-bounce 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+.quicklinks-list.in-drag {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.quicklink-item.sortable-fallback {
+
+    will-change: transform, left, top;
+
+    contain: layout style;
+}
+
+.quicklink-item.sortable-fallback .quicklink-icon {
+
+    transform: scale(var(--scale-lift));
+
+    filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.4)) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.3));
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+    transition: none !important;
+
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    -webkit-mask-position: center;
+    mask-position: center;
+    transform-origin: center;
+}
+
+.quicklink-item.sortable-fallback .quicklink-icon-fallback {
+
+    width: var(--ql-icon-size);
+    height: var(--ql-icon-size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: var(--surface-glass) !important;
+    border-radius: var(--radius-md);
+
+    box-shadow: var(--shadow-lift);
+}
+
+.quicklink-item.sortable-fallback .quicklink-title {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    transition: none !important;
+}
+
+.quicklinks-list.in-drag .quicklink-item:not(.sortable-fallback):not(.sortable-ghost):not(.sortable-chosen) {
+    transition: transform var(--duration-sortable) var(--ease-spring) !important;
+}
+
+.quicklinks-list.in-drag .quicklink-item:not(.sortable-fallback):hover {
+    transform: none !important;
+}

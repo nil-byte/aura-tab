@@ -1,0 +1,137 @@
+.layout-container {
+    width: min(100% - var(--space-12), 720px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding: var(--space-6);
+    position: absolute;
+    left: 50%;
+    top: 50%;
+
+    transform: translate(-50%, -50%);
+
+    transition: transform var(--duration-normal) var(--ease-spring);
+    will-change: transform;
+}
+
+.layout-container.search-active {
+
+    transform: translate(-50%, calc(-50% - 12vh));
+}
+
+.clock-container {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin-bottom: 0;
+
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    position: relative;
+}
+
+.clock-wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    background: transparent;
+    padding: var(--space-3) var(--space-10);
+    transition: transform var(--transition-normal);
+}
+
+/* Display time: tabular figures keep columns stable; body copy stays system UI for CJK. */
+.clock {
+    font-family: var(--font-display);
+    font-size: var(--text-clock);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--text-primary);
+    user-select: none;
+    cursor: default;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum", "ss01";
+    text-align: center;
+    line-height: 1;
+    margin-bottom: 0;
+
+    text-shadow:
+        0 0 1px rgba(255, 255, 255, 0.5),
+        0 1px 2px var(--shadow-color-light),
+        0 4px 12px rgba(0, 0, 0, 0.12),
+        0 8px 24px rgba(0, 0, 0, 0.1);
+
+    filter:
+        drop-shadow(0 0 60px var(--surface-glass)) drop-shadow(0 0 120px rgba(255, 255, 255, 0.04));
+
+    transition:
+        transform var(--duration-normal) var(--ease-spring),
+        filter var(--duration-slow) var(--ease-default);
+}
+
+.date {
+    font-family: var(--font-system);
+    font-size: var(--text-xl);
+    font-weight: var(--font-medium);
+    color: var(--text-primary);
+    opacity: 0.6;
+    user-select: none;
+    cursor: pointer;
+    text-align: center;
+    letter-spacing: 0.02em;
+    text-wrap: balance;
+    max-width: 34em;
+
+    text-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.1),
+        0 4px 12px var(--shadow-color-light);
+
+    transition:
+        transform var(--duration-normal) var(--ease-spring),
+        opacity var(--duration-normal) var(--ease-default);
+}
+
+.clock-wrapper:hover {
+    transform: translateY(-2px);
+}
+
+.clock:hover {
+    filter:
+        drop-shadow(0 0 80px var(--border-default)) drop-shadow(0 0 140px rgba(255, 255, 255, 0.06));
+}
+
+.date:hover {
+    opacity: 0.8;
+    transform: translateY(-3px);
+}
+
+
+.date-switch {
+    animation: dateSwitch var(--duration-normal) var(--ease-default);
+}
+
+@keyframes dateSwitch {
+    0% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+
+    50% {
+        transform: translateY(-10px);
+        opacity: 0;
+    }
+
+    51% {
+        transform: translateY(10px);
+        opacity: 0;
+    }
+
+    100% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}

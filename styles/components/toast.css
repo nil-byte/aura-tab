@@ -1,0 +1,178 @@
+.toast-container {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--space-10) + 90px);
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--space-2);
+    z-index: var(--z-toast);
+    pointer-events: none;
+
+    width: max-content;
+    max-width: min(90vw, 360px);
+}
+
+.toast {
+    --toast-accent: var(--accent-primary);
+    /* Flat system/snackbar: solid panel + leading semantic stripe (no glass / full-card tint) */
+    --toast-base: rgba(20, 21, 26, 0.98);
+    --toast-leading-w: 3px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    max-width: min(85vw, 360px);
+    min-height: 40px;
+    /* Optical balance: extra inline-end vs. leading stripe + icon (avoid text feeling hugged to the right) */
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+    box-sizing: border-box;
+
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-left: var(--toast-leading-w) solid var(--toast-accent);
+    background: var(--toast-base);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+
+    color: rgba(255, 255, 255, 0.92);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    font-family: var(--font-system);
+    letter-spacing: 0.015em;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+
+    opacity: 0;
+    transform: translateY(8px);
+
+    transition:
+        opacity 200ms var(--ease-out-strong),
+        transform 240ms var(--ease-out-strong);
+
+    pointer-events: auto;
+    cursor: default;
+}
+
+.toast-success {
+    --toast-accent: var(--color-green);
+}
+
+.toast-error {
+    --toast-accent: var(--color-red);
+}
+
+.toast-warning {
+    --toast-accent: var(--color-orange);
+}
+
+.toast-info {
+    --toast-accent: var(--accent-primary);
+}
+
+.toast-content {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 1;
+    min-width: 0;
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.toast:not(.show) {
+    transition:
+        opacity 160ms var(--ease-out-strong),
+        transform 200ms var(--ease-out-strong);
+}
+
+.toast-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 0;
+    color: var(--toast-accent);
+    background: transparent;
+
+    animation: toast-icon-appear 180ms var(--ease-out-strong) forwards;
+}
+
+@keyframes toast-icon-appear {
+    0% {
+        opacity: 0;
+    }
+
+    100% {
+        opacity: 1;
+    }
+}
+
+.toast-icon svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: inherit;
+    stroke: currentColor;
+}
+
+.toast-text {
+    flex: 1;
+    min-width: 0;
+    padding: 2px 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    text-wrap: pretty;
+    white-space: normal;
+    color: rgba(255, 255, 255, 0.93);
+}
+
+.toast-action {
+    flex-shrink: 0;
+    align-self: center;
+    margin-left: 0;
+    padding: 6px var(--space-2);
+    min-height: 32px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: transparent;
+    color: var(--toast-accent);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+        background-color var(--duration-fast) var(--ease-default),
+        transform var(--duration-fast) var(--ease-default);
+}
+
+.toast-action:active {
+    transform: scale(var(--scale-press));
+}
+
+/* Stacked toasts: depth via opacity only (flat, no deck scale) */
+.toast-container .toast:nth-child(n+2) {
+    opacity: 0.88;
+}
+
+.toast-container .toast:nth-child(n+3) {
+    opacity: 0.78;
+}
+
+.toast-action:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.toast-action:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--toast-accent) 65%, transparent);
+    outline-offset: 2px;
+}

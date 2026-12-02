@@ -1,0 +1,347 @@
+:root {
+
+    /*
+     * Color roles (redesign-skill): treat --accent-primary as the only brand accent on main UI.
+     * Semantic colors below are for status / destructive / success — keep usage small and local.
+     */
+    --color-white: #FFFFFF;
+    --color-blue: #0A84FF;
+    --accent-primary: var(--color-blue);
+    --color-green: #30D158;
+    --color-red: #FF453A;
+    --color-orange: #FF9F0A;
+    --color-pink: #FF375F;
+
+    --color-gray-6: #1C1C1E;
+
+    --text-primary: #FFFFFF;
+    --text-secondary: rgba(255, 255, 255, 0.7);
+    --text-tertiary: rgba(255, 255, 255, 0.5);
+    --text-quaternary: rgba(255, 255, 255, 0.3);
+
+
+    --bg-primary: rgba(28, 28, 30, 0.8);
+
+    --surface-glass: rgb(255 255 255 / 0.08);
+    --surface-glass-hover: rgba(255, 255, 255, 0.12);
+
+    --overlay-highlight: rgb(255 255 255 / 0.15);
+    --overlay-medium: rgba(255, 255, 255, 0.2);
+
+    --border-subtle: rgba(255, 255, 255, 0.06);
+    --border-default: rgb(255 255 255 / 0.1);
+
+    /* Cool-tinted shadows (read as depth on dark navy UI, not flat gray-black) */
+
+    --font-system: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+    --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+
+    --text-2xs: 9px;
+    --text-xs: 11px;
+    --text-sm: 13px;
+    --text-base: 15px;
+    --text-input-safe: 16px;
+
+    --text-lg: 17px;
+    --text-xl: 20px;
+    --text-2xl: 24px;
+    --text-3xl: 28px;
+    --text-clock: 120px;
+
+    --font-regular: 400;
+    --font-medium: 500;
+    --font-semibold: 600;
+    --font-bold: 700;
+
+    --leading-snug: 1.25;
+    --leading-normal: 1.5;
+    --leading-relaxed: 1.625;
+
+    --tracking-tight: -0.02em;
+    --tracking-caps: 0.04em;
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-7: 28px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+    --space-16: 64px;
+
+    --radius-2xs: 2px;
+    --radius-xs: 4px;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+    --radius-2xl: 24px;
+    --radius-full: 9999px;
+
+    --radius-button: 20px;
+
+    --radius-input: 12px;
+
+
+    --shadow-color-light: rgb(8 14 32 / 0.1);
+    --shadow-color-medium: rgba(6, 12, 28, 0.2);
+    --shadow-color-heavy: rgba(4, 10, 24, 0.32);
+    --shadow-color-deep: rgba(2, 8, 22, 0.42);
+
+    --shadow-outline: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+
+    --shadow-elevation-1:
+        var(--shadow-outline),
+        0 1px 2px var(--shadow-color-light),
+        0 2px 4px var(--shadow-color-light);
+
+    --shadow-elevation-2:
+        var(--shadow-outline),
+        0 2px 4px var(--shadow-color-light),
+        0 4px 12px var(--shadow-color-medium),
+        0 8px 24px var(--shadow-color-light);
+
+    --shadow-elevation-3:
+        var(--shadow-outline),
+        0 4px 8px var(--shadow-color-light),
+        0 8px 24px var(--shadow-color-medium),
+        0 16px 48px var(--shadow-color-light);
+
+    --shadow-elevation-4:
+        var(--shadow-outline),
+        0 8px 16px var(--shadow-color-medium),
+        0 16px 48px var(--shadow-color-heavy),
+        0 24px 72px var(--shadow-color-medium);
+
+    --shadow-elevation-5:
+        var(--shadow-outline),
+        0 12px 32px var(--shadow-color-heavy),
+        0 24px 80px var(--shadow-color-deep);
+
+    --shadow-glass-inset:
+        inset 0 1px 0 var(--overlay-highlight),
+        inset 0 -0.5px 0 rgba(0, 0, 0, 0.03);
+
+    --shadow-panel: var(--shadow-elevation-5);
+
+    --shadow-focus: 0 0 0 3px rgba(10, 132, 255, 0.25);
+
+    --shadow-lift:
+        0 8px 20px rgba(0, 0, 0, 0.20),
+        0 4px 8px rgba(0, 0, 0, 0.12);
+    --shadow-press:
+        0 2px 4px rgba(0, 0, 0, 0.12),
+        0 1px 2px var(--shadow-color-light);
+
+    --blur-2xs: 4px;
+    --blur-sm: 16px;
+    --blur-md: 24px;
+    --blur-xl: 40px;
+    --blur-2xl: 48px;
+
+    --glass-saturate: 180%;
+    --glass-filter-blur-xl: blur(var(--blur-xl)) saturate(var(--glass-saturate));
+    --glass-filter-quicklink-title: blur(var(--blur-md)) saturate(var(--glass-saturate));
+    --glass-filter-launchpad-search: blur(var(--blur-sm)) saturate(150%);
+    --glass-filter-quicklink-menu: blur(var(--blur-2xl)) saturate(var(--glass-saturate)) brightness(var(--glass-brightness-hover));
+    --glass-brightness: 1.02;
+    --glass-brightness-hover: 1.05;
+    --glass-brightness-dimmed: 0.7;
+
+    --glass-tier-1-bg: rgba(255, 255, 255, 0.04);
+    --glass-tier-1-border: var(--surface-glass);
+
+    --glass-tier-2-bg: rgba(255, 255, 255, 0.06);
+    --glass-tier-2-bg-hover: rgba(255, 255, 255, 0.10);
+    --glass-tier-2-bg-active: rgba(255, 255, 255, 0.14);
+    --glass-tier-2-border: rgba(255, 255, 255, 0.12);
+    --glass-tier-2-border-hover: rgba(255, 255, 255, 0.18);
+    --glass-tier-2-blur: var(--blur-md);
+
+    --glass-tier-3-bg: var(--surface-glass);
+    --glass-tier-3-bg-hover: rgba(255, 255, 255, 0.12);
+    --glass-tier-3-bg-focus: rgba(255, 255, 255, 0.14);
+    --glass-tier-3-border: rgba(255, 255, 255, 0.12);
+    --glass-tier-3-border-hover: rgba(255, 255, 255, 0.16);
+    --glass-tier-3-border-focus: rgba(255, 255, 255, 0.20);
+    --launchpad-search-bg-rest: var(--glass-tier-3-bg-hover);
+    --launchpad-search-bg-focus: var(--glass-tier-3-bg-focus);
+    --launchpad-search-border-rest: var(--glass-tier-3-border);
+    --launchpad-search-border-focus: var(--glass-tier-3-border-focus);
+
+    --glass-tier-4-bg: rgba(255, 255, 255, 0.10);
+    --glass-tier-4-border: rgba(255, 255, 255, 0.14);
+
+    --glass-tier-5-bg: rgba(28, 28, 30, 0.88);
+    --glass-tier-5-border: var(--surface-glass);
+    --glass-tier-5-blur: var(--blur-2xl);
+
+
+    --duration-fast: 150ms;
+    --duration-normal: 250ms;
+    --duration-slow: 400ms;
+    --duration-slower: 600ms;
+    --duration-pulse: 1000ms;
+    --duration-sortable: 200ms;
+
+    --ease-default: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    --ease-out: cubic-bezier(0, 0, 0.2, 1);
+    --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+    --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.1);
+
+
+    --ease-spring-gentle: cubic-bezier(0.25, 1, 0.5, 1);
+
+
+    --ease-sortable: var(--ease-spring-gentle);
+
+    /* Strong ease-out for interactive UI (design-engineering convention) */
+    --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+
+    --launchpad-page-transition-duration: 320ms;
+    --launchpad-page-transition-ease: var(--ease-out-strong);
+    --launchpad-page-inactive-scale: 0.985;
+    --launchpad-page-inactive-opacity: 0.92;
+
+    /* Press feedback: keep within ~0.95–0.98; decorative entrances use --scale-overlay-initial */
+    --scale-lift: 1.06;
+    --scale-lift-subtle: 1.03;
+    --scale-press: 0.96;
+    --scale-press-subtle: 0.97;
+    --scale-overlay-initial: 0.92;
+    --scale-drag: 1.12;
+    --scale-pressed: 0.97;
+
+    --opacity-disabled: 0.4;
+    --opacity-hover: 0.8;
+
+    --transition-fast: var(--duration-fast) var(--ease-default);
+    --transition-normal: var(--duration-normal) var(--ease-default);
+
+    --elevation-bg-wrapper: -1;
+
+    --elevation-bg-media: 0;
+
+    --elevation-bg-overlay: 1;
+
+    --elevation-bg-texture: 2;
+
+    --elevation-base: 0;
+
+    --z-layer-1: 1;
+    --z-layer-2: 2;
+
+    --elevation-raised: 10;
+    --elevation-dock: 300;
+    --elevation-overlay: 400;
+    --elevation-modal: 500;
+    --elevation-tooltip: 700;
+    --elevation-drag-mirror: 900;
+    --elevation-context-menu: 950;
+    --elevation-max: 1000;
+
+    --z-base: var(--elevation-base);
+    --z-fixed: var(--elevation-dock);
+    --z-modal: var(--elevation-modal);
+    --z-tooltip: var(--elevation-tooltip);
+    --z-drag-mirror: var(--elevation-drag-mirror);
+    --z-context-menu: var(--elevation-context-menu);
+    --z-toast: var(--elevation-max);
+    --z-dock: var(--elevation-dock);
+    --z-launchpad: var(--elevation-overlay);
+    --z-raised: var(--elevation-raised);
+    --z-settings-overlay: var(--elevation-overlay);
+
+    --z-window-viewer: 50;
+    --z-window-controls: 200;
+
+
+    --z-viewer-content: 1;
+
+    --z-viewer-loading: 2;
+
+    --z-viewer-panel: 9;
+
+    --z-viewer-toolbar: 10;
+
+    --z-viewer-close: 20;
+
+    --icon-md: 20px;
+
+
+
+    --bg-blur: 0px;
+    --bg-brightness: 1;
+    --bg-overlay: 0.3;
+    --bg-fade-in: 400ms;
+    --bg-startup-fade-in: 120ms;
+
+    --solid-background: #1a1a2e;
+
+    --texture-opacity: 0.1;
+    --texture-size: 30px;
+    --texture-color: #ffffff;
+
+    /* Liquid glass: fairly clear (light blur) so the rim's refraction reads, lit from the top. */
+    --dock-glass-bg: rgba(255, 255, 255, 0.11);
+    --dock-glass-border: rgba(255, 255, 255, 0.16);
+    --dock-glass-blur: 12px;
+    --dock-glass-specular: rgba(255, 255, 255, 0.85);
+    --dock-glass-shadow: rgba(0, 0, 0, 0.20);
+
+    --ql-base-size-small: 36px;
+    --ql-base-size-medium: 48px;
+    --ql-base-size-large: 56px;
+
+    --ql-gap-ratio: 0.22;
+
+    --ql-padding-v-ratio: 0.25;
+
+    --ql-padding-h-ratio: 0.25;
+
+    --ql-radius-ratio: 0.22;
+
+    --ql-separator-gap: 0.32;
+
+    --ql-magnify-influence-ratio: 5.0;
+
+    --ql-magnify-scale-max: 1.35;
+
+    --ql-magnify-lift-ratio: 0.15;
+
+    --ql-squircle-mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M 225,0 C 101,0 0,101 0,225 L 0,799 C 0,923 101,1024 225,1024 L 799,1024 C 923,1024 1024,923 1024,799 L 1024,225 C 1024,101 923,0 799,0 Z' fill='black'/%3E%3C/svg%3E");
+
+    --spotlight-glass-bg: var(--glass-tier-3-bg);
+    --spotlight-glass-bg-hover: var(--glass-tier-3-bg-hover);
+    --spotlight-glass-bg-focus: var(--glass-tier-3-bg-focus);
+    --spotlight-glass-border: var(--glass-tier-3-border);
+    --spotlight-glass-border-hover: var(--glass-tier-3-border-hover);
+    --spotlight-glass-border-focus: var(--glass-tier-3-border-focus);
+    --spotlight-glass-blur: var(--blur-2xl);
+    --spotlight-glass-saturate: var(--glass-saturate);
+    --spotlight-glass-radius: var(--radius-xl);
+
+    --spotlight-height: 58px;
+    --spotlight-icon-size: 20px;
+    --spotlight-glow-color: var(--surface-glass);
+    --spotlight-glow-size: 80px;
+
+    --ct-wallpaper-image: none;
+    --ct-wallpaper-size: cover;
+    --ct-wallpaper-position: center;
+    --ct-wallpaper-repeat: no-repeat;
+    --ct-wallpaper-color: var(--solid-background);
+
+    --ct-glass-overflow: 64px;
+    --ct-glass-scale-compensate: 1.08;
+}
+
+@supports (corner-shape: superellipse(2)) {
+    :root {
+        --one-if-corner-shape-supported: 1;
+    }
+}

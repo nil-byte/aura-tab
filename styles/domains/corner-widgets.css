@@ -1,0 +1,257 @@
+.corner-zone {
+    position: fixed;
+    z-index: var(--z-fixed);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.corner-zone .refresh-bg-btn,
+.corner-zone .settings-btn,
+.corner-zone .search-toggle-btn,
+.corner-zone .photo-info {
+    opacity: 0;
+    transform: scale(0.9);
+    pointer-events: none;
+    transition:
+        opacity var(--duration-normal) var(--ease-out),
+        transform var(--duration-normal) var(--ease-spring);
+}
+
+.corner-zone:hover .refresh-bg-btn,
+.corner-zone:hover .settings-btn,
+.corner-zone:hover .search-toggle-btn,
+.corner-zone:hover .photo-info {
+    opacity: 0.7;
+    transform: scale(1);
+    pointer-events: auto;
+}
+
+.corner-zone.always-visible .refresh-bg-btn,
+.corner-zone.always-visible .settings-btn,
+.corner-zone.always-visible .search-toggle-btn,
+.corner-zone.always-visible .photo-info {
+    opacity: 0.7;
+    transform: scale(1);
+    pointer-events: auto;
+}
+
+.corner-zone:hover .refresh-bg-btn:hover,
+.corner-zone:hover .settings-btn:hover,
+.corner-zone:hover .search-toggle-btn:hover {
+    opacity: 1;
+    transform: scale(var(--scale-lift));
+}
+
+.corner-zone.always-visible .refresh-bg-btn:hover,
+.corner-zone.always-visible .settings-btn:hover,
+.corner-zone.always-visible .search-toggle-btn:hover {
+    opacity: 1;
+    transform: scale(var(--scale-lift));
+}
+
+
+.corner-zone.disabled {
+    pointer-events: none;
+}
+
+.corner-zone.disabled .refresh-bg-btn,
+.corner-zone.disabled .settings-btn,
+.corner-zone.disabled .search-toggle-btn,
+.corner-zone.disabled .photo-info {
+    display: none;
+}
+
+.corner-top-left {
+    top: 0;
+    left: 0;
+    padding: var(--space-8);
+    padding-right: var(--space-16);
+    padding-bottom: var(--space-16);
+}
+
+.corner-top-right {
+    top: 0;
+    right: 0;
+    padding: var(--space-8);
+    padding-left: var(--space-16);
+    padding-bottom: var(--space-16);
+}
+
+.corner-bottom-left {
+    bottom: 0;
+    left: 0;
+    padding: var(--space-8);
+    padding-right: var(--space-16);
+    padding-top: var(--space-16);
+}
+
+.corner-bottom-right {
+    bottom: 0;
+    right: 0;
+    padding: var(--space-8);
+    padding-left: var(--space-16);
+    padding-top: var(--space-16);
+}
+
+.corner-zone .refresh-bg-btn,
+.corner-zone .settings-btn,
+.corner-zone .search-toggle-btn {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+}
+
+.photo-info {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-full);
+
+    background: var(--glass-tier-2-bg);
+    -webkit-backdrop-filter: var(--glass-filter-blur-xl);
+    backdrop-filter: var(--glass-filter-blur-xl);
+    border: 0.5px solid var(--glass-tier-2-border);
+
+    box-shadow:
+        var(--shadow-elevation-1),
+        var(--shadow-glass-inset);
+}
+
+.photo-info.hidden {
+    display: none;
+}
+
+.corner-top-right.disabled .photo-info {
+    display: none;
+}
+
+.photo-author {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-primary);
+    text-decoration: none;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    opacity: 0.85;
+    transition: opacity var(--duration-fast) var(--ease-default);
+    white-space: nowrap;
+    max-width: 200px;
+}
+
+.photo-author:hover {
+    opacity: 1;
+}
+
+.download-bg-btn:hover {
+    opacity: 1;
+    background: var(--overlay-medium);
+    transform: scale(var(--scale-lift));
+}
+
+.favorite-bg-btn:hover {
+    opacity: 1;
+    background: var(--overlay-medium);
+    transform: scale(var(--scale-lift));
+}
+
+
+.photo-author:not([href]) {
+    pointer-events: none;
+    cursor: default;
+}
+
+.photo-author .author-prefix {
+    opacity: 0.7;
+    font-weight: var(--font-regular);
+}
+
+.photo-author .author-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.download-bg-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-full);
+    border: none;
+    background: var(--surface-glass-hover);
+    color: var(--text-primary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.85;
+    transition:
+        opacity var(--duration-fast) var(--ease-default),
+        transform var(--duration-fast) var(--ease-spring),
+        background-color var(--duration-fast) var(--ease-default);
+}
+
+.download-bg-btn:active {
+    transform: scale(var(--scale-press));
+}
+
+.download-bg-btn.downloading svg {
+    animation: downloadPulse var(--duration-pulse) var(--ease-in-out) infinite;
+}
+
+@keyframes downloadPulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.4;
+    }
+}
+
+.favorite-bg-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-full);
+    border: none;
+    background: var(--surface-glass-hover);
+    color: var(--text-primary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.85;
+    transition:
+        opacity var(--duration-fast) var(--ease-default),
+        transform var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-default),
+        color var(--duration-fast) var(--ease-default);
+}
+
+.favorite-bg-btn:active {
+    transform: scale(var(--scale-press));
+}
+
+.favorite-bg-btn.is-favorited {
+    color: var(--color-red);
+}
+
+.favorite-bg-btn.favoriting {
+    animation: favorite-pulse 400ms var(--ease-out) both;
+}
+
+@keyframes favorite-pulse {
+    0% {
+        transform: scale(1);
+    }
+    40% {
+        transform: scale(1.25);
+    }
+    100% {
+        transform: scale(1);
+    }
+}

@@ -4,11 +4,25 @@
 //   node tools/build.mjs --target chrome
 //   node tools/build.mjs --target safari
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as esbuild } from 'esbuild';
+import { bundleAsync as bundleCss } from 'lightningcss';
+
+const CSS_TARGETS = { chrome: 120 << 16, safari: 17 << 16 };
+
+async function buildCssEntry(srcRel, outDir) {
+    const { code } = await bundleCss({
+        filename: join(ROOT, srcRel),
+        minify: true,
+        targets: CSS_TARGETS
+    });
+    const outPath = join(outDir, srcRel);
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, code);
+}
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TARGET_FILE = join(ROOT, 'scripts/platform/target.js');
@@ -232,13 +246,8 @@ export async function build(target, { outDir = join(ROOT, 'dist', target) } = {}
             minify: true,
             logLevel: 'silent'
         }),
-        esbuild({
-            entryPoints: [join(ROOT, 'styles/bundle.css'), join(ROOT, 'styles/photos.css')],
-            outdir: join(outDir, 'styles'),
-            bundle: false,
-            minify: true,
-            logLevel: 'silent'
-        })
+        buildCssEntry('styles/bundle.css', outDir),
+        buildCssEntry('styles/photos.css', outDir)
     ]);
 
     return outDir;
