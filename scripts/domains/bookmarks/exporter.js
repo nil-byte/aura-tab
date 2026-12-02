@@ -25,7 +25,7 @@ class LinkExporter {
     exportAsJson() {
         const pages = store.pages.map((items, index) => ({
             name: `Page ${index + 1}`,
-            items: items.map(item => ({
+            items: items.map((item) => ({
                 title: item.title || '',
                 url: item.url || '',
                 icon: item.icon || ''
@@ -93,11 +93,13 @@ class LinkExporter {
         store.pages.forEach((items, pageIndex) => {
             const pageName = `Page ${pageIndex + 1}`;
             for (const item of items) {
-                lines.push([
-                    this._escapeCsv(pageName),
-                    this._escapeCsv(item.title || ''),
-                    this._escapeCsv(item.url || '')
-                ].join(','));
+                lines.push(
+                    [
+                        this._escapeCsv(pageName),
+                        this._escapeCsv(item.title || ''),
+                        this._escapeCsv(item.url || '')
+                    ].join(',')
+                );
             }
         });
 
@@ -157,7 +159,12 @@ class LinkExporter {
     _escapeCsv(str) {
         if (!str) return '""';
         const escaped = String(str).replace(/"/g, '""');
-        if (escaped.includes(',') || escaped.includes('"') || escaped.includes('\n') || escaped.includes('\r')) {
+        if (
+            escaped.includes(',') ||
+            escaped.includes('"') ||
+            escaped.includes('\n') ||
+            escaped.includes('\r')
+        ) {
             return `"${escaped}"`;
         }
         return escaped;
@@ -165,4 +172,3 @@ class LinkExporter {
 }
 
 export const linkExporter = new LinkExporter();
-

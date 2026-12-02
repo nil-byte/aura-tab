@@ -32,9 +32,10 @@ import { IS_SAFARI, PLATFORM } from './target.js';
 
 // Safari stores settings as sharded documents behind a legacy-key facade.
 // Chrome keeps its original flat key layout, so its storage areas pass through untouched.
-const api = (IS_SAFARI
-    ? globalThis.browser || globalThis.chrome
-    : globalThis.chrome || globalThis.browser) || null;
+const api =
+    (IS_SAFARI
+        ? globalThis.browser || globalThis.chrome
+        : globalThis.chrome || globalThis.browser) || null;
 if (!api) {
     throw new Error('Aura Tab requires a browser extension runtime');
 }
@@ -54,10 +55,14 @@ async function fetchFaviconResource(url, { accept, contentTypePattern }) {
         throw new Error('favicon_resource_invalid_url');
     }
 
-    const response = await fetchWithTimeout(url, {
-        credentials: 'omit',
-        headers: { Accept: accept }
-    }, FAVICON_FETCH_TIMEOUT_MS);
+    const response = await fetchWithTimeout(
+        url,
+        {
+            credentials: 'omit',
+            headers: { Accept: accept }
+        },
+        FAVICON_FETCH_TIMEOUT_MS
+    );
     if (!response.ok) {
         throw new Error(`favicon_resource_fetch_failed:${response.status}`);
     }
@@ -95,22 +100,15 @@ function cloneValue(value) {
 }
 
 async function translateSyncDocChangeWithCurrentDocs(rawSyncArea, rawChanges) {
-    const touched = SYNC_MANAGED_DOC_KEYS.some((key) =>
-        Object.hasOwn(rawChanges, key)
-    );
+    const touched = SYNC_MANAGED_DOC_KEYS.some((key) => Object.hasOwn(rawChanges, key));
     if (!touched) return {};
     if (!rawSyncArea) return translateSyncDocChange(rawChanges);
 
     const defaults = getDefaultSyncDocs();
-    const request = Object.fromEntries(
-        SYNC_MANAGED_DOC_KEYS.map((key) => [key, defaults[key]])
-    );
+    const request = Object.fromEntries(SYNC_MANAGED_DOC_KEYS.map((key) => [key, defaults[key]]));
     const currentRaw = await rawSyncArea.get(request);
     const currentDocs = Object.fromEntries(
-        SYNC_MANAGED_DOC_KEYS.map((key) => [
-            key,
-            currentRaw?.[key] ?? defaults[key]
-        ])
+        SYNC_MANAGED_DOC_KEYS.map((key) => [key, currentRaw?.[key] ?? defaults[key]])
     );
     const completeChanges = Object.fromEntries(
         SYNC_MANAGED_DOC_KEYS.map((key) => {
@@ -128,13 +126,9 @@ async function translateSyncDocChangeWithCurrentDocs(rawSyncArea, rawChanges) {
                 key,
                 {
                     oldValue:
-                        typeof change.oldValue === 'undefined'
-                            ? defaults[key]
-                            : change.oldValue,
+                        typeof change.oldValue === 'undefined' ? defaults[key] : change.oldValue,
                     newValue:
-                        typeof change.newValue === 'undefined'
-                            ? defaults[key]
-                            : change.newValue
+                        typeof change.newValue === 'undefined' ? defaults[key] : change.newValue
                 }
             ];
         })
@@ -165,28 +159,21 @@ function createManagedSyncArea(rawArea) {
         const rawDocs = await rawArea.get({
             [SYNC_DOC_KEYS.appSettings]: defaults[SYNC_DOC_KEYS.appSettings],
             [SYNC_DOC_KEYS.cloudConfig]: defaults[SYNC_DOC_KEYS.cloudConfig],
-            [SYNC_DOC_KEYS.quicklinksLayout]:
-                defaults[SYNC_DOC_KEYS.quicklinksLayout]
+            [SYNC_DOC_KEYS.quicklinksLayout]: defaults[SYNC_DOC_KEYS.quicklinksLayout]
         });
         return {
             [SYNC_DOC_KEYS.appSettings]:
-                rawDocs[SYNC_DOC_KEYS.appSettings] ??
-                defaults[SYNC_DOC_KEYS.appSettings],
+                rawDocs[SYNC_DOC_KEYS.appSettings] ?? defaults[SYNC_DOC_KEYS.appSettings],
             [SYNC_DOC_KEYS.cloudConfig]:
-                rawDocs[SYNC_DOC_KEYS.cloudConfig] ??
-                defaults[SYNC_DOC_KEYS.cloudConfig],
+                rawDocs[SYNC_DOC_KEYS.cloudConfig] ?? defaults[SYNC_DOC_KEYS.cloudConfig],
             [SYNC_DOC_KEYS.quicklinksLayout]:
-                rawDocs[SYNC_DOC_KEYS.quicklinksLayout] ??
-                defaults[SYNC_DOC_KEYS.quicklinksLayout]
+                rawDocs[SYNC_DOC_KEYS.quicklinksLayout] ?? defaults[SYNC_DOC_KEYS.quicklinksLayout]
         };
     }
 
     async function get(request) {
         if (request === null) {
-            const [rawAll, managedDocs] = await Promise.all([
-                rawArea.get(null),
-                loadManagedDocs()
-            ]);
+            const [rawAll, managedDocs] = await Promise.all([rawArea.get(null), loadManagedDocs()]);
             const out = { ...rawAll };
             for (const key of SYNC_MANAGED_DOC_KEYS) {
                 delete out[key];
@@ -201,8 +188,8 @@ function createManagedSyncArea(rawArea) {
             typeof request === 'string'
                 ? [request]
                 : Array.isArray(request)
-                    ? request
-                    : Object.keys(request || {});
+                  ? request
+                  : Object.keys(request || {});
         const managedKeys = wantedKeys.filter((key) => isManagedSyncKey(key));
         const passthroughKeys = wantedKeys.filter((key) => !isManagedSyncKey(key));
 
@@ -213,13 +200,10 @@ function createManagedSyncArea(rawArea) {
                     pickRequestedValues(
                         buildVirtualSyncSnapshot(docs),
                         typeof request === 'object' && !Array.isArray(request)
-                            ? Object.fromEntries(
-                                managedKeys.map((key) => [key, request[key]])
-                            )
-                            : managedKeys.length === 1 &&
-                                typeof request === 'string'
-                                ? managedKeys[0]
-                                : managedKeys
+                            ? Object.fromEntries(managedKeys.map((key) => [key, request[key]]))
+                            : managedKeys.length === 1 && typeof request === 'string'
+                              ? managedKeys[0]
+                              : managedKeys
                     )
                 )
             );
@@ -229,10 +213,8 @@ function createManagedSyncArea(rawArea) {
                 typeof request === 'string'
                     ? request
                     : Array.isArray(request)
-                        ? passthroughKeys
-                        : Object.fromEntries(
-                            passthroughKeys.map((key) => [key, request[key]])
-                        );
+                      ? passthroughKeys
+                      : Object.fromEntries(passthroughKeys.map((key) => [key, request[key]]));
             tasks.push(rawArea.get(passthroughRequest));
         }
 
@@ -253,12 +235,9 @@ function createManagedSyncArea(rawArea) {
         if (Object.keys(managedPatch).length > 0) {
             const currentDocs = await loadManagedDocs();
             const nextDocs = applyLegacySyncPatch(currentDocs, managedPatch);
-            updates[SYNC_DOC_KEYS.appSettings] =
-                nextDocs[SYNC_DOC_KEYS.appSettings];
-            updates[SYNC_DOC_KEYS.cloudConfig] =
-                nextDocs[SYNC_DOC_KEYS.cloudConfig];
-            updates[SYNC_DOC_KEYS.quicklinksLayout] =
-                nextDocs[SYNC_DOC_KEYS.quicklinksLayout];
+            updates[SYNC_DOC_KEYS.appSettings] = nextDocs[SYNC_DOC_KEYS.appSettings];
+            updates[SYNC_DOC_KEYS.cloudConfig] = nextDocs[SYNC_DOC_KEYS.cloudConfig];
+            updates[SYNC_DOC_KEYS.quicklinksLayout] = nextDocs[SYNC_DOC_KEYS.quicklinksLayout];
         }
 
         if (Object.keys(updates).length === 0) return;
@@ -286,9 +265,7 @@ function createManagedSyncArea(rawArea) {
                     resets[key] = cloneValue(APP_SETTINGS_DEFAULTS[key]);
                     continue;
                 }
-                resets[key] = buildVirtualSyncSnapshot(
-                    getDefaultSyncDocs()
-                )[key];
+                resets[key] = buildVirtualSyncSnapshot(getDefaultSyncDocs())[key];
             }
             await set(resets);
         }
@@ -304,9 +281,7 @@ function createManagedSyncArea(rawArea) {
         }
         const data = await get(keys);
         const json = JSON.stringify(data);
-        return typeof Blob !== 'undefined'
-            ? new Blob([json]).size
-            : json.length * 2;
+        return typeof Blob !== 'undefined' ? new Blob([json]).size : json.length * 2;
     }
 
     return Object.freeze({
@@ -326,29 +301,23 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
         const defaults = getDefaultLocalDocs();
         const rawDocs = await rawArea.get({
             [LOCAL_DOC_KEYS.deviceState]: defaults[LOCAL_DOC_KEYS.deviceState],
-            [LOCAL_DOC_KEYS.localMediaState]:
-                defaults[LOCAL_DOC_KEYS.localMediaState],
-            [LOCAL_DOC_KEYS.transientQueues]:
-                defaults[LOCAL_DOC_KEYS.transientQueues]
+            [LOCAL_DOC_KEYS.localMediaState]: defaults[LOCAL_DOC_KEYS.localMediaState],
+            [LOCAL_DOC_KEYS.transientQueues]: defaults[LOCAL_DOC_KEYS.transientQueues]
         });
         return {
             [LOCAL_DOC_KEYS.deviceState]:
-                rawDocs[LOCAL_DOC_KEYS.deviceState] ??
-                defaults[LOCAL_DOC_KEYS.deviceState],
+                rawDocs[LOCAL_DOC_KEYS.deviceState] ?? defaults[LOCAL_DOC_KEYS.deviceState],
             [LOCAL_DOC_KEYS.localMediaState]:
-                rawDocs[LOCAL_DOC_KEYS.localMediaState] ??
-                defaults[LOCAL_DOC_KEYS.localMediaState],
+                rawDocs[LOCAL_DOC_KEYS.localMediaState] ?? defaults[LOCAL_DOC_KEYS.localMediaState],
             [LOCAL_DOC_KEYS.transientQueues]:
-                rawDocs[LOCAL_DOC_KEYS.transientQueues] ??
-                defaults[LOCAL_DOC_KEYS.transientQueues]
+                rawDocs[LOCAL_DOC_KEYS.transientQueues] ?? defaults[LOCAL_DOC_KEYS.transientQueues]
         };
     }
 
     async function loadMergedLibraryItems(localDocs = null) {
         const docs = localDocs || (await loadManagedDocs());
         const localItems =
-            normalizeLocalMediaState(docs[LOCAL_DOC_KEYS.localMediaState])
-                .libraryItems || {};
+            normalizeLocalMediaState(docs[LOCAL_DOC_KEYS.localMediaState]).libraryItems || {};
         if (!rawSyncArea) {
             return cloneValue(localItems);
         }
@@ -365,18 +334,13 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
 
     async function get(request) {
         if (request === null) {
-            const [rawAll, managedDocs] = await Promise.all([
-                rawArea.get(null),
-                loadManagedDocs()
-            ]);
+            const [rawAll, managedDocs] = await Promise.all([rawArea.get(null), loadManagedDocs()]);
             const out = { ...rawAll };
             for (const key of LOCAL_MANAGED_DOC_KEYS) {
                 delete out[key];
             }
             const virtualSnapshot = buildVirtualLocalSnapshot(managedDocs);
-            virtualSnapshot.libraryItems = await loadMergedLibraryItems(
-                managedDocs
-            );
+            virtualSnapshot.libraryItems = await loadMergedLibraryItems(managedDocs);
             return {
                 ...out,
                 ...virtualSnapshot
@@ -387,8 +351,8 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
             typeof request === 'string'
                 ? [request]
                 : Array.isArray(request)
-                    ? request
-                    : Object.keys(request || {});
+                  ? request
+                  : Object.keys(request || {});
         const managedKeys = wantedKeys.filter((key) => isManagedLocalKey(key));
         const passthroughKeys = wantedKeys.filter((key) => !isManagedLocalKey(key));
 
@@ -399,19 +363,15 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
                     const docs = await loadManagedDocs();
                     const virtualSnapshot = buildVirtualLocalSnapshot(docs);
                     if (managedKeys.includes('libraryItems')) {
-                        virtualSnapshot.libraryItems =
-                            await loadMergedLibraryItems(docs);
+                        virtualSnapshot.libraryItems = await loadMergedLibraryItems(docs);
                     }
                     return pickRequestedValues(
                         virtualSnapshot,
                         typeof request === 'object' && !Array.isArray(request)
-                            ? Object.fromEntries(
-                                managedKeys.map((key) => [key, request[key]])
-                            )
-                            : managedKeys.length === 1 &&
-                                typeof request === 'string'
-                                ? managedKeys[0]
-                                : managedKeys
+                            ? Object.fromEntries(managedKeys.map((key) => [key, request[key]]))
+                            : managedKeys.length === 1 && typeof request === 'string'
+                              ? managedKeys[0]
+                              : managedKeys
                     );
                 })()
             );
@@ -421,10 +381,8 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
                 typeof request === 'string'
                     ? request
                     : Array.isArray(request)
-                        ? passthroughKeys
-                        : Object.fromEntries(
-                            passthroughKeys.map((key) => [key, request[key]])
-                        );
+                      ? passthroughKeys
+                      : Object.fromEntries(passthroughKeys.map((key) => [key, request[key]]));
             tasks.push(rawArea.get(passthroughRequest));
         }
         const parts = await Promise.all(tasks);
@@ -445,10 +403,12 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
             const currentDocs = await loadManagedDocs();
             const next = applyLegacyLocalPatch(currentDocs, managedPatch);
             updates[LOCAL_DOC_KEYS.deviceState] = next.docs[LOCAL_DOC_KEYS.deviceState];
-            updates[LOCAL_DOC_KEYS.localMediaState] =
-                normalizeLocalMediaState(next.docs[LOCAL_DOC_KEYS.localMediaState]);
-            updates[LOCAL_DOC_KEYS.transientQueues] =
-                normalizeTransientQueues(next.docs[LOCAL_DOC_KEYS.transientQueues]);
+            updates[LOCAL_DOC_KEYS.localMediaState] = normalizeLocalMediaState(
+                next.docs[LOCAL_DOC_KEYS.localMediaState]
+            );
+            updates[LOCAL_DOC_KEYS.transientQueues] = normalizeTransientQueues(
+                next.docs[LOCAL_DOC_KEYS.transientQueues]
+            );
             Object.assign(updates, next.passthrough);
         }
 
@@ -483,17 +443,19 @@ function createManagedLocalArea(rawArea, rawSyncArea) {
     });
 }
 
-const storageAreas = Object.freeze(IS_SAFARI
-    ? {
-        sync: createManagedSyncArea(api.storage?.sync),
-        local: createManagedLocalArea(api.storage?.local, api.storage?.sync),
-        session: api.storage?.session || null
-    }
-    : {
-        sync: api.storage?.sync || null,
-        local: api.storage?.local || null,
-        session: api.storage?.session || null
-    });
+const storageAreas = Object.freeze(
+    IS_SAFARI
+        ? {
+              sync: createManagedSyncArea(api.storage?.sync),
+              local: createManagedLocalArea(api.storage?.local, api.storage?.sync),
+              session: api.storage?.session || null
+          }
+        : {
+              sync: api.storage?.sync || null,
+              local: api.storage?.local || null,
+              session: api.storage?.session || null
+          }
+);
 
 // Features that exist only in the Chrome build. They follow the build target rather than API
 // detection so the UI does not shift if an API is temporarily missing.
@@ -568,8 +530,7 @@ export const browserServices = Object.freeze({
             });
             const appSettings = syncData?.[SYNC_DOC_KEYS.appSettings];
             const cloudConfig =
-                syncData?.[SYNC_DOC_KEYS.cloudConfig] ??
-                defaults[SYNC_DOC_KEYS.cloudConfig];
+                syncData?.[SYNC_DOC_KEYS.cloudConfig] ?? defaults[SYNC_DOC_KEYS.cloudConfig];
             const exists = Boolean(
                 appSettings &&
                 typeof appSettings === 'object' &&
@@ -665,10 +626,10 @@ export const browserServices = Object.freeze({
                         const sequence = ++remoteFavoritesChangeSequence;
                         (async () => {
                             const syncDefaults = Object.fromEntries(
-                                Array.from(
-                                    { length: SYNC_SHARDS.favoritesRemote },
-                                    (_, index) => [getFavoritesRemoteShardKey(index), {}]
-                                )
+                                Array.from({ length: SYNC_SHARDS.favoritesRemote }, (_, index) => [
+                                    getFavoritesRemoteShardKey(index),
+                                    {}
+                                ])
                             );
                             const localDefaults = getDefaultLocalDocs();
                             const [currentSync, localDocs] = await Promise.all([
@@ -679,16 +640,13 @@ export const browserServices = Object.freeze({
                                 })
                             ]);
                             const currentLocalItems =
-                                normalizeLocalMediaState(
-                                    localDocs[LOCAL_DOC_KEYS.localMediaState]
-                                ).libraryItems || {};
+                                normalizeLocalMediaState(localDocs[LOCAL_DOC_KEYS.localMediaState])
+                                    .libraryItems || {};
                             const oldSync = { ...currentSync };
                             for (const [key, change] of Object.entries(changes)) {
                                 if (!key.startsWith(SYNC_DOC_KEYS.favoritesRemotePrefix)) continue;
                                 oldSync[key] =
-                                    typeof change.oldValue === 'undefined'
-                                        ? {}
-                                        : change.oldValue;
+                                    typeof change.oldValue === 'undefined' ? {} : change.oldValue;
                             }
                             if (sequence !== remoteFavoritesChangeSequence) return;
                             listener(
@@ -720,8 +678,7 @@ export const browserServices = Object.freeze({
                     const translated = {
                         ...Object.fromEntries(
                             Object.entries(changes).filter(
-                                ([key]) =>
-                                    !LOCAL_MANAGED_DOC_KEYS.includes(key)
+                                ([key]) => !LOCAL_MANAGED_DOC_KEYS.includes(key)
                             )
                         ),
                         ...translateLocalDocChange(changes)

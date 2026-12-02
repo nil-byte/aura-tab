@@ -1,4 +1,11 @@
-import { strToU8, Zip, ZipDeflate, ZipPassThrough, Unzip, UnzipInflate } from '../libs/fflate.esm.js';
+import {
+    strToU8,
+    Zip,
+    ZipDeflate,
+    ZipPassThrough,
+    Unzip,
+    UnzipInflate
+} from '../libs/fflate.esm.js';
 import { idbCursorAll } from '../shared/storage.js';
 import { browserServices } from './browser-services.js';
 import { splitLibraryItemsByKind } from './storage-model.js';
@@ -86,15 +93,26 @@ export class BackupManager {
                 }
                 onProgress?.({ stage: 'validate', percent: 55 });
                 onProgress?.({ stage: 'restoreStorage', percent: 55 });
-                const syncData = await this._parseRequiredStagingJsonObject(stagingDb, 'storage/sync.json');
-                const localData = await this._parseRequiredStagingJsonObject(stagingDb, 'storage/local.json');
+                const syncData = await this._parseRequiredStagingJsonObject(
+                    stagingDb,
+                    'storage/sync.json'
+                );
+                const localData = await this._parseRequiredStagingJsonObject(
+                    stagingDb,
+                    'storage/local.json'
+                );
                 await this._smartRestoreStorage('sync', syncData);
                 await this._smartRestoreStorage('local', localData);
                 onProgress?.({ stage: 'restoreStorage', percent: 65 });
                 onProgress?.({ stage: 'restoreLocalMedia', percent: 65 });
-                await this._importIDBFromStaging('localFiles', stagingDb, 'idb/local-media', (p) => {
-                    onProgress?.({ stage: 'restoreLocalMedia', percent: 65 + p * 0.25 });
-                });
+                await this._importIDBFromStaging(
+                    'localFiles',
+                    stagingDb,
+                    'idb/local-media',
+                    (p) => {
+                        onProgress?.({ stage: 'restoreLocalMedia', percent: 65 + p * 0.25 });
+                    }
+                );
                 onProgress?.({ stage: 'done', percent: 100 });
                 return { success: true };
             } finally {
@@ -103,7 +121,11 @@ export class BackupManager {
             }
         } catch (error) {
             console.error('[BackupManager] restoreFromBackup error:', error);
-            try { await this._deleteStagingDb(); } catch { /* ignore */ }
+            try {
+                await this._deleteStagingDb();
+            } catch {
+                /* ignore */
+            }
             return { success: false, error: error.message || 'restore_failed' };
         }
     }
@@ -133,7 +155,9 @@ export class BackupManager {
     async downloadBackupStreaming(options = {}) {
         const { onProgress } = options;
         if (typeof window === 'undefined' || !('showSaveFilePicker' in window)) {
-            console.warn('[BackupManager] File System Access API not supported, falling back to memory mode');
+            console.warn(
+                '[BackupManager] File System Access API not supported, falling back to memory mode'
+            );
             try {
                 await this.downloadBackup(options);
                 return { success: true, usedStreaming: false };
@@ -148,10 +172,12 @@ export class BackupManager {
             try {
                 fileHandle = await window.showSaveFilePicker({
                     suggestedName: filename,
-                    types: [{
-                        description: 'ZIP Archive',
-                        accept: { 'application/zip': ['.zip'] }
-                    }]
+                    types: [
+                        {
+                            description: 'ZIP Archive',
+                            accept: { 'application/zip': ['.zip'] }
+                        }
+                    ]
                 });
             } catch (pickerError) {
                 if (pickerError.name === 'AbortError') {
@@ -170,7 +196,11 @@ export class BackupManager {
                 if (!chunk || chunk.length === 0) return;
                 writeChain = writeChain.then(() => writableStream.write(chunk));
             });
-            await this._appendBackupDataToZipper(zipper, options, 'Local streaming backup (fflate)');
+            await this._appendBackupDataToZipper(
+                zipper,
+                options,
+                'Local streaming backup (fflate)'
+            );
             onProgress?.({ stage: 'zip', percent: 95 });
             zipper.end();
             await writeChain;
@@ -184,7 +214,9 @@ export class BackupManager {
             console.error('[BackupManager] Streaming backup failed:', error);
             try {
                 await writableStream?.abort?.();
-            } catch { /* best-effort abort, stream may already be closed */ }
+            } catch {
+                /* best-effort abort, stream may already be closed */
+            }
             if (error.message !== 'user_cancelled') {
                 console.warn('[BackupManager] Falling back to memory mode...');
                 try {
@@ -234,12 +266,24 @@ export class BackupManager {
                 blob: file,
                 usedStreaming: true,
                 cleanup: async () => {
-                    try { await tmpDir.removeEntry(tmpFileName); } catch { /* cleanup: ignore if entry already removed */ }
+                    try {
+                        await tmpDir.removeEntry(tmpFileName);
+                    } catch {
+                        /* cleanup: ignore if entry already removed */
+                    }
                 }
             };
         } catch (error) {
-            try { await writableStream.abort(); } catch { /* best-effort abort */ }
-            try { await tmpDir.removeEntry(tmpFileName); } catch { /* cleanup: ignore if entry already removed */ }
+            try {
+                await writableStream.abort();
+            } catch {
+                /* best-effort abort */
+            }
+            try {
+                await tmpDir.removeEntry(tmpFileName);
+            } catch {
+                /* cleanup: ignore if entry already removed */
+            }
             throw error;
         }
     }
@@ -277,7 +321,9 @@ export class BackupManager {
                 const dbs = await indexedDB.databases();
                 return Array.isArray(dbs) && dbs.some((db) => db?.name === name);
             }
-        } catch { /* indexedDB.databases() not supported in all browsers */ }
+        } catch {
+            /* indexedDB.databases() not supported in all browsers */
+        }
         return null;
     }
     async _pickExistingDatabaseName(names) {
@@ -292,7 +338,9 @@ export class BackupManager {
                     return name;
                 }
             }
-        } catch { /* indexedDB.databases() not supported in all browsers */ }
+        } catch {
+            /* indexedDB.databases() not supported in all browsers */
+        }
         return candidates[0];
     }
     async _exportIDBToZipStream(configKey, zipper, basePath, onProgress) {
@@ -305,7 +353,11 @@ export class BackupManager {
                 const exists = await this._pickExistingDatabaseName([config.dbName]);
                 const canCheck = typeof indexedDB?.databases === 'function';
                 if (canCheck && !exists) {
-                    this._addFileToZip(zipper, `${basePath}/index.json`, strToU8(JSON.stringify([], null, 2)));
+                    this._addFileToZip(
+                        zipper,
+                        `${basePath}/index.json`,
+                        strToU8(JSON.stringify([], null, 2))
+                    );
                     onProgress?.(100);
                     return stats;
                 }
@@ -313,7 +365,11 @@ export class BackupManager {
                 if (canCheck) {
                     const dbExists = await this._databaseExists(dbNameForExport);
                     if (dbExists === false) {
-                        this._addFileToZip(zipper, `${basePath}/index.json`, strToU8(JSON.stringify([], null, 2)));
+                        this._addFileToZip(
+                            zipper,
+                            `${basePath}/index.json`,
+                            strToU8(JSON.stringify([], null, 2))
+                        );
                         onProgress?.(100);
                         return stats;
                     }
@@ -326,7 +382,9 @@ export class BackupManager {
             for (let i = 0; i < entries.length; i++) {
                 const entry = entries[i];
                 const indexEntry = { ...entry };
-                const entryId = this._sanitizeZipPathSegment(entry.id || entry.cacheKey || entry.hostname || `entry_${i}`);
+                const entryId = this._sanitizeZipPathSegment(
+                    entry.id || entry.cacheKey || entry.hostname || `entry_${i}`
+                );
                 for (const blobField of config.blobFields) {
                     const blob = entry[blobField];
                     if (blob instanceof Blob && blob.size > 0) {
@@ -353,9 +411,16 @@ export class BackupManager {
                 throw error;
             }
             const errorMsg = error?.message || String(error);
-            console.warn(`[BackupManager] _exportIDBToZipStream ${configKey} error: ${errorMsg}`, error);
+            console.warn(
+                `[BackupManager] _exportIDBToZipStream ${configKey} error: ${errorMsg}`,
+                error
+            );
         }
-        this._addFileToZip(zipper, `${basePath}/index.json`, strToU8(JSON.stringify(indexEntries, null, 2)));
+        this._addFileToZip(
+            zipper,
+            `${basePath}/index.json`,
+            strToU8(JSON.stringify(indexEntries, null, 2))
+        );
         onProgress?.(100);
         return stats;
     }
@@ -385,12 +450,21 @@ export class BackupManager {
         stats.storageSync.keys = Object.keys(syncData).length;
         stats.storageLocal.keys = Object.keys(filteredLocalData).length;
         this._addFileToZip(zipper, 'storage/sync.json', strToU8(JSON.stringify(syncData, null, 2)));
-        this._addFileToZip(zipper, 'storage/local.json', strToU8(JSON.stringify(filteredLocalData, null, 2)));
+        this._addFileToZip(
+            zipper,
+            'storage/local.json',
+            strToU8(JSON.stringify(filteredLocalData, null, 2))
+        );
         onProgress?.({ stage: 'storage', percent: 10 });
         onProgress?.({ stage: 'localMedia', percent: 10 });
-        stats.localFiles = await this._exportIDBToZipStream('localFiles', zipper, 'idb/local-media', (p) => {
-            onProgress?.({ stage: 'localMedia', percent: 10 + p * 0.7 });
-        });
+        stats.localFiles = await this._exportIDBToZipStream(
+            'localFiles',
+            zipper,
+            'idb/local-media',
+            (p) => {
+                onProgress?.({ stage: 'localMedia', percent: 10 + p * 0.7 });
+            }
+        );
         onProgress?.({ stage: 'meta', percent: 90 });
         const meta = {
             schema: SCHEMA_NAME,
@@ -440,9 +514,10 @@ export class BackupManager {
         return /requested version .* less than the existing version/i.test(message);
     }
     async _resolveOpenVersion(dbName, fallbackVersion) {
-        const configuredVersion = Number.isFinite(fallbackVersion) && fallbackVersion > 0
-            ? Math.floor(fallbackVersion)
-            : null;
+        const configuredVersion =
+            Number.isFinite(fallbackVersion) && fallbackVersion > 0
+                ? Math.floor(fallbackVersion)
+                : null;
         const existingVersion = await this._getExistingDatabaseVersion(dbName);
         if (existingVersion && configuredVersion) {
             return Math.max(existingVersion, configuredVersion);
@@ -453,8 +528,8 @@ export class BackupManager {
         if (dbName === STAGING_DB_CONFIG.dbName && storeName === STAGING_DB_CONFIG.storeName) {
             return { keyPath: 'path', indexes: [] };
         }
-        const matched = Object.values(IDB_CONFIGS).find((config) =>
-            config.dbName === dbName && config.storeName === storeName
+        const matched = Object.values(IDB_CONFIGS).find(
+            (config) => config.dbName === dbName && config.storeName === storeName
         );
         if (matched) {
             return {
@@ -479,30 +554,39 @@ export class BackupManager {
     }
     async _openDatabase(dbName, version, storeName) {
         const schema = this._resolveStoreSchema(dbName, storeName);
-        const openWithVersion = (openVersion) => new Promise((resolve, reject) => {
-            const hasVersion = Number.isFinite(openVersion) && openVersion > 0;
-            const request = hasVersion ? indexedDB.open(dbName, openVersion) : indexedDB.open(dbName);
-            request.onerror = () => reject(request.error);
-            request.onsuccess = () => resolve(request.result);
-            request.onupgradeneeded = (event) => {
-                const db = event.target.result;
-                const upgradeTx = event.target.transaction;
-                if (!db.objectStoreNames.contains(storeName)) {
-                    this._createObjectStoreWithSchema(db, storeName, schema);
-                    return;
-                }
-                if (!upgradeTx || !Array.isArray(schema?.indexes) || schema.indexes.length === 0) {
-                    return;
-                }
-                const store = upgradeTx.objectStore(storeName);
-                for (const index of schema.indexes) {
-                    if (!index?.name || !index?.keyPath) continue;
-                    if (!store.indexNames.contains(index.name)) {
-                        store.createIndex(index.name, index.keyPath, { unique: Boolean(index.unique) });
+        const openWithVersion = (openVersion) =>
+            new Promise((resolve, reject) => {
+                const hasVersion = Number.isFinite(openVersion) && openVersion > 0;
+                const request = hasVersion
+                    ? indexedDB.open(dbName, openVersion)
+                    : indexedDB.open(dbName);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => resolve(request.result);
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    const upgradeTx = event.target.transaction;
+                    if (!db.objectStoreNames.contains(storeName)) {
+                        this._createObjectStoreWithSchema(db, storeName, schema);
+                        return;
                     }
-                }
-            };
-        });
+                    if (
+                        !upgradeTx ||
+                        !Array.isArray(schema?.indexes) ||
+                        schema.indexes.length === 0
+                    ) {
+                        return;
+                    }
+                    const store = upgradeTx.objectStore(storeName);
+                    for (const index of schema.indexes) {
+                        if (!index?.name || !index?.keyPath) continue;
+                        if (!store.indexNames.contains(index.name)) {
+                            store.createIndex(index.name, index.keyPath, {
+                                unique: Boolean(index.unique)
+                            });
+                        }
+                    }
+                };
+            });
         const targetVersion = await this._resolveOpenVersion(dbName, version);
         let db;
         try {
@@ -521,7 +605,8 @@ export class BackupManager {
         return db;
     }
     async _smartRestoreStorage(areaName, newData) {
-        const area = areaName === 'sync' ? browserServices.storage.sync : browserServices.storage.local;
+        const area =
+            areaName === 'sync' ? browserServices.storage.sync : browserServices.storage.local;
         await area.clear?.();
         await area.set(newData);
     }
@@ -538,7 +623,9 @@ export class BackupManager {
                 failed = true;
                 try {
                     await reader?.cancel?.();
-                } catch { /* best-effort cancel */ }
+                } catch {
+                    /* best-effort cancel */
+                }
                 reject(error);
             };
             const maybeResolve = () => {
@@ -667,7 +754,10 @@ export class BackupManager {
     }
     _sanitizeZipPathSegment(seg) {
         const s = String(seg ?? '');
-        const cleaned = s.replace(/[/\\:\0]/g, '_').replace(/\s+/g, '_').replace(/[^a-zA-Z0-9._-]/g, '_');
+        const cleaned = s
+            .replace(/[/\\:\0]/g, '_')
+            .replace(/\s+/g, '_')
+            .replace(/[^a-zA-Z0-9._-]/g, '_');
         return cleaned ? cleaned.slice(0, 128) : 'entry';
     }
     async _resolveExistingStagingBasePath(db, configKey) {
@@ -696,7 +786,9 @@ export class BackupManager {
                             const blobPath = `${basePath}/${blobRef._blobRef}`;
                             const blobData = await this._getStagingFile(db, blobPath);
                             if (!blobData) {
-                                console.error(`[BackupManager] Integrity check failed: Missing blob ${blobPath}`);
+                                console.error(
+                                    `[BackupManager] Integrity check failed: Missing blob ${blobPath}`
+                                );
                                 return false;
                             }
                         }
@@ -715,15 +807,19 @@ export class BackupManager {
             const resolved =
                 typeof basePath === 'string' && basePath
                     ? {
-                        basePath,
-                        indexData: await this._getStagingFile(stagingDb, `${basePath}/index.json`)
-                    }
+                          basePath,
+                          indexData: await this._getStagingFile(stagingDb, `${basePath}/index.json`)
+                      }
                     : await this._resolveExistingStagingBasePath(stagingDb, configKey);
             const resolvedBasePath = resolved.basePath;
             const indexData = resolved.indexData;
             if (!indexData) {
                 if (config.required) throw new Error('backup_integrity_check_failed');
-                const db = await this._openDatabase(config.dbName, config.version, config.storeName);
+                const db = await this._openDatabase(
+                    config.dbName,
+                    config.version,
+                    config.storeName
+                );
                 try {
                     await new Promise((resolve, reject) => {
                         const tx = db.transaction(config.storeName, 'readwrite');
@@ -764,7 +860,9 @@ export class BackupManager {
                             const blobPath = `${resolvedBasePath}/${blobRef._blobRef}`;
                             const blobData = await this._getStagingFile(stagingDb, blobPath);
                             if (blobData) {
-                                entry[blobField] = new Blob([blobData], { type: blobRef.type || 'application/octet-stream' });
+                                entry[blobField] = new Blob([blobData], {
+                                    type: blobRef.type || 'application/octet-stream'
+                                });
                             } else {
                                 delete entry[blobField];
                             }
@@ -787,7 +885,10 @@ export class BackupManager {
                             }
                             const entryErrorMsg = entryError?.message || String(entryError);
                             skippedEntries++;
-                            skippedReasonCounts.set(entryErrorMsg, (skippedReasonCounts.get(entryErrorMsg) || 0) + 1);
+                            skippedReasonCounts.set(
+                                entryErrorMsg,
+                                (skippedReasonCounts.get(entryErrorMsg) || 0) + 1
+                            );
                         }
                     }
                     if (total > 0) {
@@ -802,7 +903,7 @@ export class BackupManager {
                         .join('; ');
                     console.warn(
                         `[BackupManager] _importIDBFromStaging ${configKey}: skipped ${skippedEntries}/${total} invalid entries` +
-                        (reasonSummary ? ` (${reasonSummary})` : '')
+                            (reasonSummary ? ` (${reasonSummary})` : '')
                     );
                 }
             } finally {
@@ -814,7 +915,10 @@ export class BackupManager {
                 throw error;
             }
             const errorMsg = error?.message || String(error);
-            console.warn(`[BackupManager] _importIDBFromStaging ${configKey} error: ${errorMsg}`, error);
+            console.warn(
+                `[BackupManager] _importIDBFromStaging ${configKey} error: ${errorMsg}`,
+                error
+            );
             onProgress?.(100);
         }
     }

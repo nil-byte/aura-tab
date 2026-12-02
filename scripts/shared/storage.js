@@ -11,9 +11,13 @@ export async function idbRequest(db, storeName, mode, operation) {
             const request = operation(store);
 
             request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(
-                new Error(`[IDB] Request failed: ${request.error?.message || 'Unknown error'}`, { cause: request.error })
-            );
+            request.onerror = () =>
+                reject(
+                    new Error(
+                        `[IDB] Request failed: ${request.error?.message || 'Unknown error'}`,
+                        { cause: request.error }
+                    )
+                );
         } catch (error) {
             reject(new Error(`[IDB] Transaction setup failed: ${error.message}`, { cause: error }));
         }
@@ -27,12 +31,18 @@ export async function idbBatch(db, storeName, operations) {
             const store = tx.objectStore(storeName);
 
             tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(
-                new Error(`[IDB] Batch failed: ${tx.error?.message || 'Unknown error'}`, { cause: tx.error })
-            );
-            tx.onabort = () => reject(
-                new Error(`[IDB] Batch aborted: ${tx.error?.message || 'Unknown error'}`, { cause: tx.error })
-            );
+            tx.onerror = () =>
+                reject(
+                    new Error(`[IDB] Batch failed: ${tx.error?.message || 'Unknown error'}`, {
+                        cause: tx.error
+                    })
+                );
+            tx.onabort = () =>
+                reject(
+                    new Error(`[IDB] Batch aborted: ${tx.error?.message || 'Unknown error'}`, {
+                        cause: tx.error
+                    })
+                );
 
             operations(store);
         } catch (error) {
@@ -61,9 +71,13 @@ export async function idbCursorAll(db, storeName, getCursor) {
                 }
             };
 
-            request.onerror = () => reject(
-                new Error(`[IDB] Cursor iteration failed: ${request.error?.message || 'Unknown error'}`, { cause: request.error })
-            );
+            request.onerror = () =>
+                reject(
+                    new Error(
+                        `[IDB] Cursor iteration failed: ${request.error?.message || 'Unknown error'}`,
+                        { cause: request.error }
+                    )
+                );
         } catch (error) {
             reject(new Error(`[IDB] Cursor setup failed: ${error.message}`, { cause: error }));
         }
@@ -93,9 +107,13 @@ export async function idbCursorEach(db, storeName, onValue, getCursor) {
                 }
             };
 
-            request.onerror = () => reject(
-                new Error(`[IDB] Cursor iteration failed: ${request.error?.message || 'Unknown error'}`, { cause: request.error })
-            );
+            request.onerror = () =>
+                reject(
+                    new Error(
+                        `[IDB] Cursor iteration failed: ${request.error?.message || 'Unknown error'}`,
+                        { cause: request.error }
+                    )
+                );
         } catch (error) {
             reject(new Error(`[IDB] Cursor setup failed: ${error.message}`, { cause: error }));
         }
@@ -116,14 +134,21 @@ export async function setStorageInChunks(area, data, maxKeysOrOptions = 80) {
     if (entries.length === 0) return;
 
     const isSync = area !== 'local';
-    const options = (typeof maxKeysOrOptions === 'number')
-        ? { maxKeys: maxKeysOrOptions }
-        : (maxKeysOrOptions && typeof maxKeysOrOptions === 'object' ? maxKeysOrOptions : {});
+    const options =
+        typeof maxKeysOrOptions === 'number'
+            ? { maxKeys: maxKeysOrOptions }
+            : maxKeysOrOptions && typeof maxKeysOrOptions === 'object'
+              ? maxKeysOrOptions
+              : {};
 
-    const maxKeys = Number.isFinite(options.maxKeys) && options.maxKeys > 0 ? Math.floor(options.maxKeys) : 80;
-    const maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0
-        ? Math.floor(options.maxBytes)
-        : (isSync ? 16 * 1024 : Number.POSITIVE_INFINITY);
+    const maxKeys =
+        Number.isFinite(options.maxKeys) && options.maxKeys > 0 ? Math.floor(options.maxKeys) : 80;
+    const maxBytes =
+        Number.isFinite(options.maxBytes) && options.maxBytes > 0
+            ? Math.floor(options.maxBytes)
+            : isSync
+              ? 16 * 1024
+              : Number.POSITIVE_INFINITY;
 
     let batch = {};
     let keyCount = 0;

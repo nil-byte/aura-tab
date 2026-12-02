@@ -92,7 +92,9 @@ export class WindowDragController {
         this._onBringToFront = options.onBringToFront;
         this._clampToViewport = options.clampToViewport ?? true;
         this._draggingClass = options.draggingClass ?? 'is-user-dragging';
-        this._excludeSelector = options.excludeSelector ?? '.mac-window-controls, input, textarea, select, button, a, [contenteditable="true"]';
+        this._excludeSelector =
+            options.excludeSelector ??
+            '.mac-window-controls, input, textarea, select, button, a, [contenteditable="true"]';
         this._inertia = options.inertia ?? false;
 
         this._interactable = null;
@@ -157,9 +159,8 @@ export class WindowDragController {
                             this._applyClamping();
                         }
                     }
-                },
+                }
             });
-
         } catch (err) {
             console.error('[WindowDragController] Failed to init interact.js', err);
         }
@@ -181,28 +182,29 @@ export class WindowDragController {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
 
-        const current = Number.isFinite(this._x) && Number.isFinite(this._y)
-            ? { x: this._x, y: this._y }
-            : parseDragVars(this._window);
+        const current =
+            Number.isFinite(this._x) && Number.isFinite(this._y)
+                ? { x: this._x, y: this._y }
+                : parseDragVars(this._window);
 
         let newX = current.x;
         let newY = current.y;
 
         // Keep at least MIN_VISIBLE_AREA inside the viewport horizontally and the title bar reachable vertically.
         if (rect.right < MIN_VISIBLE_AREA) {
-            newX += (MIN_VISIBLE_AREA - rect.right);
+            newX += MIN_VISIBLE_AREA - rect.right;
         }
 
         if (rect.left > vw - MIN_VISIBLE_AREA) {
-            newX -= (rect.left - (vw - MIN_VISIBLE_AREA));
+            newX -= rect.left - (vw - MIN_VISIBLE_AREA);
         }
 
         if (rect.top < 0) {
-            newY += (0 - rect.top);
+            newY += 0 - rect.top;
         }
 
         if (rect.top > vh - MIN_VISIBLE_AREA) {
-            newY -= (rect.top - (vh - MIN_VISIBLE_AREA));
+            newY -= rect.top - (vh - MIN_VISIBLE_AREA);
         }
 
         if (newX !== current.x || newY !== current.y) {
@@ -266,7 +268,7 @@ export class WindowResizeController {
 
     _init() {
         if (!this._window || !this._handles) return;
-        this._handles.forEach(handle => {
+        this._handles.forEach((handle) => {
             const onPointerDown = (e) => this._handlePointerDown(e, handle.dataset.resize);
             this._pointerDownByHandle.set(handle, onPointerDown);
             handle.addEventListener('pointerdown', onPointerDown);
@@ -279,7 +281,8 @@ export class WindowResizeController {
     }
 
     _handlePointerDown(e, direction) {
-        if (!this._window || this._destroyed || (typeof e.button === 'number' && e.button !== 0)) return;
+        if (!this._window || this._destroyed || (typeof e.button === 'number' && e.button !== 0))
+            return;
         if (!direction || !RESIZE_DIRECTIONS[direction]) return;
 
         e.preventDefault();
@@ -302,13 +305,22 @@ export class WindowResizeController {
         document.body.style.userSelect = 'none';
 
         this._captureEl = e.currentTarget ?? e.target ?? null;
-        try { this._captureEl?.setPointerCapture?.(e.pointerId); } catch { /* pointer capture may fail if element is detached */ }
+        try {
+            this._captureEl?.setPointerCapture?.(e.pointerId);
+        } catch {
+            /* pointer capture may fail if element is detached */
+        }
         this._onResizeStart?.();
     }
 
     _handlePointerMove(e) {
         if (!this._isResizing || !this._window || this._destroyed) return;
-        if (this._pointerId !== null && typeof e.pointerId === 'number' && e.pointerId !== this._pointerId) return;
+        if (
+            this._pointerId !== null &&
+            typeof e.pointerId === 'number' &&
+            e.pointerId !== this._pointerId
+        )
+            return;
 
         this._latestClient.x = e.clientX;
         this._latestClient.y = e.clientY;
@@ -322,11 +334,18 @@ export class WindowResizeController {
     _handlePointerUp(e) {
         if (!this._isResizing) return;
         this._isResizing = false;
-        if (this._rafId) { cancelAnimationFrame(this._rafId); this._rafId = 0; }
+        if (this._rafId) {
+            cancelAnimationFrame(this._rafId);
+            this._rafId = 0;
+        }
         if (this._window) this._window.classList.remove(this._resizingClass);
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
-        try { if (this._pointerId !== null) this._captureEl?.releasePointerCapture?.(this._pointerId); } catch { /* release may fail if capture was already lost */ }
+        try {
+            if (this._pointerId !== null) this._captureEl?.releasePointerCapture?.(this._pointerId);
+        } catch {
+            /* release may fail if capture was already lost */
+        }
         this._direction = null;
         this._pointerId = null;
         this._captureEl = null;
@@ -356,7 +375,7 @@ export class WindowResizeController {
         this._destroyed = true;
         if (this._isResizing) this._handlePointerUp(null);
         if (this._handles) {
-            this._handles.forEach(handle => {
+            this._handles.forEach((handle) => {
                 const onPointerDown = this._pointerDownByHandle.get(handle);
                 if (onPointerDown) handle.removeEventListener('pointerdown', onPointerDown);
                 handle.removeEventListener('pointermove', this._handlePointerMove);

@@ -1,407 +1,391 @@
-import { modalLayer } from "../platform/modal-layer.js";
-import { DisposableComponent } from "../platform/lifecycle.js";
-import { t } from "../platform/i18n.js";
-import {
-  SYNC_SETTINGS_DEFAULTS,
-  getSyncSettings,
-} from "../platform/settings-contract.js";
-import { browserServices as defaultBrowserServices } from "../platform/browser-services.js";
+import { modalLayer } from '../platform/modal-layer.js';
+import { DisposableComponent } from '../platform/lifecycle.js';
+import { t } from '../platform/i18n.js';
+import { SYNC_SETTINGS_DEFAULTS, getSyncSettings } from '../platform/settings-contract.js';
+import { browserServices as defaultBrowserServices } from '../platform/browser-services.js';
 
-const MODAL_ID = "engine-switcher";
+const MODAL_ID = 'engine-switcher';
 
 class Search extends DisposableComponent {
-  constructor(services = defaultBrowserServices) {
-    super();
-    this.services = services;
-    this.searchInput = document.getElementById("searchInput");
-    this.searchEngineBtn = document.getElementById("searchEngineBtn");
-    this.searchContainer = document.querySelector(".search-container");
+    constructor(services = defaultBrowserServices) {
+        super();
+        this.services = services;
+        this.searchInput = document.getElementById('searchInput');
+        this.searchEngineBtn = document.getElementById('searchEngineBtn');
+        this.searchContainer = document.querySelector('.search-container');
 
-    this.overlay = document.getElementById("engineSwitcherOverlay");
-    this.switcher = document.getElementById("engineSwitcher");
-    this.engineButtonsContainer = document.getElementById(
-      "engineSwitcherButtons",
-    );
-    this.engineBtns = [];
+        this.overlay = document.getElementById('engineSwitcherOverlay');
+        this.switcher = document.getElementById('engineSwitcher');
+        this.engineButtonsContainer = document.getElementById('engineSwitcherButtons');
+        this.engineBtns = [];
 
-    this.currentEngine = "default";
-    this.openInNewTab = false;
-    this.selectedIndex = 0;
-    this.isOpen = false;
-    this._preferenceVersion = 0;
+        this.currentEngine = 'default';
+        this.openInNewTab = false;
+        this.selectedIndex = 0;
+        this.isOpen = false;
+        this._preferenceVersion = 0;
 
-    this._storageManager = null;
+        this._storageManager = null;
 
-    // 'default' label comes from i18n; other engine labels are proper brand names
-    this.searchEngines = {
-      default: { labelKey: "searchEngineDefault", searchUrl: "" },
-      google: {
-        label: "Google",
-        searchUrl: "https://www.google.com/search?q=",
-      },
-      bing: { label: "Bing", searchUrl: "https://www.bing.com/search?q=" },
-      baidu: { label: "Baidu", searchUrl: "https://www.baidu.com/s?wd=" },
-      duckduckgo: {
-        label: "DuckDuckGo",
-        searchUrl: "https://duckduckgo.com/?q=",
-      },
-      yahoo: {
-        label: "Yahoo",
-        searchUrl: "https://search.yahoo.com/search?p=",
-      },
-      yandex: {
-        label: "Yandex",
-        searchUrl: "https://yandex.com/search/?text=",
-      },
-      ecosia: {
-        label: "Ecosia",
-        searchUrl: "https://www.ecosia.org/search?q=",
-      },
-      brave: {
-        label: "Brave",
-        searchUrl: "https://search.brave.com/search?q=",
-      },
-      naver: {
-        label: "Naver",
-        searchUrl: "https://search.naver.com/search.naver?query=",
-      },
-      sogou: { label: "Sogou", searchUrl: "https://www.sogou.com/web?query=" },
-    };
-  }
-
-  /**
-   * Get localized label for a search engine
-   */
-  _getEngineLabel(engine) {
-    if (engine.labelKey) {
-      return t(engine.labelKey);
-    }
-    return engine.label;
-  }
-
-  init() {
-    if (this.isDestroyed || this.isInitialized) return;
-
-    this.renderEngineButtons();
-    this.loadSavedPreferences();
-    this._bindEvents();
-    this._initStorageListener();
-
-    // Listen for language changes to re-render engine buttons
-    this._events.add(window, "languageChanged", () =>
-      this.renderEngineButtons(),
-    );
-
-    this._markInitialized();
-  }
-
-  renderEngineButtons() {
-    if (!this.engineButtonsContainer) return;
-
-    this.engineButtonsContainer.innerHTML = "";
-    this.engineBtns = Object.entries(this.searchEngines).map(
-      ([key, engine]) => {
-        const btn = document.createElement("button");
-        btn.className = "engine-btn";
-        btn.dataset.engine = key;
-        btn.tabIndex = 0;
-        btn.type = "button";
-        btn.textContent = this._getEngineLabel(engine);
-        this.engineButtonsContainer.appendChild(btn);
-        return btn;
-      },
-    );
-
-    this.engineBtns.forEach((btn, index) => {
-      const on = btn.dataset.engine === this.currentEngine;
-      btn.classList.toggle("selected", on);
-      if (on) this.selectedIndex = index;
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-  }
-
-  _bindEvents() {
-    this._events.add(this.searchInput, "keydown", (e) => this.handleSearch(e));
-    this._events.add(this.searchInput, "focus", () => {
-      this.searchContainer.classList.add("focused");
-    });
-    this._events.add(this.searchInput, "blur", () => {
-      this.searchContainer.classList.remove("focused");
-    });
-
-    this._events.add(this.searchContainer, "click", (e) => {
-      if (!e.target.closest(".search-engine-wrapper")) {
-        this.searchInput.focus();
-      }
-    });
-
-    this._events.add(this.searchEngineBtn, "click", (e) => {
-      e.stopPropagation();
-      this.openSwitcher();
-    });
-
-    if (this.engineButtonsContainer) {
-      this._events.add(this.engineButtonsContainer, "click", async (e) => {
-        const btn = e.target.closest(".engine-btn");
-        if (!btn) return;
-
-        const index = this.engineBtns.indexOf(btn);
-        if (index !== -1) {
-          const saved = await this.selectEngine(index);
-          if (saved) this.closeSwitcher(true);
-        }
-      });
-
-      this._events.add(this.engineButtonsContainer, "mouseover", (e) => {
-        const btn = e.target.closest(".engine-btn");
-        if (!btn) return;
-
-        const index = this.engineBtns.indexOf(btn);
-        if (index !== -1) {
-          this.updateHighlight(index);
-        }
-      });
+        // 'default' label comes from i18n; other engine labels are proper brand names
+        this.searchEngines = {
+            default: { labelKey: 'searchEngineDefault', searchUrl: '' },
+            google: {
+                label: 'Google',
+                searchUrl: 'https://www.google.com/search?q='
+            },
+            bing: { label: 'Bing', searchUrl: 'https://www.bing.com/search?q=' },
+            baidu: { label: 'Baidu', searchUrl: 'https://www.baidu.com/s?wd=' },
+            duckduckgo: {
+                label: 'DuckDuckGo',
+                searchUrl: 'https://duckduckgo.com/?q='
+            },
+            yahoo: {
+                label: 'Yahoo',
+                searchUrl: 'https://search.yahoo.com/search?p='
+            },
+            yandex: {
+                label: 'Yandex',
+                searchUrl: 'https://yandex.com/search/?text='
+            },
+            ecosia: {
+                label: 'Ecosia',
+                searchUrl: 'https://www.ecosia.org/search?q='
+            },
+            brave: {
+                label: 'Brave',
+                searchUrl: 'https://search.brave.com/search?q='
+            },
+            naver: {
+                label: 'Naver',
+                searchUrl: 'https://search.naver.com/search.naver?query='
+            },
+            sogou: { label: 'Sogou', searchUrl: 'https://www.sogou.com/web?query=' }
+        };
     }
 
-    this._events.add(document, "keydown", (e) => this.handleKeyNavigation(e));
-  }
-
-  _initStorageListener() {
-    this._storageManager = this._getStorageManager();
-
-    this._storageManager.register("search-sync", (changes, areaName) => {
-      if (areaName !== "sync") return;
-
-      if (changes.searchOpenInNewTab) {
-        this._preferenceVersion++;
-        this.setOpenInNewTab(Boolean(changes.searchOpenInNewTab.newValue));
-      }
-
-      if (changes.preferredSearchEngine) {
-        const engine = changes.preferredSearchEngine.newValue;
-        if (typeof engine === "string") {
-          this._preferenceVersion++;
-          this.setSearchEngine(engine);
+    /**
+     * Get localized label for a search engine
+     */
+    _getEngineLabel(engine) {
+        if (engine.labelKey) {
+            return t(engine.labelKey);
         }
-      }
-    });
-  }
-
-  async loadSavedPreferences() {
-    const preferenceVersion = this._preferenceVersion;
-    try {
-      const settings = await getSyncSettings({
-        preferredSearchEngine: SYNC_SETTINGS_DEFAULTS.preferredSearchEngine,
-        searchOpenInNewTab: SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab,
-      });
-      if (this.isDestroyed || preferenceVersion !== this._preferenceVersion)
-        return;
-
-      this.openInNewTab = settings.searchOpenInNewTab;
-
-      const engines = Array.from(this.engineBtns).map(
-        (btn) => btn.dataset.engine,
-      );
-      const savedIndex = engines.indexOf(settings.preferredSearchEngine);
-
-      if (savedIndex !== -1) {
-        this.selectedIndex = savedIndex;
-        this.setSearchEngine(settings.preferredSearchEngine);
-      }
-    } catch {
-      // Ignore storage errors
+        return engine.label;
     }
-  }
 
-  setOpenInNewTab(openInNewTab) {
-    this.openInNewTab = Boolean(openInNewTab);
-  }
+    init() {
+        if (this.isDestroyed || this.isInitialized) return;
 
-  setSearchEngine(engine) {
-    if (!this.searchEngines[engine]) return;
-    this.currentEngine = engine;
+        this.renderEngineButtons();
+        this.loadSavedPreferences();
+        this._bindEvents();
+        this._initStorageListener();
 
-    this.engineBtns.forEach((btn, index) => {
-      if (btn.dataset.engine === engine) {
-        btn.classList.add("selected");
+        // Listen for language changes to re-render engine buttons
+        this._events.add(window, 'languageChanged', () => this.renderEngineButtons());
+
+        this._markInitialized();
+    }
+
+    renderEngineButtons() {
+        if (!this.engineButtonsContainer) return;
+
+        this.engineButtonsContainer.innerHTML = '';
+        this.engineBtns = Object.entries(this.searchEngines).map(([key, engine]) => {
+            const btn = document.createElement('button');
+            btn.className = 'engine-btn';
+            btn.dataset.engine = key;
+            btn.tabIndex = 0;
+            btn.type = 'button';
+            btn.textContent = this._getEngineLabel(engine);
+            this.engineButtonsContainer.appendChild(btn);
+            return btn;
+        });
+
+        this.engineBtns.forEach((btn, index) => {
+            const on = btn.dataset.engine === this.currentEngine;
+            btn.classList.toggle('selected', on);
+            if (on) this.selectedIndex = index;
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+
+    _bindEvents() {
+        this._events.add(this.searchInput, 'keydown', (e) => this.handleSearch(e));
+        this._events.add(this.searchInput, 'focus', () => {
+            this.searchContainer.classList.add('focused');
+        });
+        this._events.add(this.searchInput, 'blur', () => {
+            this.searchContainer.classList.remove('focused');
+        });
+
+        this._events.add(this.searchContainer, 'click', (e) => {
+            if (!e.target.closest('.search-engine-wrapper')) {
+                this.searchInput.focus();
+            }
+        });
+
+        this._events.add(this.searchEngineBtn, 'click', (e) => {
+            e.stopPropagation();
+            this.openSwitcher();
+        });
+
+        if (this.engineButtonsContainer) {
+            this._events.add(this.engineButtonsContainer, 'click', async (e) => {
+                const btn = e.target.closest('.engine-btn');
+                if (!btn) return;
+
+                const index = this.engineBtns.indexOf(btn);
+                if (index !== -1) {
+                    const saved = await this.selectEngine(index);
+                    if (saved) this.closeSwitcher(true);
+                }
+            });
+
+            this._events.add(this.engineButtonsContainer, 'mouseover', (e) => {
+                const btn = e.target.closest('.engine-btn');
+                if (!btn) return;
+
+                const index = this.engineBtns.indexOf(btn);
+                if (index !== -1) {
+                    this.updateHighlight(index);
+                }
+            });
+        }
+
+        this._events.add(document, 'keydown', (e) => this.handleKeyNavigation(e));
+    }
+
+    _initStorageListener() {
+        this._storageManager = this._getStorageManager();
+
+        this._storageManager.register('search-sync', (changes, areaName) => {
+            if (areaName !== 'sync') return;
+
+            if (changes.searchOpenInNewTab) {
+                this._preferenceVersion++;
+                this.setOpenInNewTab(Boolean(changes.searchOpenInNewTab.newValue));
+            }
+
+            if (changes.preferredSearchEngine) {
+                const engine = changes.preferredSearchEngine.newValue;
+                if (typeof engine === 'string') {
+                    this._preferenceVersion++;
+                    this.setSearchEngine(engine);
+                }
+            }
+        });
+    }
+
+    async loadSavedPreferences() {
+        const preferenceVersion = this._preferenceVersion;
+        try {
+            const settings = await getSyncSettings({
+                preferredSearchEngine: SYNC_SETTINGS_DEFAULTS.preferredSearchEngine,
+                searchOpenInNewTab: SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab
+            });
+            if (this.isDestroyed || preferenceVersion !== this._preferenceVersion) return;
+
+            this.openInNewTab = settings.searchOpenInNewTab;
+
+            const engines = Array.from(this.engineBtns).map((btn) => btn.dataset.engine);
+            const savedIndex = engines.indexOf(settings.preferredSearchEngine);
+
+            if (savedIndex !== -1) {
+                this.selectedIndex = savedIndex;
+                this.setSearchEngine(settings.preferredSearchEngine);
+            }
+        } catch {
+            // Ignore storage errors
+        }
+    }
+
+    setOpenInNewTab(openInNewTab) {
+        this.openInNewTab = Boolean(openInNewTab);
+    }
+
+    setSearchEngine(engine) {
+        if (!this.searchEngines[engine]) return;
+        this.currentEngine = engine;
+
+        this.engineBtns.forEach((btn, index) => {
+            if (btn.dataset.engine === engine) {
+                btn.classList.add('selected');
+                this.selectedIndex = index;
+            } else {
+                btn.classList.remove('selected');
+            }
+            btn.setAttribute('aria-pressed', btn.dataset.engine === engine ? 'true' : 'false');
+        });
+    }
+
+    openSwitcher() {
+        if (this.isOpen || this.isDestroyed) return;
+
+        this.isOpen = true;
+        this.overlay.classList.add('active');
+        this.overlay.setAttribute('aria-hidden', 'false');
+
+        modalLayer.register(
+            MODAL_ID,
+            modalLayer.constructor.LEVEL.CONTEXT_MENU,
+            this.switcher,
+            // Outside click close: do not restore focus, avoid focus stealing (click goes where, focus goes where)
+            () => this.closeSwitcher(false, { restoreFocus: false })
+        );
+
+        this.engineBtns.forEach((btn) => {
+            const on = btn.dataset.engine === this.currentEngine;
+            btn.classList.toggle('selected', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+
+        const selectedBtn = this.engineBtns[this.selectedIndex];
+        if (selectedBtn) {
+            selectedBtn.focus();
+        }
+    }
+
+    closeSwitcher(saveSelection = false, { restoreFocus = true } = {}) {
+        if (!this.isOpen) return;
+
+        this.isOpen = false;
+        this.overlay.classList.remove('active');
+
+        // Move focus out before aria-hidden: Esc/outside-dismiss can leave focus on .engine-btn otherwise.
+        if (this.overlay.contains(document.activeElement)) {
+            if (restoreFocus) {
+                this.searchInput?.focus();
+            } else {
+                /** @type {HTMLElement} */ (document.activeElement).blur();
+            }
+        }
+
+        this.overlay.setAttribute('aria-hidden', 'true');
+
+        modalLayer.unregister(MODAL_ID);
+
+        if (!saveSelection) {
+            this.loadSavedPreferences();
+        }
+    }
+
+    async selectEngine(index) {
+        if (index < 0 || index >= this.engineBtns.length) return false;
+
+        const engine = this.engineBtns[index].dataset.engine;
+        try {
+            await this.services.storage.sync.set({ preferredSearchEngine: engine });
+            this._preferenceVersion++;
+            this.setSearchEngine(engine);
+            return true;
+        } catch (error) {
+            console.error('[Search] Failed to save preferred engine:', error);
+            this.setSearchEngine(this.currentEngine);
+            return false;
+        }
+    }
+
+    updateHighlight(index) {
+        if (index < 0 || index >= this.engineBtns.length) return;
+
         this.selectedIndex = index;
-      } else {
-        btn.classList.remove("selected");
-      }
-      btn.setAttribute(
-        "aria-pressed",
-        btn.dataset.engine === engine ? "true" : "false",
-      );
-    });
-  }
 
-  openSwitcher() {
-    if (this.isOpen || this.isDestroyed) return;
-
-    this.isOpen = true;
-    this.overlay.classList.add("active");
-    this.overlay.setAttribute("aria-hidden", "false");
-
-    modalLayer.register(
-      MODAL_ID,
-      modalLayer.constructor.LEVEL.CONTEXT_MENU,
-      this.switcher,
-      // Outside click close: do not restore focus, avoid focus stealing (click goes where, focus goes where)
-      () => this.closeSwitcher(false, { restoreFocus: false }),
-    );
-
-    this.engineBtns.forEach((btn) => {
-      const on = btn.dataset.engine === this.currentEngine;
-      btn.classList.toggle("selected", on);
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-
-    const selectedBtn = this.engineBtns[this.selectedIndex];
-    if (selectedBtn) {
-      selectedBtn.focus();
-    }
-  }
-
-  closeSwitcher(saveSelection = false, { restoreFocus = true } = {}) {
-    if (!this.isOpen) return;
-
-    this.isOpen = false;
-    this.overlay.classList.remove("active");
-
-    // Move focus out before aria-hidden: Esc/outside-dismiss can leave focus on .engine-btn otherwise.
-    if (this.overlay.contains(document.activeElement)) {
-      if (restoreFocus) {
-        this.searchInput?.focus();
-      } else {
-        /** @type {HTMLElement} */ (document.activeElement).blur();
-      }
+        this.engineBtns.forEach((btn, i) => {
+            btn.classList.toggle('selected', i === index);
+            // aria-pressed reflects committed selection (currentEngine), not hover/keyboard preview ring.
+            btn.setAttribute(
+                'aria-pressed',
+                btn.dataset.engine === this.currentEngine ? 'true' : 'false'
+            );
+        });
     }
 
-    this.overlay.setAttribute("aria-hidden", "true");
+    async handleKeyNavigation(e) {
+        if (!this.isOpen) return;
 
-    modalLayer.unregister(MODAL_ID);
+        switch (e.key) {
+            case 'ArrowLeft':
+                e.preventDefault();
+                e.stopPropagation();
+                this.navigatePrev();
+                break;
 
-    if (!saveSelection) {
-      this.loadSavedPreferences();
-    }
-  }
+            case 'ArrowRight':
+                e.preventDefault();
+                e.stopPropagation();
+                this.navigateNext();
+                break;
 
-  async selectEngine(index) {
-    if (index < 0 || index >= this.engineBtns.length) return false;
+            case 'Tab':
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.shiftKey) {
+                    this.navigatePrev();
+                } else {
+                    this.navigateNext();
+                }
+                break;
 
-    const engine = this.engineBtns[index].dataset.engine;
-    try {
-      await this.services.storage.sync.set({ preferredSearchEngine: engine });
-      this._preferenceVersion++;
-      this.setSearchEngine(engine);
-      return true;
-    } catch (error) {
-      console.error("[Search] Failed to save preferred engine:", error);
-      this.setSearchEngine(this.currentEngine);
-      return false;
-    }
-  }
-
-  updateHighlight(index) {
-    if (index < 0 || index >= this.engineBtns.length) return;
-
-    this.selectedIndex = index;
-
-    this.engineBtns.forEach((btn, i) => {
-      btn.classList.toggle("selected", i === index);
-      // aria-pressed reflects committed selection (currentEngine), not hover/keyboard preview ring.
-      btn.setAttribute(
-        "aria-pressed",
-        btn.dataset.engine === this.currentEngine ? "true" : "false",
-      );
-    });
-  }
-
-  async handleKeyNavigation(e) {
-    if (!this.isOpen) return;
-
-    switch (e.key) {
-      case "ArrowLeft":
-        e.preventDefault();
-        e.stopPropagation();
-        this.navigatePrev();
-        break;
-
-      case "ArrowRight":
-        e.preventDefault();
-        e.stopPropagation();
-        this.navigateNext();
-        break;
-
-      case "Tab":
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.shiftKey) {
-          this.navigatePrev();
-        } else {
-          this.navigateNext();
+            case 'Enter':
+                e.preventDefault();
+                e.stopPropagation();
+                if (await this.selectEngine(this.selectedIndex)) {
+                    this.closeSwitcher(true);
+                }
+                break;
         }
-        break;
+    }
 
-      case "Enter":
-        e.preventDefault();
-        e.stopPropagation();
-        if (await this.selectEngine(this.selectedIndex)) {
-          this.closeSwitcher(true);
+    navigateNext() {
+        const nextIndex = (this.selectedIndex + 1) % this.engineBtns.length;
+        this.updateHighlight(nextIndex);
+        this.engineBtns[nextIndex].focus();
+    }
+
+    navigatePrev() {
+        const prevIndex =
+            (this.selectedIndex - 1 + this.engineBtns.length) % this.engineBtns.length;
+        this.updateHighlight(prevIndex);
+        this.engineBtns[prevIndex].focus();
+    }
+
+    async handleSearch(e) {
+        if (e.key !== 'Enter') return;
+
+        const query = this.searchInput.value.trim();
+        if (!query) return;
+
+        await this.services.search.execute({
+            query,
+            engineKey: this.currentEngine,
+            engineMap: this.searchEngines,
+            openInNewTab: this.openInNewTab
+        });
+    }
+
+    destroy() {
+        if (this.isDestroyed) return;
+
+        if (this.isOpen) {
+            this.closeSwitcher(false);
         }
-        break;
+
+        this.searchInput = null;
+        this.searchEngineBtn = null;
+        this.searchContainer = null;
+        this.overlay = null;
+        this.switcher = null;
+        this.engineButtonsContainer = null;
+        this.engineBtns = [];
+
+        super.destroy();
     }
-  }
-
-  navigateNext() {
-    const nextIndex = (this.selectedIndex + 1) % this.engineBtns.length;
-    this.updateHighlight(nextIndex);
-    this.engineBtns[nextIndex].focus();
-  }
-
-  navigatePrev() {
-    const prevIndex =
-      (this.selectedIndex - 1 + this.engineBtns.length) %
-      this.engineBtns.length;
-    this.updateHighlight(prevIndex);
-    this.engineBtns[prevIndex].focus();
-  }
-
-  async handleSearch(e) {
-    if (e.key !== "Enter") return;
-
-    const query = this.searchInput.value.trim();
-    if (!query) return;
-
-    await this.services.search.execute({
-      query,
-      engineKey: this.currentEngine,
-      engineMap: this.searchEngines,
-      openInNewTab: this.openInNewTab,
-    });
-  }
-
-  destroy() {
-    if (this.isDestroyed) return;
-
-    if (this.isOpen) {
-      this.closeSwitcher(false);
-    }
-
-    this.searchInput = null;
-    this.searchEngineBtn = null;
-    this.searchContainer = null;
-    this.overlay = null;
-    this.switcher = null;
-    this.engineButtonsContainer = null;
-    this.engineBtns = [];
-
-    super.destroy();
-  }
 }
 
 export function initSearch(services = defaultBrowserServices) {
-  const search = new Search(services);
-  search.init();
-  return search;
+    const search = new Search(services);
+    search.init();
+    return search;
 }

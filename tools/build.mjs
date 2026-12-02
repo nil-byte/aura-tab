@@ -17,9 +17,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const TARGETS = Object.freeze({
     chrome: {
         manifest: 'manifest.json',
-        exclude: [
-            'scripts/platform/backup-manager.safari.js'
-        ],
+        exclude: ['scripts/platform/backup-manager.safari.js'],
         files: [
             'newtab.html',
             'favicon-offscreen.html',
@@ -58,7 +56,8 @@ export const TARGETS = Object.freeze({
 
 function parseTarget(argv) {
     const index = argv.indexOf('--target');
-    const value = index >= 0 ? argv[index + 1] : argv.find((arg) => arg.startsWith('--target='))?.slice(9);
+    const value =
+        index >= 0 ? argv[index + 1] : argv.find((arg) => arg.startsWith('--target='))?.slice(9);
     if (!value || !Object.hasOwn(TARGETS, value)) {
         throw new Error(`Usage: node tools/build.mjs --target <${Object.keys(TARGETS).join('|')}>`);
     }
@@ -70,10 +69,15 @@ export function readManifestVersion(file) {
 }
 
 export function assertManifestVersionsMatch() {
-    const versions = Object.values(TARGETS).map(({ manifest }) => [manifest, readManifestVersion(manifest)]);
+    const versions = Object.values(TARGETS).map(({ manifest }) => [
+        manifest,
+        readManifestVersion(manifest)
+    ]);
     const unique = new Set(versions.map(([, version]) => version));
     if (unique.size !== 1) {
-        throw new Error(`Manifest versions differ: ${versions.map(([file, v]) => `${file}=${v}`).join(', ')}`);
+        throw new Error(
+            `Manifest versions differ: ${versions.map(([file, v]) => `${file}=${v}`).join(', ')}`
+        );
     }
     return versions[0][1];
 }
@@ -87,8 +91,9 @@ export function build(target, { outDir = join(ROOT, 'dist', target) } = {}) {
     mkdirSync(outDir, { recursive: true });
 
     const excluded = (config.exclude || []).map((rel) => join(ROOT, rel));
-    const filter = (src) => !src.endsWith('.DS_Store')
-        && !excluded.some((prefix) => src === prefix || src.startsWith(`${prefix}${sep}`));
+    const filter = (src) =>
+        !src.endsWith('.DS_Store') &&
+        !excluded.some((prefix) => src === prefix || src.startsWith(`${prefix}${sep}`));
 
     for (const entry of config.files) {
         const from = join(ROOT, entry);
@@ -105,8 +110,10 @@ export function build(target, { outDir = join(ROOT, 'dist', target) } = {}) {
     }
     writeFileSync(
         join(outDir, 'scripts/platform/target.js'),
-        readFileSync(join(ROOT, 'scripts/platform/target.js'), 'utf8')
-            .replace(/export const PLATFORM = '[a-z]+';/, `export const PLATFORM = '${target}';`)
+        readFileSync(join(ROOT, 'scripts/platform/target.js'), 'utf8').replace(
+            /export const PLATFORM = '[a-z]+';/,
+            `export const PLATFORM = '${target}';`
+        )
     );
     writeFileSync(
         join(outDir, 'scripts/platform/backup-manager.js'),
@@ -125,5 +132,7 @@ export function build(target, { outDir = join(ROOT, 'dist', target) } = {}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const target = parseTarget(process.argv.slice(2));
     const outDir = build(target);
-    console.log(`Built ${target} extension v${readManifestVersion(TARGETS[target].manifest)} → ${outDir}`);
+    console.log(
+        `Built ${target} extension v${readManifestVersion(TARGETS[target].manifest)} → ${outDir}`
+    );
 }

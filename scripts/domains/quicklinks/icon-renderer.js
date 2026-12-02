@@ -5,7 +5,11 @@
  * to eliminate code duplication while maintaining component-specific styling.
  */
 
-import { buildIconCacheKey, getFaviconUrlCandidates, setImageSrcWithFallback } from '../../shared/favicon.js';
+import {
+    buildIconCacheKey,
+    getFaviconUrlCandidates,
+    setImageSrcWithFallback
+} from '../../shared/favicon.js';
 import { getInitial } from '../../shared/text.js';
 import { createTextIconContent, normalizeIconAppearance } from './icon-appearance.js';
 
@@ -32,7 +36,10 @@ function createImageIconContent(item, classPrefix, iconContainer) {
 
     const customIconUrl = item.icon || '';
     const itemUrl = item.url || '';
-    const urls = [customIconUrl, ...getFaviconUrlCandidates(itemUrl, { size: DEFAULT_ICON_SIZE })].filter(Boolean);
+    const urls = [
+        customIconUrl,
+        ...getFaviconUrlCandidates(itemUrl, { size: DEFAULT_ICON_SIZE })
+    ].filter(Boolean);
 
     let fallbackNode = null;
     const showFallback = () => {

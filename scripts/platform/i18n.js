@@ -15,7 +15,8 @@ const LOCALE_FILE_MAP = {
 
 function normalizeLocale(locale) {
     const value = String(locale || '').toLowerCase();
-    if (value.startsWith('zh-tw') || value.startsWith('zh-hk') || value.startsWith('zh-mo')) return 'zh-TW';
+    if (value.startsWith('zh-tw') || value.startsWith('zh-hk') || value.startsWith('zh-mo'))
+        return 'zh-TW';
     if (value.startsWith('zh')) return 'zh-CN';
     return 'en';
 }
@@ -75,7 +76,7 @@ export function tOr(key, fallback) {
 export function initHtmlI18n(root = document) {
     const elements = root.querySelectorAll('[data-i18n]');
 
-    elements.forEach(el => {
+    elements.forEach((el) => {
         const key = el.dataset.i18n;
         const text = t(key);
         if (!text || text === key) return;
@@ -127,9 +128,11 @@ export async function setLanguage(locale, persist = true) {
 
     initHtmlI18n();
 
-    window.dispatchEvent(new CustomEvent('languageChanged', {
-        detail: { locale: getLocale(), setting: validLocale }
-    }));
+    window.dispatchEvent(
+        new CustomEvent('languageChanged', {
+            detail: { locale: getLocale(), setting: validLocale }
+        })
+    );
 }
 
 async function _loadLocaleDict(locale) {
@@ -152,7 +155,8 @@ async function _loadLocaleDict(locale) {
 // Must run at app startup: hydrates cachedLocale and preloads en + current dictionary
 export async function initLanguage() {
     try {
-        const { interfaceLanguage = SYNC_SETTINGS_DEFAULTS.interfaceLanguage } = await getSyncSettings({ interfaceLanguage: undefined });
+        const { interfaceLanguage = SYNC_SETTINGS_DEFAULTS.interfaceLanguage } =
+            await getSyncSettings({ interfaceLanguage: undefined });
         cachedLocale = SUPPORTED_LOCALES.includes(interfaceLanguage) ? interfaceLanguage : 'auto';
     } catch (error) {
         console.error('[i18n] Failed to load language setting:', error);

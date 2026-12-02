@@ -5,7 +5,10 @@ import { browserServices } from '../../platform/browser-services.js';
 
 const PIXABAY_PER_PAGE = 200;
 const PIXABAY_MAX_RESULTS_PER_QUERY = 500; // Pixabay docs: API returns at most 500 results per query
-const PIXABAY_RANDOM_PAGE_MAX = Math.max(1, Math.ceil(PIXABAY_MAX_RESULTS_PER_QUERY / PIXABAY_PER_PAGE));
+const PIXABAY_RANDOM_PAGE_MAX = Math.max(
+    1,
+    Math.ceil(PIXABAY_MAX_RESULTS_PER_QUERY / PIXABAY_PER_PAGE)
+);
 const PEXELS_RANDOM_PAGE_MAX = 25;
 const BING_ENDPOINT = 'https://www.bing.com/HPImageArchive.aspx';
 const BING_DEFAULT_MARKET = 'en-US';
@@ -37,9 +40,10 @@ function normalizeLocaleToMarket(locale) {
 
 function resolveBingMarket() {
     const uiLanguage = browserServices.i18n.getUILanguage() || '';
-    const navigatorLanguage = (typeof navigator !== 'undefined' && typeof navigator.language === 'string')
-        ? navigator.language
-        : '';
+    const navigatorLanguage =
+        typeof navigator !== 'undefined' && typeof navigator.language === 'string'
+            ? navigator.language
+            : '';
 
     return (
         normalizeLocaleToMarket(uiLanguage) ||
@@ -60,7 +64,8 @@ function appendImageParams(baseUrl, params) {
         return u.toString();
     } catch {
         const serialized = new URLSearchParams(
-            Object.entries(params || {}).filter(([, value]) => value !== undefined && value !== null && value !== '')
+            Object.entries(params || {})
+                .filter(([, value]) => value !== undefined && value !== null && value !== '')
                 .map(([key, value]) => [key, String(value)])
         ).toString();
         if (!serialized) return baseUrl;
@@ -104,20 +109,24 @@ function getHeaderValue(response, key) {
 function isRateLimitDetail(text) {
     if (!text || typeof text !== 'string') return false;
     const normalized = text.toLowerCase();
-    return normalized.includes('rate limit') ||
+    return (
+        normalized.includes('rate limit') ||
         normalized.includes('too many requests') ||
         normalized.includes('quota exceeded') ||
-        normalized.includes('limit exceeded');
+        normalized.includes('limit exceeded')
+    );
 }
 
 function isAuthFailureDetail(text) {
     if (!text || typeof text !== 'string') return false;
     const normalized = text.toLowerCase();
-    return normalized.includes('invalid access key') ||
+    return (
+        normalized.includes('invalid access key') ||
         normalized.includes('invalid api key') ||
         normalized.includes('invalid token') ||
         normalized.includes('access token is invalid') ||
-        normalized.includes('unauthorized');
+        normalized.includes('unauthorized')
+    );
 }
 
 async function readErrorText(response) {
@@ -199,7 +208,8 @@ function buildUnsplashUrls(photo) {
 }
 
 function buildPexelsUrls(photo) {
-    const baseUrl = photo?.src?.original || photo?.src?.large2x || photo?.src?.large || photo?.src?.landscape;
+    const baseUrl =
+        photo?.src?.original || photo?.src?.large2x || photo?.src?.large || photo?.src?.landscape;
 
     if (!baseUrl) {
         return {
@@ -236,7 +246,7 @@ export const unsplashProvider = {
 
         const response = await fetchWithProviderRetry(
             `https://api.unsplash.com/photos/random?${params}`,
-            { headers: { 'Authorization': `Client-ID ${apiKey.trim()}` } }
+            { headers: { Authorization: `Client-ID ${apiKey.trim()}` } }
         );
 
         await handleApiError(response, 'Unsplash', { treatForbiddenAsInvalid: false });
@@ -250,8 +260,8 @@ export const unsplashProvider = {
         // Unsplash API requirement: Trigger download_location for statistics
         if (data.links?.download_location) {
             fetch(data.links.download_location, {
-                headers: { 'Authorization': `Client-ID ${apiKey.trim()}` }
-            }).catch(() => { }); // Fire and forget
+                headers: { Authorization: `Client-ID ${apiKey.trim()}` }
+            }).catch(() => {}); // Fire and forget
         }
 
         const urls = buildUnsplashUrls(data);
@@ -318,7 +328,11 @@ export const pixabayProvider = {
             throw new Error(t('bgNoResults'));
         }
 
-        const fullUrl = randomImage.fullHDURL || randomImage.largeImageURL || randomImage.webformatURL || randomImage.previewURL;
+        const fullUrl =
+            randomImage.fullHDURL ||
+            randomImage.largeImageURL ||
+            randomImage.webformatURL ||
+            randomImage.previewURL;
         const smallUrl = randomImage.webformatURL || randomImage.previewURL || fullUrl;
 
         if (!fullUrl || !smallUrl) {
@@ -347,10 +361,9 @@ async function fetchPexelsCuratedPhotos(apiKey, page, perPage) {
         per_page: String(perPage)
     });
 
-    const response = await fetchWithProviderRetry(
-        `https://api.pexels.com/v1/curated?${params}`,
-        { headers: { 'Authorization': apiKey.trim() } }
-    );
+    const response = await fetchWithProviderRetry(`https://api.pexels.com/v1/curated?${params}`, {
+        headers: { Authorization: apiKey.trim() }
+    });
 
     await handleApiError(response, 'Pexels');
 
@@ -366,10 +379,9 @@ async function fetchPexelsSearchPhotos(apiKey, query, page, perPage) {
         locale: 'en-US'
     });
 
-    const response = await fetchWithProviderRetry(
-        `https://api.pexels.com/v1/search?${params}`,
-        { headers: { 'Authorization': apiKey.trim() } }
-    );
+    const response = await fetchWithProviderRetry(`https://api.pexels.com/v1/search?${params}`, {
+        headers: { Authorization: apiKey.trim() }
+    });
 
     await handleApiError(response, 'Pexels');
 
@@ -482,10 +494,15 @@ export const bingProvider = {
 
 export function getProvider(type) {
     switch (type) {
-        case 'unsplash': return unsplashProvider;
-        case 'pixabay': return pixabayProvider;
-        case 'pexels': return pexelsProvider;
-        case 'bing': return bingProvider;
-        default: return null;
+        case 'unsplash':
+            return unsplashProvider;
+        case 'pixabay':
+            return pixabayProvider;
+        case 'pexels':
+            return pexelsProvider;
+        case 'bing':
+            return bingProvider;
+        default:
+            return null;
     }
 }

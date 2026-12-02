@@ -15,11 +15,12 @@ let faviconOffscreenPromise = null;
 
 export function registerFaviconWorker() {
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-        const handler = message?.type === FETCH_ICON_MESSAGE
-            ? handleFetchIcon(message.url)
-            : message?.type === DISCOVER_ICON_MESSAGE
-                ? handleDiscoverIcon(message.url)
-                : null;
+        const handler =
+            message?.type === FETCH_ICON_MESSAGE
+                ? handleFetchIcon(message.url)
+                : message?.type === DISCOVER_ICON_MESSAGE
+                  ? handleDiscoverIcon(message.url)
+                  : null;
         if (!handler) return false;
         handler
             .then((result) => sendResponse(result))
@@ -72,7 +73,7 @@ async function handleFetchIcon(url) {
             // Cross-origin requests available in extension environment; keep default mode to avoid unnecessary CORS restrictions
             credentials: 'omit',
             headers: {
-                'Accept': 'image/*'
+                Accept: 'image/*'
             },
             signal: controller.signal
         });
@@ -129,7 +130,10 @@ async function ensureFaviconOffscreenDocument() {
         }
         const offscreenUrl = chrome.runtime.getURL('favicon-offscreen.html');
         const contexts = chrome.runtime.getContexts
-            ? await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [offscreenUrl] })
+            ? await chrome.runtime.getContexts({
+                  contextTypes: ['OFFSCREEN_DOCUMENT'],
+                  documentUrls: [offscreenUrl]
+              })
             : [];
         if (!contexts?.length) {
             await chrome.offscreen.createDocument({
@@ -155,7 +159,10 @@ async function fetchLimited(url, accept, maxBytes, timeoutMs = FETCH_TIMEOUT_MS)
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
         const response = await fetch(url, {
-            method: 'GET', credentials: 'omit', headers: { Accept: accept }, signal: controller.signal
+            method: 'GET',
+            credentials: 'omit',
+            headers: { Accept: accept },
+            signal: controller.signal
         });
         if (!response.ok) return { ok: false, error: `HTTP ${response.status}` };
         const declaredSize = Number(response.headers.get('content-length') || 0);
@@ -189,27 +196,81 @@ function fallbackCandidates(pageUrl) {
         primary: [
             { url: chrome128.toString(), sourceKind: 'chrome', sizeHint: 128, purpose: '' },
             { url: chrome64.toString(), sourceKind: 'chrome', sizeHint: 64, purpose: '' },
-            { url: `${page.origin}/favicon.ico`, sourceKind: 'conventional', sizeHint: 0, purpose: '' },
-            { url: `${page.origin}/favicon.png`, sourceKind: 'conventional', sizeHint: 0, purpose: '' },
-            { url: `${page.origin}/apple-touch-icon.png`, sourceKind: 'conventional', sizeHint: 0, purpose: '' }
+            {
+                url: `${page.origin}/favicon.ico`,
+                sourceKind: 'conventional',
+                sizeHint: 0,
+                purpose: ''
+            },
+            {
+                url: `${page.origin}/favicon.png`,
+                sourceKind: 'conventional',
+                sizeHint: 0,
+                purpose: ''
+            },
+            {
+                url: `${page.origin}/apple-touch-icon.png`,
+                sourceKind: 'conventional',
+                sizeHint: 0,
+                purpose: ''
+            }
         ],
-        providers: hostname ? [
-            { url: `https://favicon.vemetric.com/${encodeURIComponent(hostname)}?size=128`, sourceKind: 'vemetric', sizeHint: 128, purpose: '' },
-            { url: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=128`, sourceKind: 'google', sizeHint: 128, purpose: '' }
-        ] : []
+        providers: hostname
+            ? [
+                  {
+                      url: `https://favicon.vemetric.com/${encodeURIComponent(hostname)}?size=128`,
+                      sourceKind: 'vemetric',
+                      sizeHint: 128,
+                      purpose: ''
+                  },
+                  {
+                      url: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=128`,
+                      sourceKind: 'google',
+                      sizeHint: 128,
+                      purpose: ''
+                  }
+              ]
+            : []
     };
 }
 
 function scoreIcon(candidate, inspection, contentType, byteLength) {
     const sourceScores = {
-        'html-icon': 55, manifest: 50, 'apple-touch': 42, chrome: 38, conventional: 25, vemetric: 12, google: 8
+        'html-icon': 55,
+        manifest: 50,
+        'apple-touch': 42,
+        chrome: 38,
+        conventional: 25,
+        vemetric: 12,
+        google: 8
     };
     const type = String(contentType || '').toLowerCase();
-    const formatScore = inspection.isSvg ? 15 : (type.includes('png') || type.includes('webp')) ? 10 : type.includes('icon') ? 6 : 0;
-    const purposeScore = !candidate.purpose || candidate.purpose.split(/\s+/).includes('any') ? 5 : 2;
+    const formatScore = inspection.isSvg
+        ? 15
+        : type.includes('png') || type.includes('webp')
+          ? 10
+          : type.includes('icon')
+            ? 6
+            : 0;
+    const purposeScore =
+        !candidate.purpose || candidate.purpose.split(/\s+/).includes('any') ? 5 : 2;
     const pixels = Math.max(inspection.width || 0, inspection.height || 0);
-    const sizeScore = inspection.isSvg ? 25 : pixels >= 128 ? 25 : pixels >= 64 ? 20 : pixels >= 32 ? 10 : 0;
-    return (sourceScores[candidate.sourceKind] || 0) + formatScore + purposeScore + sizeScore + (byteLength ? 0 : 0);
+    const sizeScore = inspection.isSvg
+        ? 25
+        : pixels >= 128
+          ? 25
+          : pixels >= 64
+            ? 20
+            : pixels >= 32
+              ? 10
+              : 0;
+    return (
+        (sourceScores[candidate.sourceKind] || 0) +
+        formatScore +
+        purposeScore +
+        sizeScore +
+        (byteLength ? 0 : 0)
+    );
 }
 
 function dedupeCandidates(candidates) {
@@ -226,7 +287,9 @@ async function inspectCandidate(candidate) {
     const response = await fetchLimited(candidate.url, 'image/*', MAX_ICON_BYTES);
     if (!response.ok || !response.contentType.toLowerCase().startsWith('image/')) return null;
     const inspection = await sendToFaviconOffscreen({
-        type: OFFSCREEN_INSPECT_IMAGE_MESSAGE, bytes: response.bytes, contentType: response.contentType
+        type: OFFSCREEN_INSPECT_IMAGE_MESSAGE,
+        bytes: response.bytes,
+        contentType: response.contentType
     });
     if (!inspection?.valid) return null;
     const pixels = Math.max(inspection.width || 0, inspection.height || 0);
@@ -243,26 +306,37 @@ async function inspectCandidate(candidate) {
 }
 
 function chooseBestIcon(results) {
-    return results.filter(Boolean).sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        const aAboveTarget = Math.max(a.width, a.height) >= 128 ? 1 : 0;
-        const bAboveTarget = Math.max(b.width, b.height) >= 128 ? 1 : 0;
-        if (bAboveTarget !== aAboveTarget) return bAboveTarget - aAboveTarget;
-        if (a.data.length !== b.data.length) return a.data.length - b.data.length;
-        return a.url.localeCompare(b.url);
-    })[0] || null;
+    return (
+        results.filter(Boolean).sort((a, b) => {
+            if (b.score !== a.score) return b.score - a.score;
+            const aAboveTarget = Math.max(a.width, a.height) >= 128 ? 1 : 0;
+            const bAboveTarget = Math.max(b.width, b.height) >= 128 ? 1 : 0;
+            if (bAboveTarget !== aAboveTarget) return bAboveTarget - aAboveTarget;
+            if (a.data.length !== b.data.length) return a.data.length - b.data.length;
+            return a.url.localeCompare(b.url);
+        })[0] || null
+    );
 }
 
 async function handleDiscoverIcon(pageUrl) {
     if (!isHttpUrl(pageUrl)) return { success: false, error: 'Invalid page URL' };
     try {
         const page = await fetchLimited(pageUrl, 'text/html,application/xhtml+xml', MAX_PAGE_BYTES);
-        const parsed = page.ok && /(?:text\/html|application\/xhtml\+xml)/i.test(page.contentType)
-            ? await sendToFaviconOffscreen({ type: OFFSCREEN_PARSE_PAGE_MESSAGE, html: new TextDecoder().decode(Uint8Array.from(page.bytes)), pageUrl: page.finalUrl })
-            : { candidates: [], manifests: [] };
+        const parsed =
+            page.ok && /(?:text\/html|application\/xhtml\+xml)/i.test(page.contentType)
+                ? await sendToFaviconOffscreen({
+                      type: OFFSCREEN_PARSE_PAGE_MESSAGE,
+                      html: new TextDecoder().decode(Uint8Array.from(page.bytes)),
+                      pageUrl: page.finalUrl
+                  })
+                : { candidates: [], manifests: [] };
         const manifestCandidates = [];
         for (const manifestUrl of parsed?.manifests || []) {
-            const manifest = await fetchLimited(manifestUrl, 'application/manifest+json,application/json', MAX_PAGE_BYTES);
+            const manifest = await fetchLimited(
+                manifestUrl,
+                'application/manifest+json,application/json',
+                MAX_PAGE_BYTES
+            );
             if (!manifest.ok) continue;
             const candidates = await sendToFaviconOffscreen({
                 type: OFFSCREEN_PARSE_MANIFEST_MESSAGE,
@@ -272,19 +346,33 @@ async function handleDiscoverIcon(pageUrl) {
             manifestCandidates.push(...(Array.isArray(candidates) ? candidates : []));
         }
         const fallback = fallbackCandidates(pageUrl);
-        const primary = dedupeCandidates([...(parsed?.candidates || []), ...manifestCandidates, ...fallback.primary])
-            .sort((a, b) => (b.sizeHint || 0) - (a.sizeHint || 0)).slice(0, MAX_PRIMARY_CANDIDATES);
-        let valid = (await Promise.all(primary.map(inspectCandidate))).filter((result) => result && !result.lowResolution);
+        const primary = dedupeCandidates([
+            ...(parsed?.candidates || []),
+            ...manifestCandidates,
+            ...fallback.primary
+        ])
+            .sort((a, b) => (b.sizeHint || 0) - (a.sizeHint || 0))
+            .slice(0, MAX_PRIMARY_CANDIDATES);
+        let valid = (await Promise.all(primary.map(inspectCandidate))).filter(
+            (result) => result && !result.lowResolution
+        );
         if (valid.length === 0) {
             valid = (await Promise.all(fallback.providers.map(inspectCandidate))).filter(Boolean);
         }
         const best = chooseBestIcon(valid);
         if (!best) return { success: false, error: 'No valid favicon found' };
         return {
-            success: true, data: best.data, contentType: best.contentType,
+            success: true,
+            data: best.data,
+            contentType: best.contentType,
             meta: {
-                sourceKind: best.sourceKind, sourceUrl: best.url, width: best.width, height: best.height,
-                score: best.score, purpose: best.purpose || '', discoveryVersion: 1
+                sourceKind: best.sourceKind,
+                sourceUrl: best.url,
+                width: best.width,
+                height: best.height,
+                score: best.score,
+                purpose: best.purpose || '',
+                discoveryVersion: 1
             }
         };
     } catch (error) {

@@ -1,6 +1,10 @@
 import { MacWindowBase } from '../../platform/mac-window-base.js';
 import { t, tOr, initHtmlI18n } from '../../platform/i18n.js';
-import { registerGeneralContent, registerAboutContent, registerChangelogContent } from './content-core.js';
+import {
+    registerGeneralContent,
+    registerAboutContent,
+    registerChangelogContent
+} from './content-core.js';
 import { registerAppearanceContent } from './content-appearance.js';
 import { registerDockContent } from './content-dock.js';
 import { registerDataContent } from './content-data.js';
@@ -119,7 +123,7 @@ export class MacSettingsWindow extends MacWindowBase {
         this._window?.classList.remove('is-expanded');
         const menu = this._window?.querySelector('#macSettingsMenu');
         if (menu) {
-            menu.querySelectorAll('.mac-menu-item').forEach(item => {
+            menu.querySelectorAll('.mac-menu-item').forEach((item) => {
                 const isActive = item.dataset.menu === 'general';
                 item.classList.toggle('active', isActive);
                 item.setAttribute('aria-selected', String(isActive));
@@ -175,7 +179,8 @@ export class MacSettingsWindow extends MacWindowBase {
     }
 
     _renderMenuItems() {
-        return MENU_ITEMS.map(item => `
+        return MENU_ITEMS.map(
+            (item) => `
             <button class="mac-menu-item${item.key === this._selectedMenu ? ' active' : ''}"
                     data-menu="${item.key}"
                     role="tab"
@@ -184,7 +189,8 @@ export class MacSettingsWindow extends MacWindowBase {
                 <span class="mac-menu-item-icon">${item.icon}</span>
                 <span class="mac-menu-item-label" data-i18n="${item.labelKey}"></span>
             </button>
-        `).join('');
+        `
+        ).join('');
     }
 
     _bindSettingsEvents() {
@@ -215,7 +221,7 @@ export class MacSettingsWindow extends MacWindowBase {
         this._selectedMenu = menuKey;
         const menu = this._window?.querySelector('#macSettingsMenu');
         if (menu) {
-            menu.querySelectorAll('.mac-menu-item').forEach(item => {
+            menu.querySelectorAll('.mac-menu-item').forEach((item) => {
                 const isActive = item.dataset.menu === menuKey;
                 item.classList.toggle('active', isActive);
                 item.setAttribute('aria-selected', String(isActive));
@@ -224,7 +230,7 @@ export class MacSettingsWindow extends MacWindowBase {
 
         const title = this._window?.querySelector('#macSettingsTitle');
         if (title) {
-            const menuItem = MENU_ITEMS.find(m => m.key === menuKey);
+            const menuItem = MENU_ITEMS.find((m) => m.key === menuKey);
             if (menuItem?.labelKey) {
                 title.dataset.i18n = menuItem.labelKey;
             } else {
@@ -244,11 +250,10 @@ export class MacSettingsWindow extends MacWindowBase {
         renderRoot.className = 'mac-settings-render-root';
         renderRoot.style.display = 'contents';
         container.replaceChildren(renderRoot);
-        const isCurrent = () => (
+        const isCurrent = () =>
             renderId === this._renderSequence &&
             this._selectedMenu === menuKey &&
-            renderRoot.isConnected
-        );
+            renderRoot.isConnected;
         const renderer = this._contentRenderers.get(menuKey);
         // Every menu registers a renderer (content-*.js); nothing to draw until it has.
         if (renderer) {

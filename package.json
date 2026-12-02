@@ -10,6 +10,9 @@
         "test:ui": "vitest --ui",
         "lint": "eslint scripts/ background-worker.js tools/",
         "lint:fix": "eslint scripts/ background-worker.js tools/ --fix",
+        "format": "prettier --write \"scripts/**/*.js\" \"background-worker.js\" \"tools/**/*.{js,mjs}\"",
+        "format:check": "prettier --check \"scripts/**/*.js\" \"background-worker.js\" \"tools/**/*.{js,mjs}\"",
+        "typecheck": "tsc -p tsconfig.json",
         "build:chrome": "node tools/build.mjs --target chrome",
         "build:safari": "node tools/build.mjs --target safari",
         "playground": "node tools/playground.mjs"
@@ -18,12 +21,18 @@
         "@eslint/js": "^10.0.1",
         "@vitest/coverage-v8": "^4.1.10",
         "@vitest/ui": "^4.1.10",
+        "esbuild": "^0.28.2",
         "eslint": "^10.7.0",
         "globals": "^17.7.0",
         "jsdom": "^29.1.1",
+        "prettier": "^3.10.1",
+        "typescript": "^7.0.2",
         "vitest": "^4.1.10"
     },
     "engines": {
         "node": ">=20.19.0"
+    },
+    "dependencies": {
+        "fflate": "^0.8.3"
     }
 }

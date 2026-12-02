@@ -132,8 +132,8 @@ export function toast(message, options = {}) {
             typeof options.action.onClick === 'function'
                 ? options.action.onClick
                 : typeof options.action.callback === 'function'
-                    ? options.action.callback
-                    : null;
+                  ? options.action.callback
+                  : null;
         return { label, onClick };
     })();
 
@@ -204,9 +204,12 @@ export function toast(message, options = {}) {
     });
 
     let forceCleanupTimer = null;
-    const removeTimer = setTimeout(() => {
-        safeRemove(el);
-    }, Math.max(800, duration));
+    const removeTimer = setTimeout(
+        () => {
+            safeRemove(el);
+        },
+        Math.max(800, duration)
+    );
 
     // Safety net for the safety net (extreme edge cases)
     forceCleanupTimer = setTimeout(() => {

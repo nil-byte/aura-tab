@@ -58,8 +58,7 @@ class SortableManager {
         if (instance) {
             try {
                 instance.destroy();
-            } catch {
-            }
+            } catch {}
             this.#instances.delete(pageEl);
         }
     }
@@ -68,8 +67,7 @@ class SortableManager {
         for (const [, instance] of this.#instances) {
             try {
                 instance.destroy();
-            } catch {
-            }
+            } catch {}
         }
         this.#instances.clear();
     }
@@ -98,7 +96,6 @@ class SortableManager {
     get isReady() {
         return !!this.#SortableClass;
     }
-
 }
 
 export const CONFIG = {
@@ -255,7 +252,10 @@ class Launchpad {
             return;
         }
 
-        this._applyGridDensityValues(store?.settings?.launchpadGridColumns, store?.settings?.launchpadGridRows);
+        this._applyGridDensityValues(
+            store?.settings?.launchpadGridColumns,
+            store?.settings?.launchpadGridRows
+        );
         this._syncConfigFromCss();
 
         this._deferredRerenderExecutor = createConditionalExecutor(
@@ -350,8 +350,12 @@ class Launchpad {
         }
 
         if (this._dom.container) {
-            this._events.add(this._dom.container, 'touchstart', this._boundHandlers.touchStart, { passive: true });
-            this._events.add(this._dom.container, 'touchend', this._boundHandlers.touchEnd, { passive: true });
+            this._events.add(this._dom.container, 'touchstart', this._boundHandlers.touchStart, {
+                passive: true
+            });
+            this._events.add(this._dom.container, 'touchend', this._boundHandlers.touchEnd, {
+                passive: true
+            });
         }
 
         if (this._dom.indicator) {
@@ -370,8 +374,12 @@ class Launchpad {
         if (this._state.isDestroyed || !this._state.isOpen) return;
 
         if (event === 'settingsChanged') {
-            const cols = Number.isFinite(Number(data?.launchpadGridColumns)) ? Number(data.launchpadGridColumns) : undefined;
-            const rows = Number.isFinite(Number(data?.launchpadGridRows)) ? Number(data.launchpadGridRows) : undefined;
+            const cols = Number.isFinite(Number(data?.launchpadGridColumns))
+                ? Number(data.launchpadGridColumns)
+                : undefined;
+            const rows = Number.isFinite(Number(data?.launchpadGridRows))
+                ? Number(data.launchpadGridRows)
+                : undefined;
 
             if (typeof cols !== 'undefined' || typeof rows !== 'undefined') {
                 this._applyGridDensityValues(cols, rows);
@@ -388,7 +396,16 @@ class Launchpad {
             return;
         }
 
-        const relevantEvents = ['itemAdded', 'itemUpdated', 'itemDeleted', 'itemMoved', 'reordered', 'pageAdded', 'pageRemoved', 'itemsBulkAdded'];
+        const relevantEvents = [
+            'itemAdded',
+            'itemUpdated',
+            'itemDeleted',
+            'itemMoved',
+            'reordered',
+            'pageAdded',
+            'pageRemoved',
+            'itemsBulkAdded'
+        ];
         if (!relevantEvents.includes(event)) return;
 
         if (this._state.isPaused && event === 'itemUpdated') {
@@ -465,7 +482,10 @@ class Launchpad {
         this._gridSortableManager.preload();
         this._folderSortableManager.preload();
 
-        this._applyGridDensityValues(store?.settings?.launchpadGridColumns, store?.settings?.launchpadGridRows);
+        this._applyGridDensityValues(
+            store?.settings?.launchpadGridColumns,
+            store?.settings?.launchpadGridRows
+        );
         this._syncConfigFromCss();
         this._renderPages();
         this._renderIndicator();
@@ -489,20 +509,31 @@ class Launchpad {
         modalLayer.bringToFront(MODAL_ID);
 
         this._keydownRemover = this._events.add(document, 'keydown', this._boundHandlers.keydown);
-        this._resizeRemover = this._events.add(window, 'resize', this._boundHandlers.resize, { passive: true });
+        this._resizeRemover = this._events.add(window, 'resize', this._boundHandlers.resize, {
+            passive: true
+        });
 
         if (this._dom.container) {
-            this._wheelRemover = this._events.add(this._dom.container, 'wheel', this._boundHandlers.wheel, { passive: false });
+            this._wheelRemover = this._events.add(
+                this._dom.container,
+                'wheel',
+                this._boundHandlers.wheel,
+                { passive: false }
+            );
         }
 
-        this._timers.setTimeout('settled', () => {
-            if (this._state.isOpen && this._dom.overlay) {
-                this._dom.overlay.classList.add('settled');
-                if (focusSearch) {
-                    this._dom.searchInput?.focus();
+        this._timers.setTimeout(
+            'settled',
+            () => {
+                if (this._state.isOpen && this._dom.overlay) {
+                    this._dom.overlay.classList.add('settled');
+                    if (focusSearch) {
+                        this._dom.searchInput?.focus();
+                    }
                 }
-            }
-        }, this._config.MOTION.settledDelayMs);
+            },
+            this._config.MOTION.settledDelayMs
+        );
     }
 
     close() {
@@ -723,7 +754,9 @@ class Launchpad {
             return list;
         }
 
-        const pageEl = this._dom.pagesContainer?.querySelector(`.launchpad-page[data-page="${this._state.currentPage}"]`);
+        const pageEl = this._dom.pagesContainer?.querySelector(
+            `.launchpad-page[data-page="${this._state.currentPage}"]`
+        );
         if (pageEl) {
             const items = Array.from(pageEl.querySelectorAll('.launchpad-item'));
             list.push(...items);
@@ -736,21 +769,25 @@ class Launchpad {
         if (this._state.isDestroyed) return;
 
         if (item?._id === '__SYSTEM_SETTINGS__') {
-            import('../settings/window.js').then((m) => {
-                m.initMacSettings?.()?.open?.();
-            }).catch((err) => {
-                console.error('[Launchpad] Failed to open Mac settings:', err);
-            });
+            import('../settings/window.js')
+                .then((m) => {
+                    m.initMacSettings?.()?.open?.();
+                })
+                .catch((err) => {
+                    console.error('[Launchpad] Failed to open Mac settings:', err);
+                });
             this.close();
             return;
         }
 
         if (item?._id === '__SYSTEM_PHOTOS__') {
-            import('../photos/window.js').then((m) => {
-                m.photosWindow?.open();
-            }).catch((err) => {
-                console.error('[Launchpad] Failed to open Photos:', err);
-            });
+            import('../photos/window.js')
+                .then((m) => {
+                    m.photosWindow?.open();
+                })
+                .catch((err) => {
+                    console.error('[Launchpad] Failed to open Photos:', err);
+                });
             this.close();
             return;
         }
@@ -773,13 +810,15 @@ class Launchpad {
     _handleEditItem(item) {
         this._enterPausedState();
 
-        window.dispatchEvent(new CustomEvent('quicklink:edit', {
-            detail: {
-                item,
-                source: 'launchpad'
-            },
-            bubbles: false
-        }));
+        window.dispatchEvent(
+            new CustomEvent('quicklink:edit', {
+                detail: {
+                    item,
+                    source: 'launchpad'
+                },
+                bubbles: false
+            })
+        );
     }
 
     _enterPausedState() {
@@ -810,7 +849,11 @@ class Launchpad {
     _bindDelegatedItemEvents() {
         if (!this._dom.container) return;
         this._events.add(this._dom.container, 'click', this._boundHandlers.containerClick);
-        this._events.add(this._dom.container, 'contextmenu', this._boundHandlers.containerContextMenu);
+        this._events.add(
+            this._dom.container,
+            'contextmenu',
+            this._boundHandlers.containerContextMenu
+        );
     }
 
     _handleContainerClick(e) {

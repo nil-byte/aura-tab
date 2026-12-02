@@ -24,10 +24,14 @@ function schedule(task) {
 }
 
 if (typeof window !== 'undefined') {
-    window.addEventListener('background:applied', () => {
-        // Two frames: the wallpaper frame has been presented, not just committed.
-        requestAnimationFrame(() => requestAnimationFrame(flush));
-    }, { once: true });
+    window.addEventListener(
+        'background:applied',
+        () => {
+            // Two frames: the wallpaper frame has been presented, not just committed.
+            requestAnimationFrame(() => requestAnimationFrame(flush));
+        },
+        { once: true }
+    );
     setTimeout(flush, FIRST_PAINT_FALLBACK_MS);
 }
 

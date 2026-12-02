@@ -16,10 +16,10 @@ import { IS_SAFARI } from '../../platform/target.js';
 const LENS_FILTER_ID = 'aura-dock-lens';
 
 const LENS = Object.freeze({
-    bezelRatio: 0.75,     // bezel width relative to the corner radius
+    bezelRatio: 0.75, // bezel width relative to the corner radius
     maxBezelPx: 30,
-    scalePx: 32,          // strongest displacement, at the steepest part of the rim
-    mapResolution: 1      // map pixels per CSS pixel (the filter stretches it)
+    scalePx: 32, // strongest displacement, at the steepest part of the rim
+    mapResolution: 1 // map pixels per CSS pixel (the filter stretches it)
 });
 
 /**
@@ -112,7 +112,13 @@ export function isLensSupported() {
  * @param {HTMLElement} host the glass surface (positioned, rounded)
  */
 export function createDockLens(host) {
-    const inactive = { active: false, setRestSize() {}, setLiveSize() {}, setViewportOrigin() {}, destroy() {} };
+    const inactive = {
+        active: false,
+        setRestSize() {},
+        setLiveSize() {},
+        setViewportOrigin() {},
+        destroy() {}
+    };
     if (!host || !isLensSupported()) return inactive;
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(SVG_NS, 'svg');

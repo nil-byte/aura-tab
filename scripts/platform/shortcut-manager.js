@@ -141,7 +141,10 @@ export function normalizeShortcut(shortcut) {
         throw new Error('shortcut_invalid');
     }
 
-    const tokens = shortcut.split('+').map((token) => token.trim()).filter(Boolean);
+    const tokens = shortcut
+        .split('+')
+        .map((token) => token.trim())
+        .filter(Boolean);
     if (tokens.length < 2) {
         throw new Error('shortcut_invalid');
     }

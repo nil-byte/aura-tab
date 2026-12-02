@@ -39,7 +39,12 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
 export async function fetchWithRetry(
     url,
     options = {},
-    { timeoutMs = 8000, retryCount = 2, retryDelayMs = 400, shouldRetry = (res) => res.status >= 500 } = {}
+    {
+        timeoutMs = 8000,
+        retryCount = 2,
+        retryDelayMs = 400,
+        shouldRetry = (res) => res.status >= 500
+    } = {}
 ) {
     let lastError = null;
     for (let attempt = 0; attempt <= retryCount; attempt++) {

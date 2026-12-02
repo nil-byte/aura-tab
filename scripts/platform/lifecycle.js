@@ -232,7 +232,9 @@ export class StorageListenerManager {
         if (STORAGE_MANAGER_INSTANCES.size === 0 && STORAGE_MASTER_HANDLER) {
             try {
                 browserServices.storage.removeChangeListener(STORAGE_MASTER_HANDLER);
-            } catch { /* storage API may be unavailable during extension shutdown */ }
+            } catch {
+                /* storage API may be unavailable during extension shutdown */
+            }
             STORAGE_MASTER_HANDLER = null;
         }
         this.#handlers.clear();

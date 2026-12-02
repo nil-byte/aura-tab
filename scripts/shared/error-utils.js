@@ -1,5 +1,6 @@
 const TIMEOUT_PATTERN = /(timeout|timed out|超时|超時|逾時)/i;
-const NETWORK_PATTERN = /(failed to fetch|network error|networkerror|network request failed|load failed|image load failed|图片加载失败|圖片載入失敗|net::)/i;
+const NETWORK_PATTERN =
+    /(failed to fetch|network error|networkerror|network request failed|load failed|image load failed|图片加载失败|圖片載入失敗|net::)/i;
 const DEFAULT_LOG_DEDUPE_WINDOW_MS = 30_000;
 const MAX_LOG_HISTORY_SIZE = 200;
 

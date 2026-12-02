@@ -20,7 +20,10 @@ cpSync(join(ROOT, 'tools/playground/extension-shim.js'), join(OUT, 'extension-sh
 const htmlPath = join(OUT, 'newtab.html');
 writeFileSync(
     htmlPath,
-    readFileSync(htmlPath, 'utf8').replace('<head>', '<head>\n    <script src="extension-shim.js"></script>')
+    readFileSync(htmlPath, 'utf8').replace(
+        '<head>',
+        '<head>\n    <script src="extension-shim.js"></script>'
+    )
 );
 
 if (process.argv.includes('--build-only')) {
@@ -39,11 +42,17 @@ const TYPES = {
 };
 
 const server = createServer((req, res) => {
-    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(
+        /^(\.\.[/\\])+/,
+        ''
+    );
     const file = join(OUT, path === '/' ? 'newtab.html' : path);
     try {
         const body = readFileSync(file);
-        res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+        res.writeHead(200, {
+            'content-type': TYPES[extname(file)] || 'application/octet-stream',
+            'cache-control': 'no-store'
+        });
         res.end(body);
     } catch {
         res.writeHead(404);

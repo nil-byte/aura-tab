@@ -46,7 +46,13 @@ class LinkValidator {
 
         if (!navigator.onLine) {
             console.warn('[LinkValidator] Offline, skipping validation');
-            onProgress?.({ current: items.length, total: items.length, valid: 0, suspicious: 0, invalid: 0 });
+            onProgress?.({
+                current: items.length,
+                total: items.length,
+                valid: 0,
+                suspicious: 0,
+                invalid: 0
+            });
             return new Map();
         }
 
@@ -70,22 +76,24 @@ class LinkValidator {
         onProgress?.({ current: 0, total, valid: 0, suspicious: 0, invalid: 0 });
 
         try {
-            const workers = Array(CONFIG.CONCURRENCY).fill(null).map(async () => {
-                while (queue.length > 0 && !signal.aborted) {
-                    const item = queue.shift();
-                    if (!item) break;
+            const workers = Array(CONFIG.CONCURRENCY)
+                .fill(null)
+                .map(async () => {
+                    while (queue.length > 0 && !signal.aborted) {
+                        const item = queue.shift();
+                        if (!item) break;
 
-                    const status = await this._validateOne(item.url, signal);
-                    results.set(item.url, status);
+                        const status = await this._validateOne(item.url, signal);
+                        results.set(item.url, status);
 
-                    current++;
-                    if (status === ValidationStatus.VALID) valid++;
-                    else if (status === ValidationStatus.SUSPICIOUS) suspicious++;
-                    else if (status === ValidationStatus.INVALID) invalid++;
+                        current++;
+                        if (status === ValidationStatus.VALID) valid++;
+                        else if (status === ValidationStatus.SUSPICIOUS) suspicious++;
+                        else if (status === ValidationStatus.INVALID) invalid++;
 
-                    onProgress?.({ current, total, valid, suspicious, invalid });
-                }
-            });
+                        onProgress?.({ current, total, valid, suspicious, invalid });
+                    }
+                });
 
             await Promise.all(workers);
         } finally {
@@ -148,12 +156,10 @@ class LinkValidator {
                 }
 
                 return ValidationStatus.SUSPICIOUS;
-
             } finally {
                 clearTimeout(timeoutId);
                 signal?.removeEventListener('abort', abortHandler);
             }
-
         } catch (error) {
             if (error.name === 'AbortError') {
                 if (signal?.aborted) {
@@ -177,7 +183,6 @@ class LinkValidator {
         }
         this._isValidating = false;
     }
-
 }
 
 export const linkValidator = new LinkValidator();

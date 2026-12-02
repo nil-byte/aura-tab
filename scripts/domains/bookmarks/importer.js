@@ -1,4 +1,3 @@
-
 import { store } from '../quicklinks/store.js';
 import { t } from '../../platform/i18n.js';
 import { browserServices } from '../../platform/browser-services.js';
@@ -35,7 +34,7 @@ class BookmarkImporter {
         this._duplicateCount = 0;
 
         this._existingUrls = new Set(
-            store.getAllItems().map(item => this._normalizeUrl(item.url))
+            store.getAllItems().map((item) => this._normalizeUrl(item.url))
         );
 
         const tree = await browserServices.bookmarks.getTree();
@@ -56,14 +55,14 @@ class BookmarkImporter {
         for (const [folderName, bookmarks] of this._parsedFolders) {
             if (!selectedFolders.has(folderName)) continue;
 
-            const validBookmarks = bookmarks.filter(b => !this._isDuplicate(b.url));
+            const validBookmarks = bookmarks.filter((b) => !this._isDuplicate(b.url));
             if (validBookmarks.length === 0) continue;
 
             allItems.push({ folderName, bookmarks: validBookmarks });
         }
 
         if (includeLoose && this._looseBookmarks.length > 0) {
-            const validLoose = this._looseBookmarks.filter(b => !this._isDuplicate(b.url));
+            const validLoose = this._looseBookmarks.filter((b) => !this._isDuplicate(b.url));
             if (validLoose.length > 0) {
                 allItems.push({
                     folderName: CONFIG.UNCATEGORIZED_PAGE_NAME,
@@ -129,7 +128,7 @@ class BookmarkImporter {
 
         const pagesData = limitedPages.map((page, idx) => ({
             pageIndex: startPageIndex + idx,
-            items: page.items.map(item => ({
+            items: page.items.map((item) => ({
                 title: item.title || t('untitled'),
                 url: item.url,
                 icon: item.icon || ''
@@ -205,7 +204,7 @@ class BookmarkImporter {
         }
 
         if (node.children) {
-            const folderName = (depth === 2) ? node.title : topLevelFolder;
+            const folderName = depth === 2 ? node.title : topLevelFolder;
 
             if (depth === 2 && !this._parsedFolders.has(node.title)) {
                 this._parsedFolders.set(node.title, []);
@@ -265,9 +264,7 @@ class BookmarkImporter {
             const end = Math.min(start + itemsPerPage, items.length);
             const pageItems = items.slice(start, end);
 
-            const pageName = totalPages > 1
-                ? `${baseName} (${i + 1}/${totalPages})`
-                : baseName;
+            const pageName = totalPages > 1 ? `${baseName} (${i + 1}/${totalPages})` : baseName;
 
             pages.push({
                 name: pageName,

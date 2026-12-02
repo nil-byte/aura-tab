@@ -16,18 +16,24 @@ export function createSvelteSpring(initial, options = {}) {
     let target = current;
     let lastTime = null;
 
-    function setTarget(nextTarget) { target = toFinite(nextTarget); }
+    function setTarget(nextTarget) {
+        target = toFinite(nextTarget);
+    }
 
     function snap(value, now = null) {
         const v = toFinite(value);
-        current = v; last = v; target = v;
+        current = v;
+        last = v;
+        target = v;
         lastTime = typeof now === 'number' ? now : null;
     }
 
     function tick(nowMs) {
         const now = toFinite(nowMs);
         if (stiffness >= 1 && damping >= 1) {
-            current = target; last = target; lastTime = now;
+            current = target;
+            last = target;
+            lastTime = now;
             return { value: current, settled: true };
         }
         if (lastTime === null) {
@@ -42,7 +48,7 @@ export function createSvelteSpring(initial, options = {}) {
         if (elapsed > maxElapsed) elapsed = maxElapsed;
         const dt = (elapsed * 60) / 1000;
         const delta = target - current;
-        const denom = dt || (1 / 60);
+        const denom = dt || 1 / 60;
         const velocity = (current - last) / denom;
         const springForce = stiffness * delta;
         const damper = damping * velocity;
@@ -52,13 +58,22 @@ export function createSvelteSpring(initial, options = {}) {
         current = current + d;
         lastTime = now;
         const settled = Math.abs(d) < precision && Math.abs(delta) < precision;
-        if (settled) { current = target; last = target; }
+        if (settled) {
+            current = target;
+            last = target;
+        }
         return { value: current, settled };
     }
 
     return {
-        get value() { return current; },
-        get target() { return target; },
-        setTarget, snap, tick
+        get value() {
+            return current;
+        },
+        get target() {
+            return target;
+        },
+        setTarget,
+        snap,
+        tick
     };
 }

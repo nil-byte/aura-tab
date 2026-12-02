@@ -20,11 +20,16 @@ export function normalizeCustomIconColor(value) {
 
 export function ensureWhiteTextContrast(value, minimum = 4.5) {
     if (!HEX_COLOR_RE.test(value)) return null;
-    let [r, g, b] = value.slice(1).match(/.{2}/g).map(part => Number.parseInt(part, 16));
+    let [r, g, b] = value
+        .slice(1)
+        .match(/.{2}/g)
+        .map((part) => Number.parseInt(part, 16));
     const luminance = () => {
-        const linear = [r, g, b].map(channel => {
+        const linear = [r, g, b].map((channel) => {
             const normalized = channel / 255;
-            return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+            return normalized <= 0.04045
+                ? normalized / 12.92
+                : ((normalized + 0.055) / 1.055) ** 2.4;
         });
         return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
     };
@@ -33,7 +38,7 @@ export function ensureWhiteTextContrast(value, minimum = 4.5) {
         g = Math.max(0, Math.floor(g * 0.94));
         b = Math.max(0, Math.floor(b * 0.94));
     }
-    return `#${[r, g, b].map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
+    return `#${[r, g, b].map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
 }
 
 export function resolveIconColor(value) {
@@ -46,10 +51,16 @@ export function truncateIconText(value, max = 2) {
     if (!text) return '';
     try {
         if (typeof Intl?.Segmenter === 'function') {
-            const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text);
-            return Array.from(segments, ({ segment }) => segment).slice(0, max).join('');
+            const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
+                text
+            );
+            return Array.from(segments, ({ segment }) => segment)
+                .slice(0, max)
+                .join('');
         }
-    } catch { /* fall through */ }
+    } catch {
+        /* fall through */
+    }
     return Array.from(text).slice(0, max).join('');
 }
 

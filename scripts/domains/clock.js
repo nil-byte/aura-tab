@@ -54,14 +54,15 @@ function scheduleNextTick() {
     const now = new Date();
     const ms = now.getMilliseconds();
     const sec = now.getSeconds();
-    const delay = clockState.settings.showSeconds
-        ? 1000 - ms
-        : (60 - sec) * 1000 - ms;
+    const delay = clockState.settings.showSeconds ? 1000 - ms : (60 - sec) * 1000 - ms;
 
-    clockState.tickTimer = setTimeout(() => {
-        updateClock();
-        scheduleNextTick();
-    }, Math.max(0, delay));
+    clockState.tickTimer = setTimeout(
+        () => {
+            updateClock();
+            scheduleNextTick();
+        },
+        Math.max(0, delay)
+    );
 }
 
 async function writeSettings(patch) {
@@ -129,21 +130,29 @@ export async function initClock() {
     syncToggles();
     scheduleNextTick();
 
-    clockElement.addEventListener('click', () => {
-        const next = clockState.settings.clockFormat === '24' ? '12' : '24';
-        writeSettingsFromUi({ clockFormat: next });
-    }, { signal: controller.signal });
+    clockElement.addEventListener(
+        'click',
+        () => {
+            const next = clockState.settings.clockFormat === '24' ? '12' : '24';
+            writeSettingsFromUi({ clockFormat: next });
+        },
+        { signal: controller.signal }
+    );
 
-    dateElement.addEventListener('click', () => {
-        const next = clockState.settings.dateFormat === 'zh' ? 'en' : 'zh';
-        writeSettingsFromUi({ dateFormat: next }, () => {
-            dateElement.classList.add('date-switch');
-            clearTimeout(clockState.dateAnimationTimer);
-            clockState.dateAnimationTimer = setTimeout(() => {
-                dateElement.classList.remove('date-switch');
-            }, 300);
-        });
-    }, { signal: controller.signal });
+    dateElement.addEventListener(
+        'click',
+        () => {
+            const next = clockState.settings.dateFormat === 'zh' ? 'en' : 'zh';
+            writeSettingsFromUi({ dateFormat: next }, () => {
+                dateElement.classList.add('date-switch');
+                clearTimeout(clockState.dateAnimationTimer);
+                clockState.dateAnimationTimer = setTimeout(() => {
+                    dateElement.classList.remove('date-switch');
+                }, 300);
+            });
+        },
+        { signal: controller.signal }
+    );
 
     browserServices.storage.addChangeListener(handleStorageChange);
 

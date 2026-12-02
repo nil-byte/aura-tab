@@ -26,7 +26,9 @@ function getFirstPaintApi() {
 
 async function whenDomReady() {
     if (document.readyState === 'loading') {
-        await new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+        await new Promise((resolve) =>
+            document.addEventListener('DOMContentLoaded', resolve, { once: true })
+        );
     }
 }
 

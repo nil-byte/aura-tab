@@ -79,7 +79,11 @@ export class SettingsBuilder {
                     const raw = this._readInputValue(row, control);
                     this._applySliderUi(row, raw);
                     if (typeof row.onInput === 'function') {
-                        void this._safeCall(row.onInput, this._ctx(row, section, { value: raw }), 'onInput');
+                        void this._safeCall(
+                            row.onInput,
+                            this._ctx(row, section, { value: raw }),
+                            'onInput'
+                        );
                     }
                 };
                 control.addEventListener('input', onInput);
@@ -113,8 +117,12 @@ export class SettingsBuilder {
         }
 
         const [syncData, localData] = await Promise.all([
-            Object.keys(syncDefaults).length > 0 ? browserServices.storage.sync.get(syncDefaults) : Promise.resolve({}),
-            Object.keys(localDefaults).length > 0 ? browserServices.storage.local.get(localDefaults) : Promise.resolve({})
+            Object.keys(syncDefaults).length > 0
+                ? browserServices.storage.sync.get(syncDefaults)
+                : Promise.resolve({}),
+            Object.keys(localDefaults).length > 0
+                ? browserServices.storage.local.get(localDefaults)
+                : Promise.resolve({})
         ]);
 
         this.state.storage.sync = syncData || {};
@@ -154,7 +162,11 @@ export class SettingsBuilder {
 
             this._applyInputValue(row, control, value);
 
-            const normalized = await this._normalizeStorageValue(row, this._readInputValue(row, control), section);
+            const normalized = await this._normalizeStorageValue(
+                row,
+                this._readInputValue(row, control),
+                section
+            );
             this.state.values.set(row.id, normalized);
 
             await this._safeCall(row.load, context, 'load');
@@ -174,8 +186,7 @@ export class SettingsBuilder {
         for (const off of this._disposeFns) {
             try {
                 off();
-            } catch {
-            }
+            } catch {}
         }
         this._disposeFns = [];
     }
@@ -202,7 +213,11 @@ export class SettingsBuilder {
         this.state.values.set(row.id, normalized);
 
         if (typeof row.onChange === 'function') {
-            await this._safeCall(row.onChange, this._ctx(row, section, { value: normalized }), 'onChange');
+            await this._safeCall(
+                row.onChange,
+                this._ctx(row, section, { value: normalized }),
+                'onChange'
+            );
         }
     }
 
@@ -230,7 +245,10 @@ export class SettingsBuilder {
 
         if (row.type === 'custom') {
             if (typeof row.html === 'string') return row.html;
-            return this._renderRowShell(row, typeof row.controlHtml === 'string' ? row.controlHtml : '');
+            return this._renderRowShell(
+                row,
+                typeof row.controlHtml === 'string' ? row.controlHtml : ''
+            );
         }
 
         if (row.type === 'toggle') {
@@ -245,10 +263,12 @@ export class SettingsBuilder {
         }
 
         if (row.type === 'select') {
-            const options = (Array.isArray(row.options) ? row.options : []).map((option) => {
-                const optionText = i18n(option.labelKey, option.label || '');
-                return `<option value="${escapeHtml(option.value)}">${escapeHtml(optionText)}</option>`;
-            }).join('');
+            const options = (Array.isArray(row.options) ? row.options : [])
+                .map((option) => {
+                    const optionText = i18n(option.labelKey, option.label || '');
+                    return `<option value="${escapeHtml(option.value)}">${escapeHtml(optionText)}</option>`;
+                })
+                .join('');
 
             const control = `
                 <div class="mac-select">
@@ -265,9 +285,13 @@ export class SettingsBuilder {
             const min = Number.isFinite(Number(row.min)) ? Number(row.min) : 0;
             const max = Number.isFinite(Number(row.max)) ? Number(row.max) : 100;
             const step = Number.isFinite(Number(row.step)) ? Number(row.step) : 1;
-            const defaultValue = Number.isFinite(Number(row.defaultValue)) ? Number(row.defaultValue) : min;
+            const defaultValue = Number.isFinite(Number(row.defaultValue))
+                ? Number(row.defaultValue)
+                : min;
             const valueId = row.valueId || `${row.id}Value`;
-            const fillHtml = row.fillId ? `<div class="mac-slider-fill" id="${escapeHtml(row.fillId)}"></div>` : '';
+            const fillHtml = row.fillId
+                ? `<div class="mac-slider-fill" id="${escapeHtml(row.fillId)}"></div>`
+                : '';
 
             const control = `
                 <div class="mac-slider">
@@ -292,10 +316,14 @@ export class SettingsBuilder {
         const controlStyle = row.controlStyle ? ` style="${escapeHtml(row.controlStyle)}"` : '';
 
         const label = i18n(row.labelKey, row.label || '');
-        const labelHtml = label ? `<span class="mac-settings-row-title">${escapeHtml(label)}</span>` : '';
+        const labelHtml = label
+            ? `<span class="mac-settings-row-title">${escapeHtml(label)}</span>`
+            : '';
 
         const descText = row.descKey || row.desc ? i18n(row.descKey, row.desc || '') : '';
-        const descTextHtml = descText ? `<span class="mac-settings-row-desc">${escapeHtml(descText)}</span>` : '';
+        const descTextHtml = descText
+            ? `<span class="mac-settings-row-desc">${escapeHtml(descText)}</span>`
+            : '';
         const descHtml = typeof row.descHtml === 'string' ? row.descHtml : descTextHtml;
 
         return `
@@ -334,7 +362,9 @@ export class SettingsBuilder {
         if (row.type === 'slider') {
             const min = Number.isFinite(Number(row.min)) ? Number(row.min) : 0;
             const max = Number.isFinite(Number(row.max)) ? Number(row.max) : 100;
-            const fallback = Number.isFinite(Number(row.defaultValue)) ? Number(row.defaultValue) : min;
+            const fallback = Number.isFinite(Number(row.defaultValue))
+                ? Number(row.defaultValue)
+                : min;
             const numeric = Number.isFinite(Number(value)) ? Number(value) : fallback;
             const next = clamp(numeric, min, max);
             control.value = String(next);

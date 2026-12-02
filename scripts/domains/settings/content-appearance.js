@@ -1,76 +1,73 @@
-import { t } from "../../platform/i18n.js";
-import { backgroundSystem } from "../backgrounds/controller.js";
-import { toast } from "../../shared/toast.js";
+import { t } from '../../platform/i18n.js';
+import { backgroundSystem } from '../backgrounds/controller.js';
+import { toast } from '../../shared/toast.js';
 import {
-  SYNC_SETTINGS_DEFAULTS,
-  createBackgroundSettingsDefaults,
-  getSyncSettings,
-} from "../../platform/settings-contract.js";
+    SYNC_SETTINGS_DEFAULTS,
+    createBackgroundSettingsDefaults,
+    getSyncSettings
+} from '../../platform/settings-contract.js';
 import {
-  patchBackgroundSettings as rawPatchBackgroundSettings,
-  patchSyncSettings as rawPatchSyncSettings,
-} from "../../platform/settings-repo.js";
+    patchBackgroundSettings as rawPatchBackgroundSettings,
+    patchSyncSettings as rawPatchSyncSettings
+} from '../../platform/settings-repo.js';
 
 async function patchBackgroundSettings(patch) {
-  try {
-    return await rawPatchBackgroundSettings(patch);
-  } catch (error) {
-    console.error(
-      "[settings:appearance] patchBackgroundSettings failed:",
-      error,
-    );
-    toast(t("settingsSaveFailed"));
-    return null;
-  }
+    try {
+        return await rawPatchBackgroundSettings(patch);
+    } catch (error) {
+        console.error('[settings:appearance] patchBackgroundSettings failed:', error);
+        toast(t('settingsSaveFailed'));
+        return null;
+    }
 }
 
 async function patchSyncSettings(patch) {
-  try {
-    return await rawPatchSyncSettings(patch);
-  } catch (error) {
-    console.error("[settings:appearance] patchSyncSettings failed:", error);
-    toast(t("settingsSaveFailed"));
-    return null;
-  }
+    try {
+        return await rawPatchSyncSettings(patch);
+    } catch (error) {
+        console.error('[settings:appearance] patchSyncSettings failed:', error);
+        toast(t('settingsSaveFailed'));
+        return null;
+    }
 }
 
 let _activeAppearanceContainer = null;
 let _appearanceGlobalListenersBound = false;
 
 function _ensureAppearanceGlobalListeners() {
-  if (_appearanceGlobalListenersBound) return;
-  _appearanceGlobalListenersBound = true;
+    if (_appearanceGlobalListenersBound) return;
+    _appearanceGlobalListenersBound = true;
 
-  window.addEventListener("background:localfiles-changed", () => {
-    if (!_activeAppearanceContainer) return;
-    void _loadLocalFiles(_activeAppearanceContainer);
-  });
+    window.addEventListener('background:localfiles-changed', () => {
+        if (!_activeAppearanceContainer) return;
+        void _loadLocalFiles(_activeAppearanceContainer);
+    });
 
-  window.addEventListener("background:applied", () => {
-    if (!_activeAppearanceContainer) return;
-    void _loadLocalFiles(_activeAppearanceContainer);
-  });
+    window.addEventListener('background:applied', () => {
+        if (!_activeAppearanceContainer) return;
+        void _loadLocalFiles(_activeAppearanceContainer);
+    });
 
-  window.addEventListener("mac-settings:close", () => {
-    _activeAppearanceContainer = null;
-  });
+    window.addEventListener('mac-settings:close', () => {
+        _activeAppearanceContainer = null;
+    });
 }
 
 const API_KEY_MAX_LENGTH = 256;
-const API_KEY_SOURCES = ["unsplash", "pixabay", "pexels"];
-const ONLINE_SOURCES = [...API_KEY_SOURCES, "bing"];
+const API_KEY_SOURCES = ['unsplash', 'pixabay', 'pexels'];
+const ONLINE_SOURCES = [...API_KEY_SOURCES, 'bing'];
 const BACKGROUND_APPEARANCE_DEFAULTS = createBackgroundSettingsDefaults();
-const LEGACY_HIDDEN_BACKGROUND_SOURCES = new Set(["color"]);
+const LEGACY_HIDDEN_BACKGROUND_SOURCES = new Set(['color']);
 
 const API_LINKS = {
-  unsplash: "https://unsplash.com/developers",
-  pixabay: "https://pixabay.com/api/docs/",
-  pexels: "https://www.pexels.com/api/",
+    unsplash: 'https://unsplash.com/developers',
+    pixabay: 'https://pixabay.com/api/docs/',
+    pexels: 'https://www.pexels.com/api/'
 };
 
 export function registerAppearanceContent(window) {
-  window.registerContentRenderer("appearance", (container) => {
-    container.innerHTML = `
+    window.registerContentRenderer('appearance', (container) => {
+        container.innerHTML = `
             <!-- Theme Settings -->
             <div class="mac-settings-section">
                 <h3 class="mac-settings-section-title" data-i18n="macSettingsTheme"></h3>
@@ -288,507 +285,463 @@ export function registerAppearanceContent(window) {
             </div>
         `;
 
-    _bindAppearanceEvents(container);
-    _loadAppearanceSettings(container);
+        _bindAppearanceEvents(container);
+        _loadAppearanceSettings(container);
 
-    _activeAppearanceContainer = container;
-    _ensureAppearanceGlobalListeners();
-  });
+        _activeAppearanceContainer = container;
+        _ensureAppearanceGlobalListeners();
+    });
 }
 
 function _bindAppearanceEvents(container) {
-  const themeToggle = container.querySelector("#macThemeDark");
-  if (themeToggle) {
-    themeToggle.addEventListener("change", async (e) => {
-      const isDark = e.target.checked;
-      await patchSyncSettings({ uiTheme: isDark ? "dark" : "light" });
-    });
-  }
+    const themeToggle = container.querySelector('#macThemeDark');
+    if (themeToggle) {
+        themeToggle.addEventListener('change', async (e) => {
+            const isDark = e.target.checked;
+            await patchSyncSettings({ uiTheme: isDark ? 'dark' : 'light' });
+        });
+    }
 
-  const bgSourceSelect = container.querySelector("#macBgSource");
-  if (bgSourceSelect) {
-    bgSourceSelect.addEventListener("change", async (e) => {
-      const source = e.target.value;
-      const patch =
-        source === "bing"
-          ? { type: source, frequency: "day" }
-          : { type: source };
-      await patchBackgroundSettings(patch);
-      _updateSourceUI(container, source);
-    });
-  }
+    const bgSourceSelect = container.querySelector('#macBgSource');
+    if (bgSourceSelect) {
+        bgSourceSelect.addEventListener('change', async (e) => {
+            const source = e.target.value;
+            const patch = source === 'bing' ? { type: source, frequency: 'day' } : { type: source };
+            await patchBackgroundSettings(patch);
+            _updateSourceUI(container, source);
+        });
+    }
 
-  const autoRefreshSelect = container.querySelector("#macAutoRefresh");
-  if (autoRefreshSelect) {
-    autoRefreshSelect.addEventListener("change", async (e) => {
-      await patchBackgroundSettings({ frequency: e.target.value });
-    });
-  }
+    const autoRefreshSelect = container.querySelector('#macAutoRefresh');
+    if (autoRefreshSelect) {
+        autoRefreshSelect.addEventListener('change', async (e) => {
+            await patchBackgroundSettings({ frequency: e.target.value });
+        });
+    }
 
-  _bindApiKeyEvents(container);
+    _bindApiKeyEvents(container);
 
-  _bindLocalFilesEvents(container);
+    _bindLocalFilesEvents(container);
 
-  _bindSliderEvents(
-    container,
-    "macOverlaySlider",
-    "macOverlayValue",
-    "macOverlayFill",
-    "%",
-    80,
-    "overlay",
-  );
-  _bindSliderEvents(
-    container,
-    "macBlurSlider",
-    "macBlurValue",
-    "macBlurFill",
-    "px",
-    30,
-    "blur",
-  );
+    _bindSliderEvents(
+        container,
+        'macOverlaySlider',
+        'macOverlayValue',
+        'macOverlayFill',
+        '%',
+        80,
+        'overlay'
+    );
+    _bindSliderEvents(container, 'macBlurSlider', 'macBlurValue', 'macBlurFill', 'px', 30, 'blur');
 
-  const textureSelector = container.querySelector("#macTextureSelector");
-  if (textureSelector) {
-    textureSelector.addEventListener("click", async (e) => {
-      const option = e.target.closest(".mac-texture-option");
-      if (!option) return;
+    const textureSelector = container.querySelector('#macTextureSelector');
+    if (textureSelector) {
+        textureSelector.addEventListener('click', async (e) => {
+            const option = e.target.closest('.mac-texture-option');
+            if (!option) return;
 
-      const texture = option.dataset.texture;
-      textureSelector.querySelectorAll(".mac-texture-option").forEach((opt) => {
-        opt.classList.toggle("active", opt === option);
-      });
-      await patchBackgroundSettings({ texture: { type: texture } });
-    });
-  }
+            const texture = option.dataset.texture;
+            textureSelector.querySelectorAll('.mac-texture-option').forEach((opt) => {
+                opt.classList.toggle('active', opt === option);
+            });
+            await patchBackgroundSettings({ texture: { type: texture } });
+        });
+    }
 }
 
 function _bindApiKeyEvents(container) {
-  const apiInputs = container.querySelectorAll(".mac-api-input");
-  const toggleButtons = container.querySelectorAll(".mac-api-toggle-btn");
+    const apiInputs = container.querySelectorAll('.mac-api-input');
+    const toggleButtons = container.querySelectorAll('.mac-api-toggle-btn');
 
-  apiInputs.forEach((input) => {
-    const apiType = input.dataset.api;
+    apiInputs.forEach((input) => {
+        const apiType = input.dataset.api;
 
-    input.addEventListener("blur", () => _saveApiKey(input, apiType));
+        input.addEventListener('blur', () => _saveApiKey(input, apiType));
 
-    input.addEventListener("keypress", (e) => {
-      if (e.key === "Enter") {
-        input.blur();
-      }
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                input.blur();
+            }
+        });
     });
-  });
 
-  toggleButtons.forEach((button) => {
-    button.addEventListener("click", () => {
-      const inputContainer = button.closest(".mac-api-input-container");
-      const input = inputContainer?.querySelector(".mac-api-input");
-      if (!input) return;
+    toggleButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            const inputContainer = button.closest('.mac-api-input-container');
+            const input = inputContainer?.querySelector('.mac-api-input');
+            if (!input) return;
 
-      if (input.type === "password") {
-        input.type = "text";
-        input.value = input.dataset.value || "";
-      } else {
-        input.type = "password";
-        input.value = input.dataset.value ? "•".repeat(12) : "";
-      }
+            if (input.type === 'password') {
+                input.type = 'text';
+                input.value = input.dataset.value || '';
+            } else {
+                input.type = 'password';
+                input.value = input.dataset.value ? '•'.repeat(12) : '';
+            }
+        });
     });
-  });
 }
 
 async function _saveApiKey(input, apiType) {
-  const value = input.value.trim();
+    const value = input.value.trim();
 
-  if (value === "") {
-    delete input.dataset.value;
-    input.value = "";
-    toast(t("settingsApiKeyCleared"));
-    await patchBackgroundSettings({ apiKeys: { [apiType]: "" } });
-    return;
-  }
+    if (value === '') {
+        delete input.dataset.value;
+        input.value = '';
+        toast(t('settingsApiKeyCleared'));
+        await patchBackgroundSettings({ apiKeys: { [apiType]: '' } });
+        return;
+    }
 
-  if (value === input.dataset.value || value === "•".repeat(12)) {
-    return;
-  }
+    if (value === input.dataset.value || value === '•'.repeat(12)) {
+        return;
+    }
 
-  const safeValue = value.slice(0, API_KEY_MAX_LENGTH);
-  input.dataset.value = safeValue;
-  await patchBackgroundSettings({ apiKeys: { [apiType]: safeValue } });
+    const safeValue = value.slice(0, API_KEY_MAX_LENGTH);
+    input.dataset.value = safeValue;
+    await patchBackgroundSettings({ apiKeys: { [apiType]: safeValue } });
 
-  if (input.type === "password") {
-    input.value = "•".repeat(12);
-  }
-  toast(t("settingsApiKeySaved"));
+    if (input.type === 'password') {
+        input.value = '•'.repeat(12);
+    }
+    toast(t('settingsApiKeySaved'));
 }
 
 function _bindLocalFilesEvents(container) {
-  const uploadArea = container.querySelector("#macLocalUpload");
-  const fileInput = container.querySelector("#macLocalFileInput");
-  const filesGrid = container.querySelector("#macLocalFilesGrid");
+    const uploadArea = container.querySelector('#macLocalUpload');
+    const fileInput = container.querySelector('#macLocalFileInput');
+    const filesGrid = container.querySelector('#macLocalFilesGrid');
 
-  if (!uploadArea || !fileInput) return;
+    if (!uploadArea || !fileInput) return;
 
-  uploadArea.addEventListener("click", () => {
-    fileInput.click();
-  });
-
-  fileInput.addEventListener("change", async (e) => {
-    const files = e.target.files;
-    if (files?.length > 0) {
-      await _handleLocalFilesUpload(container, files);
-    }
-    fileInput.value = "";
-  });
-
-  uploadArea.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    uploadArea.classList.add("dragover");
-  });
-
-  uploadArea.addEventListener("dragleave", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    uploadArea.classList.remove("dragover");
-  });
-
-  uploadArea.addEventListener("drop", async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    uploadArea.classList.remove("dragover");
-
-    const files = e.dataTransfer?.files;
-    if (files?.length > 0) {
-      await _handleLocalFilesUpload(container, files);
-    }
-  });
-
-  if (filesGrid) {
-    filesGrid.addEventListener("click", async (e) => {
-      const deleteBtn = e.target.closest(".mac-local-file-delete");
-      const item = e.target.closest(".mac-local-file-item");
-
-      if (deleteBtn && item) {
-        e.stopPropagation();
-        await _deleteLocalFile(container, item.dataset.id);
-        return;
-      }
-
-      if (item) {
-        await _selectLocalFile(container, item.dataset.id);
-      }
+    uploadArea.addEventListener('click', () => {
+        fileInput.click();
     });
-  }
+
+    fileInput.addEventListener('change', async (e) => {
+        const files = e.target.files;
+        if (files?.length > 0) {
+            await _handleLocalFilesUpload(container, files);
+        }
+        fileInput.value = '';
+    });
+
+    uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        uploadArea.classList.add('dragover');
+    });
+
+    uploadArea.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        uploadArea.classList.remove('dragover');
+    });
+
+    uploadArea.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        uploadArea.classList.remove('dragover');
+
+        const files = e.dataTransfer?.files;
+        if (files?.length > 0) {
+            await _handleLocalFilesUpload(container, files);
+        }
+    });
+
+    if (filesGrid) {
+        filesGrid.addEventListener('click', async (e) => {
+            const deleteBtn = e.target.closest('.mac-local-file-delete');
+            const item = e.target.closest('.mac-local-file-item');
+
+            if (deleteBtn && item) {
+                e.stopPropagation();
+                await _deleteLocalFile(container, item.dataset.id);
+                return;
+            }
+
+            if (item) {
+                await _selectLocalFile(container, item.dataset.id);
+            }
+        });
+    }
 }
 
 async function _handleLocalFilesUpload(container, files) {
-  try {
-    await backgroundSystem.whenReady();
-    await backgroundSystem.addLocalFiles(files, { origin: "mac-settings" });
-    await _loadLocalFiles(container);
-    toast(t("bgUploadSuccess"));
-  } catch (error) {
-    console.error("[MacSettings] Failed to upload local files:", error);
-    toast(t("bgUploadFailed") + ": " + (error.message || t("unknownError")));
-  }
+    try {
+        await backgroundSystem.whenReady();
+        await backgroundSystem.addLocalFiles(files, { origin: 'mac-settings' });
+        await _loadLocalFiles(container);
+        toast(t('bgUploadSuccess'));
+    } catch (error) {
+        console.error('[MacSettings] Failed to upload local files:', error);
+        toast(t('bgUploadFailed') + ': ' + (error.message || t('unknownError')));
+    }
 }
 
 async function _loadLocalFiles(container) {
-  const filesGrid = container.querySelector("#macLocalFilesGrid");
-  if (!filesGrid) return;
+    const filesGrid = container.querySelector('#macLocalFilesGrid');
+    if (!filesGrid) return;
 
-  try {
-    await backgroundSystem.whenReady();
-    const localFiles = await backgroundSystem.getLocalFiles();
-    const systemFiles = backgroundSystem.getSystemBackgrounds();
+    try {
+        await backgroundSystem.whenReady();
+        const localFiles = await backgroundSystem.getLocalFiles();
+        const systemFiles = backgroundSystem.getSystemBackgrounds();
 
-    const files = [...systemFiles, ...localFiles];
+        const files = [...systemFiles, ...localFiles];
 
-    filesGrid.innerHTML = "";
+        filesGrid.innerHTML = '';
 
-    for (const file of files) {
-      const item = document.createElement("div");
-      item.className = "mac-local-file-item";
-      item.dataset.id = file.id;
+        for (const file of files) {
+            const item = document.createElement('div');
+            item.className = 'mac-local-file-item';
+            item.dataset.id = file.id;
 
-      const currentBg = backgroundSystem.getCurrentBackground();
-      if (currentBg?.id === file.id) {
-        item.classList.add("selected");
-      } else if (file.file?.selected) {
-        item.classList.add("selected");
-      }
+            const currentBg = backgroundSystem.getCurrentBackground();
+            if (currentBg?.id === file.id) {
+                item.classList.add('selected');
+            } else if (file.file?.selected) {
+                item.classList.add('selected');
+            }
 
-      const img = document.createElement("img");
-      img.src = file.urls.small;
-      img.alt = "Background";
-      img.loading = "lazy";
-      img.onerror = () => {
-        img.remove();
-        item.classList.add("broken");
-      };
+            const img = document.createElement('img');
+            img.src = file.urls.small;
+            img.alt = 'Background';
+            img.loading = 'lazy';
+            img.onerror = () => {
+                img.remove();
+                item.classList.add('broken');
+            };
 
-      item.appendChild(img);
+            item.appendChild(img);
 
-      if (!file.isSystem) {
-        const deleteBtn = document.createElement("button");
-        deleteBtn.className = "mac-local-file-delete";
-        deleteBtn.innerHTML = `
+            if (!file.isSystem) {
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'mac-local-file-delete';
+                deleteBtn.innerHTML = `
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M18 6L6 18"/><path d="M6 6l12 12"/>
                     </svg>
                 `;
-        deleteBtn.type = "button";
-        item.appendChild(deleteBtn);
-      }
+                deleteBtn.type = 'button';
+                item.appendChild(deleteBtn);
+            }
 
-      filesGrid.appendChild(item);
+            filesGrid.appendChild(item);
+        }
+    } catch (error) {
+        console.error('[MacSettings] Failed to load local files:', error);
     }
-  } catch (error) {
-    console.error("[MacSettings] Failed to load local files:", error);
-  }
 }
 
 async function _selectLocalFile(container, id) {
-  const filesGrid = container.querySelector("#macLocalFilesGrid");
-  if (!filesGrid) return;
+    const filesGrid = container.querySelector('#macLocalFilesGrid');
+    if (!filesGrid) return;
 
-  try {
-    await backgroundSystem.whenReady();
+    try {
+        await backgroundSystem.whenReady();
 
-    const localFiles = await backgroundSystem.getLocalFiles();
-    const systemFiles = backgroundSystem.getSystemBackgrounds();
-    const files = [...systemFiles, ...localFiles];
+        const localFiles = await backgroundSystem.getLocalFiles();
+        const systemFiles = backgroundSystem.getSystemBackgrounds();
+        const files = [...systemFiles, ...localFiles];
 
-    const file = files.find((f) => f.id === id);
-    if (!file) return;
+        const file = files.find((f) => f.id === id);
+        if (!file) return;
 
-    filesGrid.querySelectorAll(".mac-local-file-item").forEach((item) => {
-      item.classList.toggle("selected", item.dataset.id === id);
-    });
+        filesGrid.querySelectorAll('.mac-local-file-item').forEach((item) => {
+            item.classList.toggle('selected', item.dataset.id === id);
+        });
 
-    await backgroundSystem.applyBackground(file);
-  } catch (error) {
-    console.error("[MacSettings] Failed to select local file:", error);
-  }
+        await backgroundSystem.applyBackground(file);
+    } catch (error) {
+        console.error('[MacSettings] Failed to select local file:', error);
+    }
 }
 
 async function _deleteLocalFile(container, id) {
-  if (id === "default") return;
+    if (id === 'default') return;
 
-  try {
-    await backgroundSystem.whenReady();
-    await backgroundSystem.deleteLocalFile(id, { origin: "mac-settings" });
-    await _loadLocalFiles(container);
-  } catch (error) {
-    console.error("[MacSettings] Failed to delete local file:", error);
-    toast(t("bgDeleteFailed"));
-  }
+    try {
+        await backgroundSystem.whenReady();
+        await backgroundSystem.deleteLocalFile(id, { origin: 'mac-settings' });
+        await _loadLocalFiles(container);
+    } catch (error) {
+        console.error('[MacSettings] Failed to delete local file:', error);
+        toast(t('bgDeleteFailed'));
+    }
 }
 
-function _bindSliderEvents(
-  container,
-  sliderId,
-  valueId,
-  fillId,
-  unit,
-  max,
-  settingKey,
-  min = 0,
-) {
-  const slider = container.querySelector(`#${sliderId}`);
-  const valueEl = container.querySelector(`#${valueId}`);
-  const fillEl = container.querySelector(`#${fillId}`);
+function _bindSliderEvents(container, sliderId, valueId, fillId, unit, max, settingKey, min = 0) {
+    const slider = container.querySelector(`#${sliderId}`);
+    const valueEl = container.querySelector(`#${valueId}`);
+    const fillEl = container.querySelector(`#${fillId}`);
 
-  if (!slider) return;
+    if (!slider) return;
 
-  const updateUI = (value) => {
-    const percent = ((value - min) / (max - min)) * 100;
-    if (valueEl) valueEl.textContent = `${value}${unit}`;
-    slider.style.setProperty("--mac-slider-percent", `${percent}%`);
-    if (fillEl) {
-      fillEl.style.width = `${percent}%`;
-    }
-  };
+    const updateUI = (value) => {
+        const percent = ((value - min) / (max - min)) * 100;
+        if (valueEl) valueEl.textContent = `${value}${unit}`;
+        slider.style.setProperty('--mac-slider-percent', `${percent}%`);
+        if (fillEl) {
+            fillEl.style.width = `${percent}%`;
+        }
+    };
 
-  slider.addEventListener("input", (e) => {
-    const value = parseInt(e.target.value, 10);
-    updateUI(value);
-  });
+    slider.addEventListener('input', (e) => {
+        const value = parseInt(e.target.value, 10);
+        updateUI(value);
+    });
 
-  slider.addEventListener("change", async (e) => {
-    const value = parseInt(e.target.value, 10);
-    await patchBackgroundSettings({ [settingKey]: value });
-  });
+    slider.addEventListener('change', async (e) => {
+        const value = parseInt(e.target.value, 10);
+        await patchBackgroundSettings({ [settingKey]: value });
+    });
 }
 
 function _updateSourceUI(container, source) {
-  const isLegacyHiddenSource = LEGACY_HIDDEN_BACKGROUND_SOURCES.has(source);
-  const isLocalSource = source === "files";
-  const isBingSource = source === "bing";
-  const sourceRow = container.querySelector("#macBgSourceRow");
-  const autoRefreshRow = container.querySelector("#macAutoRefreshRow");
+    const isLegacyHiddenSource = LEGACY_HIDDEN_BACKGROUND_SOURCES.has(source);
+    const isLocalSource = source === 'files';
+    const isBingSource = source === 'bing';
+    const sourceRow = container.querySelector('#macBgSourceRow');
+    const autoRefreshRow = container.querySelector('#macAutoRefreshRow');
 
-  // Keep hidden legacy sources runnable without exposing them in the UI again.
-  if (sourceRow) {
-    sourceRow.classList.toggle("hidden", isLegacyHiddenSource);
-  }
-  if (autoRefreshRow) {
-    autoRefreshRow.classList.toggle("hidden", isLegacyHiddenSource);
-  }
-
-  const localFilesRow = container.querySelector("#macLocalUploadRow");
-  if (localFilesRow) {
-    localFilesRow.classList.toggle(
-      "hidden",
-      isLegacyHiddenSource || !isLocalSource,
-    );
-  }
-
-  const unsplashRow = container.querySelector("#macUnsplashApiRow");
-  const pixabayRow = container.querySelector("#macPixabayApiRow");
-  const pexelsRow = container.querySelector("#macPexelsApiRow");
-
-  if (unsplashRow) {
-    unsplashRow.classList.toggle(
-      "hidden",
-      isLegacyHiddenSource || source !== "unsplash",
-    );
-  }
-  if (pixabayRow) {
-    pixabayRow.classList.toggle(
-      "hidden",
-      isLegacyHiddenSource || source !== "pixabay",
-    );
-  }
-  if (pexelsRow) {
-    pexelsRow.classList.toggle(
-      "hidden",
-      isLegacyHiddenSource || source !== "pexels",
-    );
-  }
-
-  const autoRefreshSelect = container.querySelector("#macAutoRefresh");
-  if (autoRefreshSelect) {
-    if (isBingSource) {
-      autoRefreshSelect.value = "day";
+    // Keep hidden legacy sources runnable without exposing them in the UI again.
+    if (sourceRow) {
+        sourceRow.classList.toggle('hidden', isLegacyHiddenSource);
     }
-    autoRefreshSelect.disabled = isLegacyHiddenSource || isBingSource;
-  }
+    if (autoRefreshRow) {
+        autoRefreshRow.classList.toggle('hidden', isLegacyHiddenSource);
+    }
+
+    const localFilesRow = container.querySelector('#macLocalUploadRow');
+    if (localFilesRow) {
+        localFilesRow.classList.toggle('hidden', isLegacyHiddenSource || !isLocalSource);
+    }
+
+    const unsplashRow = container.querySelector('#macUnsplashApiRow');
+    const pixabayRow = container.querySelector('#macPixabayApiRow');
+    const pexelsRow = container.querySelector('#macPexelsApiRow');
+
+    if (unsplashRow) {
+        unsplashRow.classList.toggle('hidden', isLegacyHiddenSource || source !== 'unsplash');
+    }
+    if (pixabayRow) {
+        pixabayRow.classList.toggle('hidden', isLegacyHiddenSource || source !== 'pixabay');
+    }
+    if (pexelsRow) {
+        pexelsRow.classList.toggle('hidden', isLegacyHiddenSource || source !== 'pexels');
+    }
+
+    const autoRefreshSelect = container.querySelector('#macAutoRefresh');
+    if (autoRefreshSelect) {
+        if (isBingSource) {
+            autoRefreshSelect.value = 'day';
+        }
+        autoRefreshSelect.disabled = isLegacyHiddenSource || isBingSource;
+    }
 }
 
 async function _loadAppearanceSettings(container) {
-  try {
-    const {
-      uiTheme = SYNC_SETTINGS_DEFAULTS.uiTheme,
-      backgroundSettings = BACKGROUND_APPEARANCE_DEFAULTS,
-    } = await getSyncSettings({
-      uiTheme: undefined,
-      backgroundSettings: undefined,
-    });
-    const themeToggle = container.querySelector("#macThemeDark");
-    if (themeToggle) themeToggle.checked = uiTheme === "dark";
+    try {
+        const {
+            uiTheme = SYNC_SETTINGS_DEFAULTS.uiTheme,
+            backgroundSettings = BACKGROUND_APPEARANCE_DEFAULTS
+        } = await getSyncSettings({
+            uiTheme: undefined,
+            backgroundSettings: undefined
+        });
+        const themeToggle = container.querySelector('#macThemeDark');
+        if (themeToggle) themeToggle.checked = uiTheme === 'dark';
 
-    const bgSourceSelect = container.querySelector("#macBgSource");
-    const currentSource =
-      backgroundSettings.type || BACKGROUND_APPEARANCE_DEFAULTS.type;
-    if (bgSourceSelect) {
-      if (!LEGACY_HIDDEN_BACKGROUND_SOURCES.has(currentSource)) {
-        bgSourceSelect.value = currentSource;
-      }
-      _updateSourceUI(container, currentSource);
+        const bgSourceSelect = container.querySelector('#macBgSource');
+        const currentSource = backgroundSettings.type || BACKGROUND_APPEARANCE_DEFAULTS.type;
+        if (bgSourceSelect) {
+            if (!LEGACY_HIDDEN_BACKGROUND_SOURCES.has(currentSource)) {
+                bgSourceSelect.value = currentSource;
+            }
+            _updateSourceUI(container, currentSource);
+        }
+
+        const autoRefreshSelect = container.querySelector('#macAutoRefresh');
+        const effectiveFrequency =
+            currentSource === 'bing'
+                ? 'day'
+                : backgroundSettings.frequency || BACKGROUND_APPEARANCE_DEFAULTS.frequency;
+        if (autoRefreshSelect) {
+            autoRefreshSelect.value = effectiveFrequency;
+        }
+
+        _loadApiKeys(container, backgroundSettings.apiKeys || {});
+
+        if (currentSource === 'files') {
+            await _loadLocalFiles(container);
+        }
+
+        _loadSlider(
+            container,
+            'macOverlaySlider',
+            'macOverlayValue',
+            'macOverlayFill',
+            backgroundSettings.overlay ?? BACKGROUND_APPEARANCE_DEFAULTS.overlay,
+            '%',
+            80
+        );
+        _loadSlider(
+            container,
+            'macBlurSlider',
+            'macBlurValue',
+            'macBlurFill',
+            backgroundSettings.blur ?? BACKGROUND_APPEARANCE_DEFAULTS.blur,
+            'px',
+            30
+        );
+
+        const textureSelector = container.querySelector('#macTextureSelector');
+        if (textureSelector) {
+            const activeTexture =
+                backgroundSettings.texture?.type || BACKGROUND_APPEARANCE_DEFAULTS.texture.type;
+            textureSelector.querySelectorAll('.mac-texture-option').forEach((opt) => {
+                opt.classList.toggle('active', opt.dataset.texture === activeTexture);
+            });
+        }
+    } catch (error) {
+        console.error('[MacSettings] Failed to load appearance settings:', error);
     }
-
-    const autoRefreshSelect = container.querySelector("#macAutoRefresh");
-    const effectiveFrequency =
-      currentSource === "bing"
-        ? "day"
-        : backgroundSettings.frequency ||
-          BACKGROUND_APPEARANCE_DEFAULTS.frequency;
-    if (autoRefreshSelect) {
-      autoRefreshSelect.value = effectiveFrequency;
-    }
-
-    _loadApiKeys(container, backgroundSettings.apiKeys || {});
-
-    if (currentSource === "files") {
-      await _loadLocalFiles(container);
-    }
-
-    _loadSlider(
-      container,
-      "macOverlaySlider",
-      "macOverlayValue",
-      "macOverlayFill",
-      backgroundSettings.overlay ?? BACKGROUND_APPEARANCE_DEFAULTS.overlay,
-      "%",
-      80,
-    );
-    _loadSlider(
-      container,
-      "macBlurSlider",
-      "macBlurValue",
-      "macBlurFill",
-      backgroundSettings.blur ?? BACKGROUND_APPEARANCE_DEFAULTS.blur,
-      "px",
-      30,
-    );
-
-    const textureSelector = container.querySelector("#macTextureSelector");
-    if (textureSelector) {
-      const activeTexture =
-        backgroundSettings.texture?.type ||
-        BACKGROUND_APPEARANCE_DEFAULTS.texture.type;
-      textureSelector.querySelectorAll(".mac-texture-option").forEach((opt) => {
-        opt.classList.toggle("active", opt.dataset.texture === activeTexture);
-      });
-    }
-  } catch (error) {
-    console.error("[MacSettings] Failed to load appearance settings:", error);
-  }
 }
 
 function _loadApiKeys(container, apiKeys) {
-  ONLINE_SOURCES.forEach((source) => {
-    const input = container.querySelector(`#mac${_capitalize(source)}ApiKey`);
-    if (!input) return;
+    ONLINE_SOURCES.forEach((source) => {
+        const input = container.querySelector(`#mac${_capitalize(source)}ApiKey`);
+        if (!input) return;
 
-    const savedKey = apiKeys[source] || "";
-    if (savedKey) {
-      input.dataset.value = savedKey;
-      input.value = "•".repeat(12);
-    } else {
-      input.value = "";
-      delete input.dataset.value;
-    }
-  });
+        const savedKey = apiKeys[source] || '';
+        if (savedKey) {
+            input.dataset.value = savedKey;
+            input.value = '•'.repeat(12);
+        } else {
+            input.value = '';
+            delete input.dataset.value;
+        }
+    });
 }
 
 function _capitalize(str) {
-  return str.charAt(0).toUpperCase() + str.slice(1);
+    return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-function _loadSlider(
-  container,
-  sliderId,
-  valueId,
-  fillId,
-  value,
-  unit,
-  max,
-  min = 0,
-) {
-  const slider = container.querySelector(`#${sliderId}`);
-  const valueEl = container.querySelector(`#${valueId}`);
-  const fillEl = container.querySelector(`#${fillId}`);
+function _loadSlider(container, sliderId, valueId, fillId, value, unit, max, min = 0) {
+    const slider = container.querySelector(`#${sliderId}`);
+    const valueEl = container.querySelector(`#${valueId}`);
+    const fillEl = container.querySelector(`#${fillId}`);
 
-  if (slider) {
-    slider.value = String(value);
-    const percent = ((value - min) / (max - min)) * 100;
-    slider.style.setProperty("--mac-slider-percent", `${percent}%`);
-  }
-  if (valueEl) valueEl.textContent = `${value}${unit}`;
-  if (fillEl) {
-    const percent = ((value - min) / (max - min)) * 100;
-    fillEl.style.width = `${percent}%`;
-  }
+    if (slider) {
+        slider.value = String(value);
+        const percent = ((value - min) / (max - min)) * 100;
+        slider.style.setProperty('--mac-slider-percent', `${percent}%`);
+    }
+    if (valueEl) valueEl.textContent = `${value}${unit}`;
+    if (fillEl) {
+        const percent = ((value - min) / (max - min)) * 100;
+        fillEl.style.width = `${percent}%`;
+    }
 }

@@ -218,7 +218,10 @@ const launchpadFolderMethods = {
             modalLayer.constructor.LEVEL.DIALOG,
             overlay,
             () => this._closeFolderOverlay(),
-            { hitTestElement: overlay.querySelector('.launchpad-folder-panel'), zIndexElement: overlay }
+            {
+                hitTestElement: overlay.querySelector('.launchpad-folder-panel'),
+                zIndexElement: overlay
+            }
         );
         modalLayer.bringToFront(FOLDER_OVERLAY_MODAL_ID);
 
@@ -231,12 +234,17 @@ const launchpadFolderMethods = {
         });
 
         this._initFolderOverlaySortable(overlay, folderId);
-        this._getFolderSortableManager().preload().then((isReady) => {
-            if (!isReady || this._state.isDestroyed || !this._state.isOpen) return;
-            const currentOverlay = document.querySelector(`.launchpad-folder-overlay[data-folder-id="${folderId}"]`);
-            if (currentOverlay !== overlay) return;
-            this._initFolderOverlaySortable(overlay, folderId);
-        }).catch(() => { });
+        this._getFolderSortableManager()
+            .preload()
+            .then((isReady) => {
+                if (!isReady || this._state.isDestroyed || !this._state.isOpen) return;
+                const currentOverlay = document.querySelector(
+                    `.launchpad-folder-overlay[data-folder-id="${folderId}"]`
+                );
+                if (currentOverlay !== overlay) return;
+                this._initFolderOverlaySortable(overlay, folderId);
+            })
+            .catch(() => {});
     },
 
     /**
@@ -266,7 +274,7 @@ const launchpadFolderMethods = {
         titleInput.addEventListener('blur', () => {
             const newTitle = titleInput.value.trim();
             if (newTitle !== folder.title) {
-                store.renameFolder(folder._id, newTitle).catch(err => {
+                store.renameFolder(folder._id, newTitle).catch((err) => {
                     console.warn('[Launchpad] Folder rename failed:', err);
                 });
             }
@@ -321,9 +329,13 @@ const launchpadFolderMethods = {
         });
 
         // Wheel/trackpad pagination (same logic as launchpad _handleWheel)
-        overlay.addEventListener('wheel', (e) => {
-            this._handleFolderWheel(e, overlay);
-        }, { passive: false });
+        overlay.addEventListener(
+            'wheel',
+            (e) => {
+                this._handleFolderWheel(e, overlay);
+            },
+            { passive: false }
+        );
 
         return overlay;
     },
@@ -340,7 +352,11 @@ const launchpadFolderMethods = {
         for (const childId of pageChildren) {
             const child = store.getItem(childId);
             if (!child || child.type === 'folder') continue;
-            const itemEl = createLaunchpadItem(child, { classPrefix: 'launchpad', tagName: 'div', tabIndex: true });
+            const itemEl = createLaunchpadItem(child, {
+                classPrefix: 'launchpad',
+                tagName: 'div',
+                tabIndex: true
+            });
             content.appendChild(itemEl);
         }
 
@@ -402,19 +418,21 @@ const launchpadFolderMethods = {
         }
 
         this._timers.clearTimeout('folderGestureEnd');
-        this._timers.setTimeout('folderGestureEnd', () => {
-            if (this._folderWheelState) {
-                this._folderWheelState.hasTriggered = false;
-            }
-        }, FOLDER_GESTURE_END_TIMEOUT);
+        this._timers.setTimeout(
+            'folderGestureEnd',
+            () => {
+                if (this._folderWheelState) {
+                    this._folderWheelState.hasTriggered = false;
+                }
+            },
+            FOLDER_GESTURE_END_TIMEOUT
+        );
 
         if (this._folderWheelState.hasTriggered) return;
 
         this._folderWheelState.hasTriggered = true;
 
-        const direction = isHorizontalSwipe
-            ? (e.deltaX > 0 ? 1 : -1)
-            : (e.deltaY > 0 ? 1 : -1);
+        const direction = isHorizontalSwipe ? (e.deltaX > 0 ? 1 : -1) : e.deltaY > 0 ? 1 : -1;
 
         this._goToFolderPage(overlay, (this._state.folderCurrentPage || 0) + direction);
     },
@@ -443,7 +461,6 @@ const launchpadFolderMethods = {
         for (const dot of dots) {
             dot.classList.toggle('active', Number(dot.dataset.page) === clamped);
         }
-
     },
 
     _isFolderDragActive(folderId = null) {
@@ -545,20 +562,24 @@ const launchpadFolderMethods = {
             this._timers.clearTimeout('folderAutoPage');
             this._folderAutoPageDirection = direction;
 
-            this._timers.setTimeout('folderAutoPage', () => {
-                this._folderAutoPageDirection = null;
-                if (!this._isFolderDragActive(session.folderId)) return;
+            this._timers.setTimeout(
+                'folderAutoPage',
+                () => {
+                    this._folderAutoPageDirection = null;
+                    if (!this._isFolderDragActive(session.folderId)) return;
 
-                const pageCount = overlay.querySelectorAll('.launchpad-folder-content').length;
-                const targetPage = (this._state.folderCurrentPage || 0) + direction;
+                    const pageCount = overlay.querySelectorAll('.launchpad-folder-content').length;
+                    const targetPage = (this._state.folderCurrentPage || 0) + direction;
 
-                if (direction === 1 && targetPage >= pageCount) {
-                    this._requestFolderGhostPage(overlay, session.folderId);
-                    return;
-                }
+                    if (direction === 1 && targetPage >= pageCount) {
+                        this._requestFolderGhostPage(overlay, session.folderId);
+                        return;
+                    }
 
-                this._goToFolderPage(overlay, targetPage);
-            }, this._config.AUTO_PAGE_DELAY);
+                    this._goToFolderPage(overlay, targetPage);
+                },
+                this._config.AUTO_PAGE_DELAY
+            );
         }
     },
 
@@ -572,7 +593,11 @@ const launchpadFolderMethods = {
         const isLastPage = (this._state.folderCurrentPage || 0) === pages.length - 1;
         const clientX = this._folderLastPointerPosition?.x;
 
-        if (!isLastPage || !Number.isFinite(clientX) || clientX < rect.right - this._config.AUTO_PAGE_EDGE) {
+        if (
+            !isLastPage ||
+            !Number.isFinite(clientX) ||
+            clientX < rect.right - this._config.AUTO_PAGE_EDGE
+        ) {
             this._timers.clearTimeout('folderGhostPage');
             this._folderGhostPageState.pending = false;
             return;
@@ -594,9 +619,13 @@ const launchpadFolderMethods = {
 
         this._folderGhostPageState.pending = true;
         if (!this._timers.hasTimeout('folderGhostPage')) {
-            this._timers.setTimeout('folderGhostPage', () => {
-                this._createFolderGhostPage(overlay, folderId);
-            }, this._config.GHOST_PAGE_DELAY);
+            this._timers.setTimeout(
+                'folderGhostPage',
+                () => {
+                    this._createFolderGhostPage(overlay, folderId);
+                },
+                this._config.GHOST_PAGE_DELAY
+            );
         }
     },
 
@@ -612,13 +641,17 @@ const launchpadFolderMethods = {
 
         const sortableManager = this._getFolderSortableManager();
         if (!sortableManager.isReady) {
-            this._timers.setTimeout('folderGhostPageRetry', () => {
-                if (sortableManager.isReady) {
-                    this._createFolderGhostPage(overlay, folderId);
-                } else {
-                    this._folderGhostPageState.pending = false;
-                }
-            }, this._config.GHOST_PAGE_RETRY_DELAY);
+            this._timers.setTimeout(
+                'folderGhostPageRetry',
+                () => {
+                    if (sortableManager.isReady) {
+                        this._createFolderGhostPage(overlay, folderId);
+                    } else {
+                        this._folderGhostPageState.pending = false;
+                    }
+                },
+                this._config.GHOST_PAGE_RETRY_DELAY
+            );
             return;
         }
 
@@ -645,7 +678,9 @@ const launchpadFolderMethods = {
             return;
         }
 
-        const cols = Number.parseInt(String(overlay.dataset.folderCols || ''), 10) || this._getFolderGridCols();
+        const cols =
+            Number.parseInt(String(overlay.dataset.folderCols || ''), 10) ||
+            this._getFolderGridCols();
         const newPageIndex = pages.length;
         const newPage = this._buildFolderPageContent(folderId, [], newPageIndex, cols);
         pagesContainer.appendChild(newPage);
@@ -681,7 +716,10 @@ const launchpadFolderMethods = {
         this._updateFolderPageDataAttributes(overlay);
 
         const remainingPages = overlay.querySelectorAll('.launchpad-folder-content').length;
-        this._state.folderCurrentPage = Math.max(0, Math.min(this._state.folderCurrentPage || 0, remainingPages - 1));
+        this._state.folderCurrentPage = Math.max(
+            0,
+            Math.min(this._state.folderCurrentPage || 0, remainingPages - 1)
+        );
 
         const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
         if (pagesContainer) {
@@ -705,7 +743,8 @@ const launchpadFolderMethods = {
     },
 
     _resetFolderDragSession() {
-        const overlay = this._folderDragSession?.overlay || document.querySelector('.launchpad-folder-overlay');
+        const overlay =
+            this._folderDragSession?.overlay || document.querySelector('.launchpad-folder-overlay');
         this._stopFolderAutoPaging();
         this._timers.clearTimeout('folderGhostPage');
         this._timers.clearTimeout('folderGhostPageRetry');
@@ -726,8 +765,9 @@ const launchpadFolderMethods = {
     _handleFolderDragStart(evt, folderId) {
         if (this._state.isDestroyed) return;
 
-        const overlay = evt.from?.closest('.launchpad-folder-overlay')
-            || document.querySelector(`.launchpad-folder-overlay[data-folder-id="${folderId}"]`);
+        const overlay =
+            evt.from?.closest('.launchpad-folder-overlay') ||
+            document.querySelector(`.launchpad-folder-overlay[data-folder-id="${folderId}"]`);
         if (!overlay) return;
 
         this._prepareFallbackDragStyles(evt);
@@ -839,7 +879,9 @@ const launchpadFolderMethods = {
      * Refresh the folder overlay content
      */
     _refreshFolderOverlay(folderId) {
-        const overlay = document.querySelector(`.launchpad-folder-overlay[data-folder-id="${folderId}"]`);
+        const overlay = document.querySelector(
+            `.launchpad-folder-overlay[data-folder-id="${folderId}"]`
+        );
         if (!overlay) return;
 
         const folder = store.getItem(folderId);
@@ -879,12 +921,15 @@ const launchpadFolderMethods = {
         this._updateFolderPageDataAttributes(overlay);
 
         this._initFolderOverlaySortable(overlay, folderId);
-        this._getFolderSortableManager().preload().then((isReady) => {
-            if (!isReady || this._state.isDestroyed) return;
-            if (!overlay.isConnected) return;
-            if (this._state.openFolderId !== folderId) return;
-            this._initFolderOverlaySortable(overlay, folderId);
-        }).catch(() => { });
+        this._getFolderSortableManager()
+            .preload()
+            .then((isReady) => {
+                if (!isReady || this._state.isDestroyed) return;
+                if (!overlay.isConnected) return;
+                if (this._state.openFolderId !== folderId) return;
+                this._initFolderOverlaySortable(overlay, folderId);
+            })
+            .catch(() => {});
     },
 
     /**
@@ -899,13 +944,12 @@ const launchpadFolderMethods = {
 
         overlay.setAttribute('aria-hidden', 'true');
         if (overlay.contains(document.activeElement)) {
-            (/** @type {HTMLElement} */ (document.activeElement)).blur();
+            /** @type {HTMLElement} */ (document.activeElement).blur();
         }
         if (prevFocus && typeof prevFocus.focus === 'function' && prevFocus.isConnected) {
             try {
                 prevFocus.focus({ preventScroll: true });
-            } catch {
-            }
+            } catch {}
         }
 
         this._resetFolderDragSession();
@@ -934,9 +978,13 @@ const launchpadFolderMethods = {
 
         this._timers.clearTimeout('folderGestureEnd');
 
-        this._timers.setTimeout('folderOverlayRemove', () => {
-            overlay.remove();
-        }, 300);
+        this._timers.setTimeout(
+            'folderOverlayRemove',
+            () => {
+                overlay.remove();
+            },
+            300
+        );
 
         this._state.openFolderId = null;
         this._state.folderCurrentPage = 0;
@@ -949,7 +997,9 @@ const launchpadFolderMethods = {
 
     _updateFolderElementInGrid(folderId) {
         if (!this._dom.pagesContainer) return;
-        const el = this._dom.pagesContainer.querySelector(`.launchpad-folder[data-id="${folderId}"]`);
+        const el = this._dom.pagesContainer.querySelector(
+            `.launchpad-folder[data-id="${folderId}"]`
+        );
         const folder = store.getItem(folderId);
         if (el && folder) {
             updateFolderElement(el, folder);
@@ -986,10 +1036,16 @@ const launchpadFolderMethods = {
 
                     const folder = store.getItem(folderId);
                     if (!folder || folder.type !== 'folder') return false;
-                    if (Array.isArray(folder.children) && folder.children.includes(dragEl?.dataset?.id)) {
+                    if (
+                        Array.isArray(folder.children) &&
+                        folder.children.includes(dragEl?.dataset?.id)
+                    ) {
                         return true;
                     }
-                    return Array.isArray(folder.children) && folder.children.length < store.CONFIG.MAX_FOLDER_CHILDREN;
+                    return (
+                        Array.isArray(folder.children) &&
+                        folder.children.length < store.CONFIG.MAX_FOLDER_CHILDREN
+                    );
                 }
             },
             animation: this._config.SORTABLE.animationMs,
@@ -1038,11 +1094,13 @@ const launchpadFolderMethods = {
 
         if (fromFolder && toFolder) {
             const overlay = fromFolder.closest('.launchpad-folder-overlay');
-            const allPages = overlay ? Array.from(overlay.querySelectorAll('.launchpad-folder-content')) : [fromFolder];
+            const allPages = overlay
+                ? Array.from(overlay.querySelectorAll('.launchpad-folder-content'))
+                : [fromFolder];
             const newChildIds = [];
             for (const page of allPages) {
                 const ids = Array.from(page.querySelectorAll('.launchpad-item'))
-                    .map(el => el.dataset.id)
+                    .map((el) => el.dataset.id)
                     .filter(Boolean);
                 newChildIds.push(...ids);
             }
@@ -1075,10 +1133,12 @@ const launchpadFolderMethods = {
             const needsGridRerender = action === 'addChild' || action === 'removeChild' || !action;
             const needsOverlayRefresh = isOpenFolder && action !== 'reorder';
 
-            if (this._deferFolderStoreEffects(folderId, {
-                overlayRefresh: needsOverlayRefresh,
-                gridRerender: needsGridRerender
-            })) {
+            if (
+                this._deferFolderStoreEffects(folderId, {
+                    overlayRefresh: needsOverlayRefresh,
+                    gridRerender: needsGridRerender
+                })
+            ) {
                 return;
             }
 

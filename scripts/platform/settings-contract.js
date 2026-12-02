@@ -32,15 +32,9 @@ function cloneDefaultByKey(key) {
 }
 
 export function resolveSyncSettingsDefaults(requestedDefaults = {}) {
-    if (
-        !isPlainObject(requestedDefaults) ||
-        Object.keys(requestedDefaults).length === 0
-    ) {
+    if (!isPlainObject(requestedDefaults) || Object.keys(requestedDefaults).length === 0) {
         return Object.fromEntries(
-            Object.keys(SYNC_SETTINGS_DEFAULTS).map((key) => [
-                key,
-                cloneDefaultByKey(key)
-            ])
+            Object.keys(SYNC_SETTINGS_DEFAULTS).map((key) => [key, cloneDefaultByKey(key)])
         );
     }
 
@@ -52,9 +46,7 @@ export function resolveSyncSettingsDefaults(requestedDefaults = {}) {
                 continue;
             }
             resolved[key] =
-                typeof fallback === 'undefined'
-                    ? createBackgroundSettingsDefaults()
-                    : fallback;
+                typeof fallback === 'undefined' ? createBackgroundSettingsDefaults() : fallback;
             continue;
         }
 

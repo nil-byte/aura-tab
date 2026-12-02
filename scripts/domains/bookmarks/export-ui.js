@@ -63,11 +63,8 @@ class LinkExportUI {
         this._createModal();
         document.body.appendChild(this._modalEl);
 
-        modalLayer.register(
-            MODAL_ID,
-            modalLayer.constructor.LEVEL.OVERLAY,
-            this._modalEl,
-            () => this.close()
+        modalLayer.register(MODAL_ID, modalLayer.constructor.LEVEL.OVERLAY, this._modalEl, () =>
+            this.close()
         );
 
         if (!linkExporter.hasData()) {
@@ -143,7 +140,9 @@ class LinkExportUI {
             <button class="bookmark-import-btn primary" data-action="close">${t('close')}</button>
         `;
 
-        footer.querySelector('[data-action="close"]')?.addEventListener('click', () => this.close());
+        footer
+            .querySelector('[data-action="close"]')
+            ?.addEventListener('click', () => this.close());
     }
 
     _showFormatSelection() {
@@ -190,8 +189,12 @@ class LinkExportUI {
             <button class="bookmark-import-btn primary" data-action="export">${t('linkExportBtn')}</button>
         `;
 
-        footer.querySelector('[data-action="cancel"]')?.addEventListener('click', () => this.close());
-        footer.querySelector('[data-action="export"]')?.addEventListener('click', () => this._startExport());
+        footer
+            .querySelector('[data-action="cancel"]')
+            ?.addEventListener('click', () => this.close());
+        footer
+            .querySelector('[data-action="export"]')
+            ?.addEventListener('click', () => this._startExport());
     }
 
     _startExport() {
@@ -224,4 +227,3 @@ class LinkExportUI {
 }
 
 export const linkExportUI = new LinkExportUI();
-

@@ -2,10 +2,10 @@ import { store } from './store.js';
 
 const launchpadDragMethods = {
     // ─── Folder merge drag config ─────────────────────────────
-    _FOLDER_MERGE_HOVER_MS_ITEM: 450,    // Hover on regular item to create folder
-    _FOLDER_MERGE_HOVER_MS_FOLDER: 250,  // Hover on existing folder to add into
-    _FOLDER_CENTER_RATIO_ITEM: 0.6,      // Center zone ratio for regular items
-    _FOLDER_CENTER_RATIO_FOLDER: 0.7,    // Center zone ratio for existing folders
+    _FOLDER_MERGE_HOVER_MS_ITEM: 450, // Hover on regular item to create folder
+    _FOLDER_MERGE_HOVER_MS_FOLDER: 250, // Hover on existing folder to add into
+    _FOLDER_CENTER_RATIO_ITEM: 0.6, // Center zone ratio for regular items
+    _FOLDER_CENTER_RATIO_FOLDER: 0.7, // Center zone ratio for existing folders
 
     async _initSortables() {
         if (this._state.isDestroyed || !this._state.isOpen) return;
@@ -13,7 +13,9 @@ const launchpadDragMethods = {
         const isReady = await this._gridSortableManager.preload();
         if (!isReady || this._state.isDestroyed || !this._state.isOpen) return;
 
-        const pages = Array.from(this._dom.pagesContainer?.querySelectorAll('.launchpad-page') || []);
+        const pages = Array.from(
+            this._dom.pagesContainer?.querySelectorAll('.launchpad-page') || []
+        );
 
         for (const pageEl of pages) {
             this._initSortableForPage(pageEl);
@@ -129,28 +131,35 @@ const launchpadDragMethods = {
             this._timers.requestAnimationFrame('dragEndPhase1', () => {
                 if (this._state.isDestroyed || !this._state.isOpen) return;
 
-                store.mergeItemsIntoFolder(draggedId, targetId).then(() => {
-                    if (this._state.isDestroyed || !this._state.isOpen) return;
-                    this._rerenderPages();
-
-                    this._timers.requestAnimationFrame('dragEndPhase2', () => {
+                store
+                    .mergeItemsIntoFolder(draggedId, targetId)
+                    .then(() => {
                         if (this._state.isDestroyed || !this._state.isOpen) return;
-                        document.body.classList.remove('launchpad-dragging');
-                        document.body.classList.remove('app-dragging');
-                        this._dom.container?.classList.remove('launchpad-dragging');
-                        this._clearDragClasses();
-                        this._cleanupLingeringFallback();
+                        this._rerenderPages();
+
+                        this._timers.requestAnimationFrame('dragEndPhase2', () => {
+                            if (this._state.isDestroyed || !this._state.isOpen) return;
+                            document.body.classList.remove('launchpad-dragging');
+                            document.body.classList.remove('app-dragging');
+                            this._dom.container?.classList.remove('launchpad-dragging');
+                            this._clearDragClasses();
+                            this._cleanupLingeringFallback();
+                        });
+                    })
+                    .catch((err) => {
+                        console.warn('[Launchpad] Folder merge failed:', err);
+                        this._rerenderPages();
                     });
-                }).catch((err) => {
-                    console.warn('[Launchpad] Folder merge failed:', err);
-                    this._rerenderPages();
-                });
             });
 
             this._ghostPageState.pending = false;
-            this._timers.setTimeout('cleanupGhost', () => {
-                this._ghostPageState.created = false;
-            }, this._config.MOTION.postDragCleanupMs);
+            this._timers.setTimeout(
+                'cleanupGhost',
+                () => {
+                    this._ghostPageState.created = false;
+                },
+                this._config.MOTION.postDragCleanupMs
+            );
 
             this._restoreFallbackDragStyles(evt);
             return;
@@ -161,10 +170,16 @@ const launchpadDragMethods = {
             if (this._state.isDestroyed || !this._state.isOpen) return;
 
             this._syncOrderFromDom({ silent: true }).then(() => {
-                if (this._state.isDestroyed || !this._state.isOpen || this._dragState.isDragging) return;
+                if (this._state.isDestroyed || !this._state.isOpen || this._dragState.isDragging)
+                    return;
 
                 this._timers.requestAnimationFrame('dragEndPhase2', () => {
-                    if (this._state.isDestroyed || !this._state.isOpen || this._dragState.isDragging) return;
+                    if (
+                        this._state.isDestroyed ||
+                        !this._state.isOpen ||
+                        this._dragState.isDragging
+                    )
+                        return;
 
                     document.body.classList.remove('launchpad-dragging');
                     document.body.classList.remove('app-dragging');
@@ -180,9 +195,13 @@ const launchpadDragMethods = {
         });
 
         this._ghostPageState.pending = false;
-        this._timers.setTimeout('cleanupGhost', () => {
-            this._ghostPageState.created = false;
-        }, this._config.MOTION.postDragCleanupMs);
+        this._timers.setTimeout(
+            'cleanupGhost',
+            () => {
+                this._ghostPageState.created = false;
+            },
+            this._config.MOTION.postDragCleanupMs
+        );
 
         this._restoreFallbackDragStyles(evt);
     },
@@ -238,13 +257,21 @@ const launchpadDragMethods = {
         targetItem.style.height = backup.height;
 
         if (backup.transform) {
-            targetItem.style.setProperty('transform', backup.transform, backup.transformPriority || undefined);
+            targetItem.style.setProperty(
+                'transform',
+                backup.transform,
+                backup.transformPriority || undefined
+            );
         } else {
             targetItem.style.removeProperty('transform');
         }
 
         if (backup.transition) {
-            targetItem.style.setProperty('transition', backup.transition, backup.transitionPriority || undefined);
+            targetItem.style.setProperty(
+                'transition',
+                backup.transition,
+                backup.transitionPriority || undefined
+            );
         } else {
             targetItem.style.removeProperty('transition');
         }
@@ -285,15 +312,15 @@ const launchpadDragMethods = {
             if (items.length === 0) {
                 try {
                     this._gridSortableManager.destroyForPage(pageEl);
-                } catch {
-                }
+                } catch {}
                 pageEl.remove();
                 pagesRemoved = true;
             }
         }
 
         if (pagesRemoved) {
-            const remainingPages = this._dom.pagesContainer.querySelectorAll('.launchpad-page').length;
+            const remainingPages =
+                this._dom.pagesContainer.querySelectorAll('.launchpad-page').length;
             if (this._state.currentPage >= remainingPages) {
                 this._goToPage(Math.max(0, remainingPages - 1), { animate: false });
             }
@@ -371,7 +398,12 @@ const launchpadDragMethods = {
     _startAutoPaging() {
         if (this._state.isDestroyed) return;
         this._stopAutoPaging();
-        this._autoPageRemover = this._events.add(window, 'pointermove', this._boundHandlers.pointerMove, { passive: true });
+        this._autoPageRemover = this._events.add(
+            window,
+            'pointermove',
+            this._boundHandlers.pointerMove,
+            { passive: true }
+        );
     },
 
     _stopAutoPaging() {
@@ -414,17 +446,21 @@ const launchpadDragMethods = {
             this._timers.clearTimeout('autoPage');
             this._autoPageDirection = direction;
 
-            this._timers.setTimeout('autoPage', () => {
-                this._autoPageDirection = null;
+            this._timers.setTimeout(
+                'autoPage',
+                () => {
+                    this._autoPageDirection = null;
 
-                const targetPage = this._state.currentPage + direction;
+                    const targetPage = this._state.currentPage + direction;
 
-                if (direction === 1 && targetPage >= store.getPageCount()) {
-                    this._requestGhostPage();
-                } else {
-                    this._goToPage(targetPage);
-                }
-            }, this._config.AUTO_PAGE_DELAY);
+                    if (direction === 1 && targetPage >= store.getPageCount()) {
+                        this._requestGhostPage();
+                    } else {
+                        this._goToPage(targetPage);
+                    }
+                },
+                this._config.AUTO_PAGE_DELAY
+            );
         }
     },
 
@@ -435,7 +471,11 @@ const launchpadDragMethods = {
         const width = window.innerWidth;
         const isLastPage = this._state.currentPage === store.getPageCount() - 1;
 
-        if (!isLastPage || !Number.isFinite(clientX) || clientX < width - this._config.AUTO_PAGE_EDGE) {
+        if (
+            !isLastPage ||
+            !Number.isFinite(clientX) ||
+            clientX < width - this._config.AUTO_PAGE_EDGE
+        ) {
             this._timers.clearTimeout('ghostPage');
             this._ghostPageState.pending = false;
             return;
@@ -445,16 +485,24 @@ const launchpadDragMethods = {
     },
 
     _requestGhostPage() {
-        if (this._state.isDestroyed || this._ghostPageState.created || this._ghostPageState.pending) {
+        if (
+            this._state.isDestroyed ||
+            this._ghostPageState.created ||
+            this._ghostPageState.pending
+        ) {
             return;
         }
 
         this._ghostPageState.pending = true;
 
         if (!this._timers.hasTimeout('ghostPage')) {
-            this._timers.setTimeout('ghostPage', () => {
-                this._createGhostPage();
-            }, this._config.GHOST_PAGE_DELAY);
+            this._timers.setTimeout(
+                'ghostPage',
+                () => {
+                    this._createGhostPage();
+                },
+                this._config.GHOST_PAGE_DELAY
+            );
         }
     },
 
@@ -465,13 +513,17 @@ const launchpadDragMethods = {
         }
 
         if (!this._gridSortableManager.isReady) {
-            this._timers.setTimeout('ghostPageRetry', () => {
-                if (this._gridSortableManager.isReady) {
-                    this._createGhostPage();
-                } else {
-                    this._ghostPageState.pending = false;
-                }
-            }, this._config.GHOST_PAGE_RETRY_DELAY);
+            this._timers.setTimeout(
+                'ghostPageRetry',
+                () => {
+                    if (this._gridSortableManager.isReady) {
+                        this._createGhostPage();
+                    } else {
+                        this._ghostPageState.pending = false;
+                    }
+                },
+                this._config.GHOST_PAGE_RETRY_DELAY
+            );
             return;
         }
 
@@ -498,10 +550,9 @@ const launchpadDragMethods = {
             const pageCount = store.getPageCount();
             const lastPage = store.getPage(pageCount - 1);
             if (pageCount > 1 && Array.isArray(lastPage) && lastPage.length === 0) {
-                void store.removePage(pageCount - 1, { silent: true }).catch(() => { });
+                void store.removePage(pageCount - 1, { silent: true }).catch(() => {});
             }
-        } catch {
-        }
+        } catch {}
     },
 
     // ─── Folder merge hover detection ────────────────────────
@@ -585,14 +636,16 @@ const launchpadDragMethods = {
             : this._FOLDER_CENTER_RATIO_ITEM;
 
         // Check if pointer is within the center zone of the target icon
-        const iconEl = targetEl.querySelector('.launchpad-icon, .launchpad-folder-icon') || targetEl;
+        const iconEl =
+            targetEl.querySelector('.launchpad-icon, .launchpad-folder-icon') || targetEl;
         const rect = iconEl.getBoundingClientRect();
-        const marginX = rect.width * (1 - centerRatio) / 2;
-        const marginY = rect.height * (1 - centerRatio) / 2;
-        const inCenter = (
-            x > rect.left + marginX && x < rect.right - marginX &&
-            y > rect.top + marginY && y < rect.bottom - marginY
-        );
+        const marginX = (rect.width * (1 - centerRatio)) / 2;
+        const marginY = (rect.height * (1 - centerRatio)) / 2;
+        const inCenter =
+            x > rect.left + marginX &&
+            x < rect.right - marginX &&
+            y > rect.top + marginY &&
+            y < rect.bottom - marginY;
 
         if (!inCenter) {
             // Pointer in edge zone — allow normal sorting
@@ -640,9 +693,15 @@ const launchpadDragMethods = {
      * Remove all folder-merge visual classes from DOM
      */
     _clearFolderMergeHover() {
-        const hovers = document.querySelectorAll('.folder-merge-hover, .folder-merge-confirmed, .folder-merge-rejected');
+        const hovers = document.querySelectorAll(
+            '.folder-merge-hover, .folder-merge-confirmed, .folder-merge-rejected'
+        );
         for (const el of hovers) {
-            el.classList.remove('folder-merge-hover', 'folder-merge-confirmed', 'folder-merge-rejected');
+            el.classList.remove(
+                'folder-merge-hover',
+                'folder-merge-confirmed',
+                'folder-merge-rejected'
+            );
         }
     }
 };

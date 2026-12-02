@@ -38,9 +38,7 @@ export async function assertSyncBudget(syncArea, updates = {}, getAllSnapshot) {
     assertPerKeyBudget(updates);
 
     const existing =
-        typeof getAllSnapshot === 'function'
-            ? await getAllSnapshot()
-            : await syncArea.get(null);
+        typeof getAllSnapshot === 'function' ? await getAllSnapshot() : await syncArea.get(null);
     const next = {
         ...(existing || {}),
         ...(updates || {})
@@ -59,9 +57,7 @@ export async function assertSyncBudget(syncArea, updates = {}, getAllSnapshot) {
         const deltaBytes =
             measureSerializedBytes(updates) -
             measureSerializedBytes(
-                Object.fromEntries(
-                    Object.keys(updates).map((key) => [key, existing?.[key]])
-                )
+                Object.fromEntries(Object.keys(updates).map((key) => [key, existing?.[key]]))
             );
         if (currentBytes + Math.max(deltaBytes, 0) > SYNC_BUDGET.maxBytesTotal) {
             throw new SyncBudgetError(
@@ -76,4 +72,3 @@ export async function assertSyncBudget(syncArea, updates = {}, getAllSnapshot) {
         }
     }
 }
-

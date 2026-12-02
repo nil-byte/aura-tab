@@ -9,7 +9,7 @@ function readCssVar(name) {
 
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-    if (!cachedStyle || (now - cacheTimestamp) > CACHE_TTL) {
+    if (!cachedStyle || now - cacheTimestamp > CACHE_TTL) {
         cachedStyle = getComputedStyle(document.documentElement);
         cacheTimestamp = now;
     }

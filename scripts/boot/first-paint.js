@@ -224,7 +224,11 @@
         const cleanup = () => {
             if (cleaned) return;
             cleaned = true;
-            try { overlay.remove(); } catch { /* ignore */ }
+            try {
+                overlay.remove();
+            } catch {
+                /* ignore */
+            }
             root.dataset.firstPaint = 'done';
         };
 
@@ -234,9 +238,13 @@
             overlay.style.transition = 'opacity 180ms ease-out';
             overlay.style.opacity = '0';
 
-            overlay.addEventListener('transitionend', (e) => {
-                if (e.propertyName === 'opacity') cleanup();
-            }, { once: true });
+            overlay.addEventListener(
+                'transitionend',
+                (e) => {
+                    if (e.propertyName === 'opacity') cleanup();
+                },
+                { once: true }
+            );
 
             // Safety net: ensure cleanup even if transitionend never fires
             // (e.g. prefers-reduced-motion, timing edge cases).

@@ -55,7 +55,13 @@ function colorLuminance(value) {
     let rgb = null;
     const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
     if (hex) {
-        const h = hex[1].length === 3 ? hex[1].split('').map((c) => c + c).join('') : hex[1];
+        const h =
+            hex[1].length === 3
+                ? hex[1]
+                      .split('')
+                      .map((c) => c + c)
+                      .join('')
+                : hex[1];
         rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
     } else {
         const m = text.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
@@ -151,7 +157,8 @@ class Dock extends DisposableComponent {
         if (!this.container) return;
         this.container.dataset.style = store.settings.style;
         const nextPosition = store.settings.dockPosition === 'top' ? 'top' : 'bottom';
-        const positionChanged = this.container.dataset.position && this.container.dataset.position !== nextPosition;
+        const positionChanged =
+            this.container.dataset.position && this.container.dataset.position !== nextPosition;
         if (positionChanged) this._resetMagnifierImmediate();
         this.container.dataset.position = nextPosition;
         const enabled = Boolean(store.settings.enabled);
@@ -180,18 +187,22 @@ class Dock extends DisposableComponent {
             });
         }
         // Liquid glass adapts its density to the wallpaper behind it.
-        this._events.add(window, 'background:applied', (e) => this._applyBackdropTone(e?.detail?.color));
+        this._events.add(window, 'background:applied', (e) =>
+            this._applyBackdropTone(e?.detail?.color)
+        );
         this._events.add(window, 'dock:reset-magnifier', () => {
             this._resetMagnifierImmediate();
         });
         if (this.macSettingsDockBtn) {
             this._events.add(this.macSettingsDockBtn, 'click', () => {
                 this._resetMagnifierImmediate();
-                import('../settings/window.js').then(m => {
-                    m.initMacSettings?.()?.open?.();
-                }).catch(err => {
-                    console.error('[Dock] Failed to open Mac settings:', err);
-                });
+                import('../settings/window.js')
+                    .then((m) => {
+                        m.initMacSettings?.()?.open?.();
+                    })
+                    .catch((err) => {
+                        console.error('[Dock] Failed to open Mac settings:', err);
+                    });
             });
             this._events.add(this.macSettingsDockBtn, 'contextmenu', (e) => {
                 e.preventDefault();
@@ -249,7 +260,7 @@ class Dock extends DisposableComponent {
             this._cleanupLingeringFallback();
         }
         const dockItems = store.getDockItems();
-        const newState = new Map(dockItems.map(item => [item._id, itemHash(item)]));
+        const newState = new Map(dockItems.map((item) => [item._id, itemHash(item)]));
         const changes = this._computeChanges(newState);
         if (changes.type === 'none') {
             return; // Nothing to do
@@ -270,7 +281,8 @@ class Dock extends DisposableComponent {
         const newSet = new Set(newIds);
         const removes = oldIds.filter((id) => !newSet.has(id));
         const adds = newIds.filter((id) => !oldSet.has(id));
-        const reorder = oldIds.length !== newIds.length || !oldIds.every((id, i) => id === newIds[i]);
+        const reorder =
+            oldIds.length !== newIds.length || !oldIds.every((id, i) => id === newIds[i]);
         const updates = [];
         for (const [id, hash] of newState) {
             if (this._renderedState.get(id) !== hash) {
@@ -294,7 +306,7 @@ class Dock extends DisposableComponent {
     }
     _incrementalRender(changes, dockItems) {
         if (!this.list || changes.type !== 'incremental') return;
-        const itemMap = new Map(dockItems.map(item => [item._id, item]));
+        const itemMap = new Map(dockItems.map((item) => [item._id, item]));
         const desiredOrder = [...itemMap.keys()];
         const existing = new Map();
         for (const node of this.list.querySelectorAll('.quicklink-item')) {
@@ -302,7 +314,7 @@ class Dock extends DisposableComponent {
             const id = node.dataset.id;
             if (id) existing.set(id, node);
         }
-        for (const id of (changes.removes || [])) {
+        for (const id of changes.removes || []) {
             const el = existing.get(id);
             if (el) {
                 el.remove();
@@ -330,7 +342,7 @@ class Dock extends DisposableComponent {
             const id = node.dataset.id;
             if (!id || !desiredSet.has(id)) node.remove();
         }
-        for (const id of (changes.updates || [])) {
+        for (const id of changes.updates || []) {
             const item = itemMap.get(id);
             if (!item) continue;
             const el = this.list.querySelector(`.quicklink-item[data-id="${id}"]`);
@@ -356,7 +368,8 @@ class Dock extends DisposableComponent {
             }
             const style = getComputedStyle(this.container);
             const animationMs = readMs(style, '--duration-sortable', DEFAULTS.SORTABLE.animationMs);
-            const easing = style.getPropertyValue('--ease-sortable').trim() || DEFAULTS.SORTABLE.easing;
+            const easing =
+                style.getPropertyValue('--ease-sortable').trim() || DEFAULTS.SORTABLE.easing;
             this.sortable = new Sortable(this.list, {
                 animation: animationMs,
                 easing,
@@ -392,7 +405,10 @@ class Dock extends DisposableComponent {
                     const item = evt?.item;
                     if (item) {
                         item.style.willChange = 'transform, filter';
-                        item.querySelector('.quicklink-icon')?.style.setProperty('will-change', 'transform, filter');
+                        item.querySelector('.quicklink-icon')?.style.setProperty(
+                            'will-change',
+                            'transform, filter'
+                        );
                     }
                 },
                 onMove: (evt, originalEvent) => {
@@ -434,12 +450,14 @@ class Dock extends DisposableComponent {
                     this._timers.requestAnimationFrame('postDrag', () => {
                         this._cleanupLingeringFallback();
                         const dockItems = store.getDockItems();
-                        this._renderedState = new Map(dockItems.map(i => [i._id, itemHash(i)]));
+                        this._renderedState = new Map(dockItems.map((i) => [i._id, itemHash(i)]));
                     });
                 }
             });
             this._addDisposable(() => {
-                try { this.sortable?.destroy(); } catch { }
+                try {
+                    this.sortable?.destroy();
+                } catch {}
                 this.sortable = null;
             });
             this._tasks.completeTask(task.id);
@@ -515,12 +533,20 @@ class Dock extends DisposableComponent {
         backup.item.style.width = backup.width;
         backup.item.style.height = backup.height;
         if (backup.transform) {
-            backup.item.style.setProperty('transform', backup.transform, backup.transformPriority || undefined);
+            backup.item.style.setProperty(
+                'transform',
+                backup.transform,
+                backup.transformPriority || undefined
+            );
         } else {
             backup.item.style.removeProperty('transform');
         }
         if (backup.transition) {
-            backup.item.style.setProperty('transition', backup.transition, backup.transitionPriority || undefined);
+            backup.item.style.setProperty(
+                'transition',
+                backup.transition,
+                backup.transitionPriority || undefined
+            );
         } else {
             backup.item.style.removeProperty('transition');
         }
@@ -539,7 +565,7 @@ class Dock extends DisposableComponent {
     _syncOrderFromDom() {
         if (!this.list || this.isDestroyed) return;
         const domOrder = Array.from(this.list.querySelectorAll('.quicklink-item'))
-            .map(item => item.dataset.id)
+            .map((item) => item.dataset.id)
             .filter(Boolean);
         if (!domOrder.length) return;
         store.reorderDock(domOrder, { silent: true });
@@ -578,24 +604,33 @@ class Dock extends DisposableComponent {
             if (this.isDestroyed || this._magnifierLocked) return;
             if (this._dragState?.isDragging) return;
             cancelPendingLeave();
-            this._timers.setTimeout('magnifierLeaveDelay', () => {
-                if (this.isDestroyed || this._magnifierLocked) return;
-                if (this._dragState?.isDragging) return;
-                this._hoverX = null;
-                if (this.container?.dataset.position === 'top') {
-                    this._clearTopMagnifier();
-                    this.container.classList.remove('magnifying');
-                } else {
-                    this._magnifierCleanupAfterSettle = true;
-                    this._updateMagnifierTargets();
-                }
-            }, DEFAULTS.MAGNIFIER.leaveDelayMs);
+            this._timers.setTimeout(
+                'magnifierLeaveDelay',
+                () => {
+                    if (this.isDestroyed || this._magnifierLocked) return;
+                    if (this._dragState?.isDragging) return;
+                    this._hoverX = null;
+                    if (this.container?.dataset.position === 'top') {
+                        this._clearTopMagnifier();
+                        this.container.classList.remove('magnifying');
+                    } else {
+                        this._magnifierCleanupAfterSettle = true;
+                        this._updateMagnifierTargets();
+                    }
+                },
+                DEFAULTS.MAGNIFIER.leaveDelayMs
+            );
         };
         this._events.add(this.container, 'mouseleave', handlePointerLeave);
-        this._events.add(window, 'resize', () => {
-            this._scheduleMagnifierAnchorRefresh();
-            this._timers.requestAnimationFrame('glassSync', () => this._syncGlass());
-        }, { passive: true });
+        this._events.add(
+            window,
+            'resize',
+            () => {
+                this._scheduleMagnifierAnchorRefresh();
+                this._timers.requestAnimationFrame('glassSync', () => this._syncGlass());
+            },
+            { passive: true }
+        );
     }
     _clearTopMagnifier() {
         for (const el of this._collectMagnifierElements()) {
@@ -617,31 +652,44 @@ class Dock extends DisposableComponent {
         const baseRadius = readPx(style, '--ql-icon-radius', baseIconSize * 0.22);
         const baseFontSize = readPx(style, '--ql-font-size', 12);
         const baseWidth = baseIconSize * 1.2;
-        const baseRadiusRatio = baseIconSize > 0 ? (baseRadius / baseIconSize) : 0.22;
+        const baseRadiusRatio = baseIconSize > 0 ? baseRadius / baseIconSize : 0.22;
         const influenceDistance = readPx(
             style,
             '--ql-magnify-influence',
             baseWidth * DEFAULTS.MAGNIFIER.influenceRatioFallback
         );
-        const cssMaxScale = readNumber(style, '--ql-magnify-scale-max', DEFAULTS.MAGNIFIER.maxScale);
+        const cssMaxScale = readNumber(
+            style,
+            '--ql-magnify-scale-max',
+            DEFAULTS.MAGNIFIER.maxScale
+        );
         const maxScale = Math.min(2.5, Math.max(1, cssMaxScale));
         if (maxScale <= 1.001) {
             this._magnifierCleanupAfterSettle = true;
         } else if (this._hoverX !== null) {
             this._magnifierCleanupAfterSettle = false;
         }
-        this._magnifierParams = { baseIconSize, baseFontSize, baseWidth, baseRadiusRatio, maxScale };
-        this._magnifierWidthInterpolator = this._createMacOsWidthInterpolator(baseWidth, maxScale, influenceDistance);
+        this._magnifierParams = {
+            baseIconSize,
+            baseFontSize,
+            baseWidth,
+            baseRadiusRatio,
+            maxScale
+        };
+        this._magnifierWidthInterpolator = this._createMacOsWidthInterpolator(
+            baseWidth,
+            maxScale,
+            influenceDistance
+        );
         const hoverX = this._hoverX;
         for (const el of elements) {
             if (!el.isConnected) continue;
             const spring = this._getOrCreateMagnifierSpring(el, baseWidth);
             const anchorX = this._getMagnifierAnchorCenter(el);
-            const rawTargetWidth = hoverX === null
-                ? baseWidth
-                : this._magnifierWidthInterpolator(hoverX - anchorX);
+            const rawTargetWidth =
+                hoverX === null ? baseWidth : this._magnifierWidthInterpolator(hoverX - anchorX);
             const weight = this._getMagnifierWeight(el);
-            const targetWidth = baseWidth + ((rawTargetWidth - baseWidth) * weight);
+            const targetWidth = baseWidth + (rawTargetWidth - baseWidth) * weight;
             spring.setTarget(targetWidth);
         }
         const currentSet = new Set(elements);
@@ -699,9 +747,7 @@ class Dock extends DisposableComponent {
     }
     _refreshMagnifierAnchorCenters(elements = null) {
         if (this.isDestroyed) return;
-        const targets = Array.isArray(elements)
-            ? elements
-            : this._collectMagnifierElements();
+        const targets = Array.isArray(elements) ? elements : this._collectMagnifierElements();
         const nextAnchors = new Map();
         for (const el of targets) {
             if (!(el instanceof HTMLElement) || !el.isConnected) continue;
@@ -737,9 +783,10 @@ class Dock extends DisposableComponent {
     _createMacOsWidthInterpolator(baseWidth, maxScale, influenceDistance) {
         const safeBaseWidth = Number.isFinite(baseWidth) && baseWidth > 0 ? baseWidth : 1;
         const safeMaxScale = Math.min(2.5, Math.max(1, Number.isFinite(maxScale) ? maxScale : 1));
-        const radius = Number.isFinite(influenceDistance) && influenceDistance > 0
-            ? influenceDistance
-            : safeBaseWidth * DEFAULTS.MAGNIFIER.influenceRatioFallback;
+        const radius =
+            Number.isFinite(influenceDistance) && influenceDistance > 0
+                ? influenceDistance
+                : safeBaseWidth * DEFAULTS.MAGNIFIER.influenceRatioFallback;
         const amplitude = Math.max(0, safeBaseWidth * (safeMaxScale - 1));
         const gamma = DEFAULTS.MAGNIFIER.curveGamma;
         return (distanceFromAnchor) => {
@@ -751,13 +798,17 @@ class Dock extends DisposableComponent {
             const normalized = distance / radius;
             const cosine = Math.cos((Math.PI / 2) * normalized);
             const gain = Math.pow(Math.max(0, cosine), gamma);
-            return safeBaseWidth + (amplitude * gain);
+            return safeBaseWidth + amplitude * gain;
         };
     }
     _getOrCreateMagnifierSpring(el, baseWidth) {
         let spring = this._magnifierSprings.get(el);
         if (!spring) {
-            spring = createSvelteSpring(baseWidth, { stiffness: 0.12, damping: 0.47, precision: 0.01 });
+            spring = createSvelteSpring(baseWidth, {
+                stiffness: 0.12,
+                damping: 0.47,
+                precision: 0.01
+            });
             this._magnifierSprings.set(el, spring);
         }
         return spring;
@@ -783,7 +834,7 @@ class Dock extends DisposableComponent {
             }
             const { value, settled } = spring.tick(now);
             if (!settled) allSettled = false;
-            const scale = baseWidth > 0 ? (value / baseWidth) : 1;
+            const scale = baseWidth > 0 ? value / baseWidth : 1;
             const iconSize = baseIconSize * scale;
             const radius = iconSize * baseRadiusRatio;
             const fontSize = baseFontSize * scale;
@@ -791,7 +842,9 @@ class Dock extends DisposableComponent {
             el.style.setProperty('--ql-icon-radius', `${radius.toFixed(3)}px`);
             el.style.setProperty('--ql-font-size', `${fontSize.toFixed(3)}px`);
             if (scale > 1.001) {
-                const zIndex = DEFAULTS.MAGNIFIER.zIndexBase + Math.round(scale * DEFAULTS.MAGNIFIER.zIndexScale);
+                const zIndex =
+                    DEFAULTS.MAGNIFIER.zIndexBase +
+                    Math.round(scale * DEFAULTS.MAGNIFIER.zIndexScale);
                 el.style.zIndex = `${zIndex}`;
             } else {
                 el.style.zIndex = '';
@@ -840,7 +893,8 @@ class Dock extends DisposableComponent {
         if (this.container.classList.contains('magnifying')) {
             this._lens.setLiveSize(width, height);
         } else {
-            const radius = Number.parseFloat(getComputedStyle(this.surface).borderTopLeftRadius) || 0;
+            const radius =
+                Number.parseFloat(getComputedStyle(this.surface).borderTopLeftRadius) || 0;
             this._lens.setRestSize(width, height, radius);
         }
         this._lens.setViewportOrigin(rect.left, rect.top);
@@ -895,19 +949,23 @@ class Dock extends DisposableComponent {
         if (!this._dragState?.canOperate) return;
         this._bounceIcon(id);
         if (item._id === '__SYSTEM_SETTINGS__') {
-            import('../settings/window.js').then(m => {
-                m.initMacSettings?.()?.open?.();
-            }).catch(err => {
-                console.error('[Dock] Failed to open Mac settings:', err);
-            });
+            import('../settings/window.js')
+                .then((m) => {
+                    m.initMacSettings?.()?.open?.();
+                })
+                .catch((err) => {
+                    console.error('[Dock] Failed to open Mac settings:', err);
+                });
             return;
         }
         if (item._id === '__SYSTEM_PHOTOS__') {
-            import('../photos/window.js').then(m => {
-                m.photosWindow?.open();
-            }).catch(err => {
-                console.error('[Dock] Failed to open Photos:', err);
-            });
+            import('../photos/window.js')
+                .then((m) => {
+                    m.photosWindow?.open();
+                })
+                .catch((err) => {
+                    console.error('[Dock] Failed to open Photos:', err);
+                });
             return;
         }
         const safeUrl = store.getSafeUrl(item.url);
@@ -927,9 +985,13 @@ class Dock extends DisposableComponent {
         const el = this.list.querySelector(`.quicklink-item[data-id="${id}"]`);
         if (!el) return;
         el.classList.add('bouncing');
-        this._timers.setTimeout(`bounce-${id}`, () => {
-            el.classList.remove('bouncing');
-        }, 800);
+        this._timers.setTimeout(
+            `bounce-${id}`,
+            () => {
+                el.classList.remove('bouncing');
+            },
+            800
+        );
     }
     _handleContextMenu(e) {
         if (this.isDestroyed) return;
@@ -974,8 +1036,7 @@ class Dock extends DisposableComponent {
         if (this.isDestroyed) return;
         try {
             this._deferredRenderUnsub?.();
-        } catch {
-        }
+        } catch {}
         this._deferredRenderUnsub = null;
         this._deferredRenderPending = false;
         this._cleanupLingeringFallback();

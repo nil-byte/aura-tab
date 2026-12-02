@@ -6,7 +6,13 @@
 
     function load() {
         try {
-            return JSON.parse(sessionStorage.getItem(PERSIST_KEY)) || { sync: {}, local: {}, session: {} };
+            return (
+                JSON.parse(sessionStorage.getItem(PERSIST_KEY)) || {
+                    sync: {},
+                    local: {},
+                    session: {}
+                }
+            );
         } catch {
             return { sync: {}, local: {}, session: {} };
         }
@@ -29,10 +35,15 @@
                 if (request === null || request === undefined) return clone(store);
                 if (typeof request === 'string') request = [request];
                 if (Array.isArray(request)) {
-                    return Object.fromEntries(request.filter((k) => k in store).map((k) => [k, clone(store[k])]));
+                    return Object.fromEntries(
+                        request.filter((k) => k in store).map((k) => [k, clone(store[k])])
+                    );
                 }
                 return Object.fromEntries(
-                    Object.entries(request).map(([k, fallback]) => [k, k in store ? clone(store[k]) : fallback])
+                    Object.entries(request).map(([k, fallback]) => [
+                        k,
+                        k in store ? clone(store[k]) : fallback
+                    ])
                 );
             },
             async set(items) {
@@ -65,7 +76,11 @@
 
     const event = () => {
         const set = new Set();
-        return { addListener: (fn) => set.add(fn), removeListener: (fn) => set.delete(fn), hasListener: (fn) => set.has(fn) };
+        return {
+            addListener: (fn) => set.add(fn),
+            removeListener: (fn) => set.delete(fn),
+            hasListener: (fn) => set.has(fn)
+        };
     };
 
     const base = new URL('./', location.href);
@@ -95,7 +110,10 @@
             getMessage: () => ''
         },
         alarms: { create() {}, clear: async () => true, onAlarm: event() },
-        search: { query: async ({ text }) => window.open(`https://www.google.com/search?q=${encodeURIComponent(text)}`) },
+        search: {
+            query: async ({ text }) =>
+                window.open(`https://www.google.com/search?q=${encodeURIComponent(text)}`)
+        },
         bookmarks: { getTree: async () => [] },
         action: { setIcon: async () => {}, onClicked: event() },
         tabs: { create: async ({ url }) => window.open(url) }

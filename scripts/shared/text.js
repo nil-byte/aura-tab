@@ -24,12 +24,7 @@ export function escapeHtml(text) {
 }
 
 export function extractHostname(url, options = {}) {
-    const {
-        httpOnly = false,
-        stripWww = true,
-        lowercase = true,
-        fallback = ''
-    } = options;
+    const { httpOnly = false, stripWww = true, lowercase = true, fallback = '' } = options;
 
     if (!url) return fallback;
 

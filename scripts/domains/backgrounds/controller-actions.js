@@ -89,9 +89,9 @@ export class BackgroundMetadataCache {
         this._fetchingSources.add(key);
 
         try {
-            const promises = Array(count).fill(null).map(() =>
-                provider.fetchRandom(apiKey).catch(() => null)
-            );
+            const promises = Array(count)
+                .fill(null)
+                .map(() => provider.fetchRandom(apiKey).catch(() => null));
             const results = await Promise.allSettled(promises);
 
             for (const result of results) {

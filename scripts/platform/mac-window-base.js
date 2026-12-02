@@ -33,7 +33,6 @@ export class MacWindowBase extends DisposableComponent {
         /** @type {(() => void) | null} */
         this._focusTrapRemover = null;
         this._behaviorStorageHandler = null;
-
     }
 
     _getModalId() {
@@ -91,22 +90,24 @@ export class MacWindowBase extends DisposableComponent {
         return null;
     }
 
-    _onBeforeOpen() { }
+    _onBeforeOpen() {}
 
-    _onAfterOpen() { }
+    _onAfterOpen() {}
 
-    _onBeforeClose() { }
+    _onBeforeClose() {}
 
-    _onAfterClose() { }
+    _onAfterClose() {}
 
-    _resetState() { }
+    _resetState() {}
 
     _initializeBase() {
         this._overlay = document.getElementById(this._getOverlayId());
         this._window = document.getElementById(this._getWindowId());
 
         if (!this._overlay || !this._window) {
-            console.error(`[${this.constructor.name}] DOM elements not found: overlay=${this._getOverlayId()}, window=${this._getWindowId()}`);
+            console.error(
+                `[${this.constructor.name}] DOM elements not found: overlay=${this._getOverlayId()}, window=${this._getWindowId()}`
+            );
             return false;
         }
 
@@ -130,10 +131,11 @@ export class MacWindowBase extends DisposableComponent {
             const fallback = Object.hasOwn(SYNC_SETTINGS_DEFAULTS, key)
                 ? SYNC_SETTINGS_DEFAULTS[key]
                 : false;
-            const { [key]: value = fallback } = await browserServices.storage.sync.get({ [key]: fallback });
+            const { [key]: value = fallback } = await browserServices.storage.sync.get({
+                [key]: fallback
+            });
             this._dismissOnOutsideClick = value === true;
-        } catch {
-        }
+        } catch {}
     }
 
     _setupBehaviorSettingsListener() {
@@ -159,8 +161,7 @@ export class MacWindowBase extends DisposableComponent {
                     this._behaviorStorageHandler = null;
                 }
             });
-        } catch {
-        }
+        } catch {}
     }
 
     _registerModalLayer() {

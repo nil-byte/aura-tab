@@ -1,4 +1,3 @@
-
 import { fetchWithRetry, fetchWithTimeout } from './net.js';
 
 export class WebDAVClient {
@@ -12,13 +11,17 @@ export class WebDAVClient {
     async testConnection() {
         try {
             const url = this._buildUrl('/');
-            const response = await fetchWithTimeout(url, {
-                method: 'PROPFIND',
-                headers: {
-                    ...this._buildHeaders(),
-                    'Depth': '0'
-                }
-            }, 10000);
+            const response = await fetchWithTimeout(
+                url,
+                {
+                    method: 'PROPFIND',
+                    headers: {
+                        ...this._buildHeaders(),
+                        Depth: '0'
+                    }
+                },
+                10000
+            );
 
             if (response.status === 207 || response.status === 200) {
                 return { success: true };
@@ -35,7 +38,10 @@ export class WebDAVClient {
             return { success: false, message: `http_${response.status}` };
         } catch (error) {
             console.error('[WebDAVClient] testConnection error:', error);
-            return { success: false, message: error.name === 'AbortError' ? 'timeout' : 'network_error' };
+            return {
+                success: false,
+                message: error.name === 'AbortError' ? 'timeout' : 'network_error'
+            };
         }
     }
 
@@ -61,18 +67,22 @@ export class WebDAVClient {
     async putFile(filename, blob) {
         try {
             const url = this._buildUrl(`/${this.remoteDir}/${encodeURIComponent(filename)}`);
-            const response = await fetchWithRetry(url, {
-                method: 'PUT',
-                headers: {
-                    ...this._buildHeaders(),
-                    'Content-Type': blob.type || 'application/octet-stream'
+            const response = await fetchWithRetry(
+                url,
+                {
+                    method: 'PUT',
+                    headers: {
+                        ...this._buildHeaders(),
+                        'Content-Type': blob.type || 'application/octet-stream'
+                    },
+                    body: blob
                 },
-                body: blob
-            }, {
-                timeoutMs: 1800000, // 30 min timeout: supports 2GB backup upload on slow network (~1MB/s)
-                retryCount: 2,
-                retryDelayMs: 1000
-            });
+                {
+                    timeoutMs: 1800000, // 30 min timeout: supports 2GB backup upload on slow network (~1MB/s)
+                    retryCount: 2,
+                    retryDelayMs: 1000
+                }
+            );
 
             return response.status === 201 || response.status === 204 || response.status === 200;
         } catch (error) {
@@ -84,14 +94,18 @@ export class WebDAVClient {
     async getFile(filename) {
         try {
             const url = this._buildUrl(`/${this.remoteDir}/${encodeURIComponent(filename)}`);
-            const response = await fetchWithRetry(url, {
-                method: 'GET',
-                headers: this._buildHeaders()
-            }, {
-                timeoutMs: 1800000, // 30 min timeout: supports 2GB backup download on slow network (~1MB/s)
-                retryCount: 2,
-                retryDelayMs: 1000
-            });
+            const response = await fetchWithRetry(
+                url,
+                {
+                    method: 'GET',
+                    headers: this._buildHeaders()
+                },
+                {
+                    timeoutMs: 1800000, // 30 min timeout: supports 2GB backup download on slow network (~1MB/s)
+                    retryCount: 2,
+                    retryDelayMs: 1000
+                }
+            );
 
             if (!response.ok) {
                 console.error(`[WebDAVClient] getFile failed: ${response.status}`);
@@ -108,14 +122,16 @@ export class WebDAVClient {
     async listFiles() {
         try {
             const url = this._buildUrl(`/${this.remoteDir}/`);
-            const response = await fetchWithTimeout(url, {
-                method: 'PROPFIND',
-                headers: {
-                    ...this._buildHeaders(),
-                    'Depth': '1',
-                    'Content-Type': 'application/xml; charset=utf-8'
-                },
-                body: `<?xml version="1.0" encoding="utf-8"?>
+            const response = await fetchWithTimeout(
+                url,
+                {
+                    method: 'PROPFIND',
+                    headers: {
+                        ...this._buildHeaders(),
+                        Depth: '1',
+                        'Content-Type': 'application/xml; charset=utf-8'
+                    },
+                    body: `<?xml version="1.0" encoding="utf-8"?>
 <D:propfind xmlns:D="DAV:">
   <D:prop>
     <D:getlastmodified/>
@@ -123,7 +139,9 @@ export class WebDAVClient {
     <D:resourcetype/>
   </D:prop>
 </D:propfind>`
-            }, 30000);
+                },
+                30000
+            );
 
             if (response.status !== 207 && response.status !== 200) {
                 console.error(`[WebDAVClient] listFiles failed: ${response.status}`);
@@ -141,10 +159,14 @@ export class WebDAVClient {
     async deleteFile(filename) {
         try {
             const url = this._buildUrl(`/${this.remoteDir}/${encodeURIComponent(filename)}`);
-            const response = await fetchWithTimeout(url, {
-                method: 'DELETE',
-                headers: this._buildHeaders()
-            }, 30000);
+            const response = await fetchWithTimeout(
+                url,
+                {
+                    method: 'DELETE',
+                    headers: this._buildHeaders()
+                },
+                30000
+            );
 
             return response.status === 204 || response.status === 200;
         } catch (error) {
@@ -155,7 +177,7 @@ export class WebDAVClient {
 
     _buildHeaders() {
         return {
-            'Authorization': this._buildAuthHeader()
+            Authorization: this._buildAuthHeader()
         };
     }
 
@@ -163,7 +185,7 @@ export class WebDAVClient {
         const credentials = `${this.username}:${this.password}`;
         const encoder = new TextEncoder();
         const bytes = encoder.encode(credentials);
-        const binaryString = Array.from(bytes, byte => String.fromCharCode(byte)).join('');
+        const binaryString = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
         const base64 = btoa(binaryString);
         return `Basic ${base64}`;
     }
@@ -179,7 +201,7 @@ export class WebDAVClient {
         }
 
         const sanitized = dir
-            .replace(/\.\./g, '')      // remove ..
+            .replace(/\.\./g, '') // remove ..
             .replace(/^\/+|\/+$/g, '') // remove leading and trailing slashes
             .replace(/[<>:"|?*]/g, '') // remove illegal characters
             .trim();
@@ -194,13 +216,17 @@ export class WebDAVClient {
     async _checkDirExists(path) {
         try {
             const url = this._buildUrl(path + '/');
-            const response = await fetchWithTimeout(url, {
-                method: 'PROPFIND',
-                headers: {
-                    ...this._buildHeaders(),
-                    'Depth': '0'
-                }
-            }, 10000);
+            const response = await fetchWithTimeout(
+                url,
+                {
+                    method: 'PROPFIND',
+                    headers: {
+                        ...this._buildHeaders(),
+                        Depth: '0'
+                    }
+                },
+                10000
+            );
 
             return response.status === 207 || response.status === 200;
         } catch {
@@ -211,15 +237,21 @@ export class WebDAVClient {
     async _createDir(path) {
         try {
             const url = this._buildUrl(path + '/');
-            const response = await fetchWithTimeout(url, {
-                method: 'MKCOL',
-                headers: this._buildHeaders()
-            }, 10000);
+            const response = await fetchWithTimeout(
+                url,
+                {
+                    method: 'MKCOL',
+                    headers: this._buildHeaders()
+                },
+                10000
+            );
 
-            return response.status === 201 ||
+            return (
+                response.status === 201 ||
                 response.status === 405 ||
                 response.status === 301 ||
-                response.status === 302;
+                response.status === 302
+            );
         } catch (error) {
             console.error('[WebDAVClient] _createDir error:', error);
             return false;
@@ -245,8 +277,12 @@ export class WebDAVClient {
                 const hrefEl = response.querySelector('href, D\\:href, d\\:href');
                 const href = hrefEl?.textContent || '';
 
-                const resourceType = response.querySelector('resourcetype, D\\:resourcetype, d\\:resourcetype');
-                const isCollection = resourceType?.querySelector('collection, D\\:collection, d\\:collection') !== null;
+                const resourceType = response.querySelector(
+                    'resourcetype, D\\:resourcetype, d\\:resourcetype'
+                );
+                const isCollection =
+                    resourceType?.querySelector('collection, D\\:collection, d\\:collection') !==
+                    null;
 
                 if (isCollection) continue;
 
@@ -255,10 +291,14 @@ export class WebDAVClient {
                 const decodedHref = decodeURIComponent(href);
                 const filename = decodedHref.split('/').filter(Boolean).pop() || '';
 
-                const lastModifiedEl = response.querySelector('getlastmodified, D\\:getlastmodified, d\\:getlastmodified');
+                const lastModifiedEl = response.querySelector(
+                    'getlastmodified, D\\:getlastmodified, d\\:getlastmodified'
+                );
                 const lastModified = lastModifiedEl?.textContent || '';
 
-                const contentLengthEl = response.querySelector('getcontentlength, D\\:getcontentlength, d\\:getcontentlength');
+                const contentLengthEl = response.querySelector(
+                    'getcontentlength, D\\:getcontentlength, d\\:getcontentlength'
+                );
                 const contentLength = parseInt(contentLengthEl?.textContent || '0', 10);
 
                 files.push({
@@ -312,4 +352,3 @@ export function formatDateTime(dateString) {
         return dateString;
     }
 }
-

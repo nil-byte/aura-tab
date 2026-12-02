@@ -1,4 +1,3 @@
-
 import { t } from '../../platform/i18n.js';
 import { assetsStore } from '../backgrounds/assets-store.js';
 import { ICONS } from './icons.js';
@@ -85,23 +84,28 @@ export class ImmersiveViewer {
             this._host._events.add(retryBtn, 'click', () => this._loadCurrentImage());
         }
 
-        this._host._events.add(viewer, 'wheel', (e) => {
-            if (!viewer.classList.contains('is-visible')) return;
-            e.preventDefault();
+        this._host._events.add(
+            viewer,
+            'wheel',
+            (e) => {
+                if (!viewer.classList.contains('is-visible')) return;
+                e.preventDefault();
 
-            if (this._wheelThrottled) return;
-            this._wheelThrottled = true;
+                if (this._wheelThrottled) return;
+                this._wheelThrottled = true;
 
-            if (e.deltaY > 0) {
-                this._navigate(1);
-            } else if (e.deltaY < 0) {
-                this._navigate(-1);
-            }
+                if (e.deltaY > 0) {
+                    this._navigate(1);
+                } else if (e.deltaY < 0) {
+                    this._navigate(-1);
+                }
 
-            setTimeout(() => {
-                this._wheelThrottled = false;
-            }, 200);
-        }, { passive: false });
+                setTimeout(() => {
+                    this._wheelThrottled = false;
+                }, 200);
+            },
+            { passive: false }
+        );
 
         this._host._events.add(viewer, 'mousemove', () => {
             if (!viewer.classList.contains('is-visible')) return;
@@ -155,7 +159,7 @@ export class ImmersiveViewer {
         await this._buildImageList();
 
         this._currentImageIndex = this._currentImageList.findIndex(
-            item => item.id === wallpaperId && item.source === source
+            (item) => item.id === wallpaperId && item.source === source
         );
 
         if (this._currentImageIndex === -1) {
@@ -183,8 +187,7 @@ export class ImmersiveViewer {
                 this._preloader.onload = null;
                 this._preloader.onerror = null;
                 this._preloader.src = '';
-            } catch {
-            }
+            } catch {}
         }
         this._preloader = null;
 
@@ -195,9 +198,11 @@ export class ImmersiveViewer {
         }
         this._preloadCache.clear();
 
-        void import('../backgrounds/image-pipeline.js').then(({ blobUrlManager }) => {
-            blobUrlManager.releaseScope(this._cacheScope);
-        }).catch(() => { });
+        void import('../backgrounds/image-pipeline.js')
+            .then(({ blobUrlManager }) => {
+                blobUrlManager.releaseScope(this._cacheScope);
+            })
+            .catch(() => {});
 
         const infoPanel = this._host._window?.querySelector('#immersiveInfoPanel');
         if (infoPanel) {
@@ -223,7 +228,7 @@ export class ImmersiveViewer {
         await this._buildImageList();
 
         const newIndex = this._currentImageList.findIndex(
-            i => i.id === item.id && i.source === item.source
+            (i) => i.id === item.id && i.source === item.source
         );
 
         if (newIndex === -1) {
@@ -275,7 +280,9 @@ export class ImmersiveViewer {
             case 'pixabay':
             case 'pexels':
             case 'bing':
-                this._currentImageList = await this._host._getFavoriteItems(this._host._currentCategory);
+                this._currentImageList = await this._host._getFavoriteItems(
+                    this._host._currentCategory
+                );
                 break;
             default:
                 this._currentImageList = [];
@@ -290,16 +297,10 @@ export class ImmersiveViewer {
             detailItem?.thumbnail ||
             '';
 
-        const fallbackBase =
-            detailItem?.thumbnail ||
-            detailItem?.urls?.small ||
-            fullBase;
+        const fallbackBase = detailItem?.thumbnail || detailItem?.urls?.small || fullBase;
 
         const thumbnailUrl =
-            detailItem?.thumbnail ||
-            detailItem?.urls?.small ||
-            detailItem?.urls?.thumb ||
-            '';
+            detailItem?.thumbnail || detailItem?.urls?.small || detailItem?.urls?.thumb || '';
 
         if (!fullBase) {
             return { primaryUrl: '', fallbackUrl: '', thumbnailUrl: '' };
@@ -361,8 +362,7 @@ export class ImmersiveViewer {
                     if (typeof preloader.decode === 'function') {
                         await preloader.decode();
                     }
-                } catch {
-                }
+                } catch {}
                 settle(true);
             };
             preloader.onerror = () => settle(false);
@@ -377,8 +377,7 @@ export class ImmersiveViewer {
             if (typeof imageEl.decode === 'function') {
                 await imageEl.decode();
             }
-        } catch {
-        }
+        } catch {}
 
         return seq === this._loadSeq;
     }
@@ -410,7 +409,8 @@ export class ImmersiveViewer {
                         const lib = libraryStore.get(item.id);
                         if (lib) {
                             if (lib.kind === 'local' && lib.localFileId) {
-                                const { localFilesManager } = await import('../backgrounds/source-local.js');
+                                const { localFilesManager } =
+                                    await import('../backgrounds/source-local.js');
                                 await localFilesManager.init();
                                 const fileData = await localFilesManager.getFile(
                                     lib.localFileId,
@@ -452,11 +452,11 @@ export class ImmersiveViewer {
                 case 'local': {
                     const { localFilesManager } = await import('../backgrounds/source-local.js');
                     await localFilesManager.init();
-                    itemData = await localFilesManager.getFile(
-                        item.id,
-                        this._cacheScope,
-                        { releaseOld: false, includeFull: true, includeSmall: true }
-                    );
+                    itemData = await localFilesManager.getFile(item.id, this._cacheScope, {
+                        releaseOld: false,
+                        includeFull: true,
+                        includeSmall: true
+                    });
                     break;
                 }
                 default:
@@ -475,7 +475,9 @@ export class ImmersiveViewer {
 
         this._currentDetailItem = { ...itemData, ...item, source: item.source };
 
-        const { primaryUrl, fallbackUrl, thumbnailUrl } = this._resolveViewerUrls(this._currentDetailItem);
+        const { primaryUrl, fallbackUrl, thumbnailUrl } = this._resolveViewerUrls(
+            this._currentDetailItem
+        );
         if (!primaryUrl) {
             console.warn('[ImmersiveViewer] No image URL available');
             imageEl.classList.remove('is-transitioning', 'is-blur-placeholder');
@@ -498,12 +500,13 @@ export class ImmersiveViewer {
                     this._preloadCache.set(cacheKey, objectUrl);
                     cachedUrl = objectUrl;
                 }
-            } catch {
-            }
+            } catch {}
             if (!cachedUrl) {
-                void import('../backgrounds/library-store.js').then(({ libraryStore }) => {
-                    void libraryStore.enqueueDownload(item.id);
-                }).catch(() => { });
+                void import('../backgrounds/library-store.js')
+                    .then(({ libraryStore }) => {
+                        void libraryStore.enqueueDownload(item.id);
+                    })
+                    .catch(() => {});
             }
         }
 
@@ -518,11 +521,7 @@ export class ImmersiveViewer {
                 }
             }, 300);
 
-            const hdLoaded = await this._preloadAndSwapImage(
-                primaryUrl,
-                imageEl,
-                seq
-            );
+            const hdLoaded = await this._preloadAndSwapImage(primaryUrl, imageEl, seq);
 
             clearTimeout(loadingTimeout);
 
@@ -536,11 +535,7 @@ export class ImmersiveViewer {
                     this._cacheFullImageInBackground(item.id, primaryUrl);
                 }
             } else {
-                const fallbackOk = await this._preloadAndSwapImage(
-                    fallbackUrl,
-                    imageEl,
-                    seq
-                );
+                const fallbackOk = await this._preloadAndSwapImage(fallbackUrl, imageEl, seq);
                 imageEl.classList.remove('is-blur-placeholder');
                 if (!fallbackOk && seq === this._loadSeq) {
                     imageEl.src = '';
@@ -556,18 +551,10 @@ export class ImmersiveViewer {
             imageEl.classList.add('is-transitioning');
             if (loadingEl) loadingEl.style.display = 'block';
 
-            let ok = await this._preloadAndSwapImage(
-                cachedUrl || primaryUrl,
-                imageEl,
-                seq
-            );
+            let ok = await this._preloadAndSwapImage(cachedUrl || primaryUrl, imageEl, seq);
 
             if (!ok && fallbackUrl) {
-                ok = await this._preloadAndSwapImage(
-                    fallbackUrl,
-                    imageEl,
-                    seq
-                );
+                ok = await this._preloadAndSwapImage(fallbackUrl, imageEl, seq);
             }
 
             imageEl.classList.remove('is-transitioning');
@@ -602,96 +589,113 @@ export class ImmersiveViewer {
     }
 
     _cacheFullImageInBackground(id, url) {
-        this._host._requestIdle(async () => {
-            try {
-                const response = await fetch(url);
-                const blob = await response.blob();
-                await assetsStore.storeFullImage(id, blob);
-            } catch {
-            }
-        }, { timeout: 1000 });
+        this._host._requestIdle(
+            async () => {
+                try {
+                    const response = await fetch(url);
+                    const blob = await response.blob();
+                    await assetsStore.storeFullImage(id, blob);
+                } catch {}
+            },
+            { timeout: 1000 }
+        );
     }
 
     _preloadAdjacentImages() {
-        this._host._requestIdle(async () => {
-            const seqNow = this._loadSeq;
-            const size = this._cacheWindowSize;
+        this._host._requestIdle(
+            async () => {
+                const seqNow = this._loadSeq;
+                const size = this._cacheWindowSize;
 
-            const candidates = [];
-            for (let i = 1; i <= size; i++) {
-                if (this._currentImageIndex + i < this._currentImageList.length) {
-                    candidates.push(this._currentImageIndex + i);
-                }
-                if (this._currentImageIndex - i >= 0) {
-                    candidates.push(this._currentImageIndex - i);
-                }
-            }
-
-            this._manageCache();
-
-            for (const idx of candidates) {
-                if (seqNow !== this._loadSeq) break;
-
-                const neighbor = this._currentImageList[idx];
-                if (!neighbor) continue;
-
-                const cacheKey = `${neighbor.source}:${neighbor.id}`;
-                if (this._preloadCache.has(cacheKey)) continue;
-
-                if (neighbor.source === 'local') {
-                    try {
-                        const { localFilesManager } = await import('../backgrounds/source-local.js');
-                        const fileData = await localFilesManager.getFile(
-                            neighbor.id,
-                            this._cacheScope,
-                            { releaseOld: false, includeFull: true, includeSmall: false }
-                        );
-                        if (fileData?.urls?.full) {
-                            const img = new Image();
-                            img.decoding = 'async';
-                            img.src = fileData.urls.full;
-                            try { await img.decode(); } catch { }
-
-                            if (seqNow === this._loadSeq) {
-                                this._preloadCache.set(cacheKey, fileData.urls.full);
-                            } else {
-                                URL.revokeObjectURL(fileData.urls.full);
-                            }
-                        }
-                    } catch (e) {
-                        console.warn('[ImmersiveViewer] Failed to preload local image:', neighbor.id, e);
+                const candidates = [];
+                for (let i = 1; i <= size; i++) {
+                    if (this._currentImageIndex + i < this._currentImageList.length) {
+                        candidates.push(this._currentImageIndex + i);
                     }
-                } else {
-                    if (neighbor.source === 'favorite') {
-                        try {
-                            const fullBlob = await assetsStore.getFullImage(neighbor.id);
-                            if (fullBlob && seqNow === this._loadSeq) {
-                                const objectUrl = URL.createObjectURL(fullBlob);
-                                this._preloadCache.set(cacheKey, objectUrl);
-                                continue;
-                            }
-                        } catch {
-                        }
+                    if (this._currentImageIndex - i >= 0) {
+                        candidates.push(this._currentImageIndex - i);
                     }
-
-                    const { primaryUrl } = this._resolveViewerUrls(neighbor);
-                    if (!primaryUrl || !this._host._isSafeUrl(primaryUrl, { allowBlob: true, allowExtension: true })) continue;
-
-                    const img = new Image();
-                    img.decoding = 'async';
-                    img.fetchPriority = 'low';
-                    img.onload = async () => {
-                        if (seqNow !== this._loadSeq) return;
-                        try {
-                            if (typeof img.decode === 'function') await img.decode();
-                            this._preloadCache.set(cacheKey, primaryUrl);
-                        } catch {
-                        }
-                    };
-                    img.src = primaryUrl;
                 }
-            }
-        }, { timeout: 300 });
+
+                this._manageCache();
+
+                for (const idx of candidates) {
+                    if (seqNow !== this._loadSeq) break;
+
+                    const neighbor = this._currentImageList[idx];
+                    if (!neighbor) continue;
+
+                    const cacheKey = `${neighbor.source}:${neighbor.id}`;
+                    if (this._preloadCache.has(cacheKey)) continue;
+
+                    if (neighbor.source === 'local') {
+                        try {
+                            const { localFilesManager } =
+                                await import('../backgrounds/source-local.js');
+                            const fileData = await localFilesManager.getFile(
+                                neighbor.id,
+                                this._cacheScope,
+                                { releaseOld: false, includeFull: true, includeSmall: false }
+                            );
+                            if (fileData?.urls?.full) {
+                                const img = new Image();
+                                img.decoding = 'async';
+                                img.src = fileData.urls.full;
+                                try {
+                                    await img.decode();
+                                } catch {}
+
+                                if (seqNow === this._loadSeq) {
+                                    this._preloadCache.set(cacheKey, fileData.urls.full);
+                                } else {
+                                    URL.revokeObjectURL(fileData.urls.full);
+                                }
+                            }
+                        } catch (e) {
+                            console.warn(
+                                '[ImmersiveViewer] Failed to preload local image:',
+                                neighbor.id,
+                                e
+                            );
+                        }
+                    } else {
+                        if (neighbor.source === 'favorite') {
+                            try {
+                                const fullBlob = await assetsStore.getFullImage(neighbor.id);
+                                if (fullBlob && seqNow === this._loadSeq) {
+                                    const objectUrl = URL.createObjectURL(fullBlob);
+                                    this._preloadCache.set(cacheKey, objectUrl);
+                                    continue;
+                                }
+                            } catch {}
+                        }
+
+                        const { primaryUrl } = this._resolveViewerUrls(neighbor);
+                        if (
+                            !primaryUrl ||
+                            !this._host._isSafeUrl(primaryUrl, {
+                                allowBlob: true,
+                                allowExtension: true
+                            })
+                        )
+                            continue;
+
+                        const img = new Image();
+                        img.decoding = 'async';
+                        img.fetchPriority = 'low';
+                        img.onload = async () => {
+                            if (seqNow !== this._loadSeq) return;
+                            try {
+                                if (typeof img.decode === 'function') await img.decode();
+                                this._preloadCache.set(cacheKey, primaryUrl);
+                            } catch {}
+                        };
+                        img.src = primaryUrl;
+                    }
+                }
+            },
+            { timeout: 300 }
+        );
     }
 
     _manageCache() {
@@ -738,12 +742,16 @@ export class ImmersiveViewer {
     }
 
     _resetToolbarTimer() {
-        this._host._timers.setTimeout('photos.toolbarHide', () => {
-            const viewer = this._host._window?.querySelector('#photosImmersiveViewer');
-            if (viewer?.classList.contains('is-visible')) {
-                viewer.classList.add('toolbar-hidden');
-            }
-        }, 3000);
+        this._host._timers.setTimeout(
+            'photos.toolbarHide',
+            () => {
+                const viewer = this._host._window?.querySelector('#photosImmersiveViewer');
+                if (viewer?.classList.contains('is-visible')) {
+                    viewer.classList.add('toolbar-hidden');
+                }
+            },
+            3000
+        );
     }
 
     _toggleInfoPanel() {
@@ -795,7 +803,10 @@ export class ImmersiveViewer {
         }
 
         if (item.username) {
-            const safeUserUrl = this._host._safeUrl(item.userUrl, { allowBlob: false, allowExtension: false });
+            const safeUserUrl = this._host._safeUrl(item.userUrl, {
+                allowBlob: false,
+                allowExtension: false
+            });
             if (safeUserUrl) {
                 const a = document.createElement('a');
                 a.href = safeUserUrl;
@@ -814,7 +825,10 @@ export class ImmersiveViewer {
 
         if (item.provider) {
             const candidate = item.page || item.userUrl || '';
-            const safeSourceUrl = this._host._safeUrl(candidate, { allowBlob: false, allowExtension: false });
+            const safeSourceUrl = this._host._safeUrl(candidate, {
+                allowBlob: false,
+                allowExtension: false
+            });
             if (safeSourceUrl) {
                 const a = document.createElement('a');
                 a.href = safeSourceUrl;
@@ -856,16 +870,14 @@ export class ImmersiveViewer {
             const isLocalPresent = !this._host._pendingLocalDeletes.has(this._currentDetailItem.id);
             favoriteBtn.classList.toggle('is-local-present', isLocalPresent);
             favoriteBtn.innerHTML = isLocalPresent ? ICONS.cloudFill : ICONS.cloudOutline;
-            favoriteBtn.title = isLocalPresent
-                ? (t('photosLocalRemove'))
-                : (t('photosLocalRestore'));
+            favoriteBtn.title = isLocalPresent ? t('photosLocalRemove') : t('photosLocalRestore');
             return;
         }
 
         const isFavorited = this._currentDetailItem.isFavorited === true;
         favoriteBtn.classList.toggle('is-favorited', isFavorited);
         favoriteBtn.innerHTML = isFavorited ? ICONS.heartFill : ICONS.heart;
-        favoriteBtn.title = isFavorited ? (t('ariaUnfavorite')) : (t('ariaFavorite'));
+        favoriteBtn.title = isFavorited ? t('ariaUnfavorite') : t('ariaFavorite');
     }
 
     async _toggleFavorite() {
@@ -884,7 +896,13 @@ export class ImmersiveViewer {
 
         const { toast } = await import('../../shared/toast.js');
         const item = this._currentDetailItem;
-        const url = item.downloadUrl || item.urls?.raw || item.urls?.full || item.fullImage || item.thumbnail || item.urls?.small;
+        const url =
+            item.downloadUrl ||
+            item.urls?.raw ||
+            item.urls?.full ||
+            item.fullImage ||
+            item.thumbnail ||
+            item.urls?.small;
         const safeUrl = this._host._safeUrl(url, { allowBlob: true, allowExtension: true });
 
         if (!safeUrl) {

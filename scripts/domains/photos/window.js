@@ -130,9 +130,13 @@ export class PhotosWindow extends MacWindowBase {
         this._thumbInFlight = 0;
         this._immersiveViewer.hide();
         this._categoryCache.clear();
-        void import('../backgrounds/image-pipeline.js').then(({ blobUrlManager }) => {
-            blobUrlManager.releaseScope('photos-window');
-        }).catch(() => { /* ignore */ });
+        void import('../backgrounds/image-pipeline.js')
+            .then(({ blobUrlManager }) => {
+                blobUrlManager.releaseScope('photos-window');
+            })
+            .catch(() => {
+                /* ignore */
+            });
         assetsStore.releaseAllObjectUrls();
     }
     _resetState() {
@@ -142,7 +146,7 @@ export class PhotosWindow extends MacWindowBase {
         this._pendingLocalDeletes.clear();
         const menu = this._window?.querySelector('.photos-sidebar-menu');
         if (menu) {
-            menu.querySelectorAll('.mac-menu-item').forEach(item => {
+            menu.querySelectorAll('.mac-menu-item').forEach((item) => {
                 const isActive = item.dataset.category === 'all';
                 item.classList.toggle('active', isActive);
                 item.setAttribute('aria-selected', String(isActive));
@@ -152,7 +156,8 @@ export class PhotosWindow extends MacWindowBase {
     _isSafeUrl(url, { allowBlob = true, allowExtension = true } = {}) {
         if (!url || typeof url !== 'string') return false;
         if (allowBlob && url.startsWith('blob:')) return true;
-        if (allowExtension && EXTENSION_URL_PREFIX && url.startsWith(EXTENSION_URL_PREFIX)) return true;
+        if (allowExtension && EXTENSION_URL_PREFIX && url.startsWith(EXTENSION_URL_PREFIX))
+            return true;
         try {
             const u = new URL(url);
             return u.protocol === 'http:' || u.protocol === 'https:';
@@ -180,7 +185,10 @@ export class PhotosWindow extends MacWindowBase {
     }
     _safeFilenamePart(value) {
         const raw = String(value ?? '');
-        const cleaned = raw.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/-+/g, '-').slice(0, 80);
+        const cleaned = raw
+            .replace(/[^a-zA-Z0-9._-]+/g, '-')
+            .replace(/-+/g, '-')
+            .slice(0, 80);
         return cleaned || 'wallpaper';
     }
     _clearElement(el) {
@@ -195,9 +203,8 @@ export class PhotosWindow extends MacWindowBase {
         };
         if (typeof requestIdleCallback === 'function') {
             task.handle = requestIdleCallback(run, { timeout });
-            task.cancel = typeof cancelIdleCallback === 'function'
-                ? cancelIdleCallback
-                : clearTimeout;
+            task.cancel =
+                typeof cancelIdleCallback === 'function' ? cancelIdleCallback : clearTimeout;
         } else {
             task.handle = setTimeout(() => {
                 run({ didTimeout: true, timeRemaining: () => 0 });
@@ -347,8 +354,7 @@ export class PhotosWindow extends MacWindowBase {
                         return;
                     }
                 }
-            } catch {
-            }
+            } catch {}
         }
         const preloader = new Image();
         preloader.decoding = 'async';
@@ -364,8 +370,7 @@ export class PhotosWindow extends MacWindowBase {
                     if (typeof preloader.decode === 'function') {
                         await preloader.decode();
                     }
-                } catch {
-                }
+                } catch {}
                 settle(true);
             };
             preloader.onerror = () => settle(false);
@@ -383,12 +388,11 @@ export class PhotosWindow extends MacWindowBase {
                             img.dataset.thumbLoaded = '1';
                             img.dataset.thumbQueued = '0';
                             this._markCardAsLoaded(img);
-                            assetsStore.setStatus(wallpaperId, 'checking').catch(() => { });
+                            assetsStore.setStatus(wallpaperId, 'checking').catch(() => {});
                             return;
                         }
                     }
-                } catch {
-                }
+                } catch {}
             }
             return;
         }
@@ -408,19 +412,21 @@ export class PhotosWindow extends MacWindowBase {
         }
     }
     _cacheThumbnailInBackground(wallpaperId, imageUrl) {
-        this._requestIdle(async () => {
-            try {
-                if (await assetsStore.hasThumbnail(wallpaperId)) return;
-                const blob = await assetsStore.compressToThumbnail(imageUrl);
-                if (blob) {
-                    await assetsStore.saveThumbnail(wallpaperId, blob, {
-                        provider: 'favorite',
-                        sourceUrl: imageUrl
-                    });
-                }
-            } catch {
-            }
-        }, { timeout: 2000 });
+        this._requestIdle(
+            async () => {
+                try {
+                    if (await assetsStore.hasThumbnail(wallpaperId)) return;
+                    const blob = await assetsStore.compressToThumbnail(imageUrl);
+                    if (blob) {
+                        await assetsStore.saveThumbnail(wallpaperId, blob, {
+                            provider: 'favorite',
+                            sourceUrl: imageUrl
+                        });
+                    }
+                } catch {}
+            },
+            { timeout: 2000 }
+        );
     }
     _markCardAsLoaded(img) {
         const card = img?.closest('.photos-card');
@@ -468,7 +474,9 @@ export class PhotosWindow extends MacWindowBase {
             this._window = document.getElementById(this._getWindowId());
         }
         if (!this._window) {
-            console.error(`[PhotosWindow] Cannot render: window element missing (${this._getWindowId()})`);
+            console.error(
+                `[PhotosWindow] Cannot render: window element missing (${this._getWindowId()})`
+            );
             return;
         }
         const remoteProviderMenuHtml = renderRemoteProviderMenuItemsHtml();
@@ -615,7 +623,8 @@ export class PhotosWindow extends MacWindowBase {
                 return;
             }
             if (action === 'restore' && id) {
-                const shouldShowLocal = this._currentCategory === 'local' || this._currentCategory === 'all';
+                const shouldShowLocal =
+                    this._currentCategory === 'local' || this._currentCategory === 'all';
                 if (!shouldShowLocal) {
                     this._scheduleCountRefresh();
                     return;
@@ -635,17 +644,21 @@ export class PhotosWindow extends MacWindowBase {
                     if (this._photosBody?.querySelector('.photos-empty')) {
                         this._clearElement(this._photosBody);
                     }
-                    const alreadyExists = this._getCardElementsById(id).some(card => card?.dataset?.source === 'local');
+                    const alreadyExists = this._getCardElementsById(id).some(
+                        (card) => card?.dataset?.source === 'local'
+                    );
                     if (!alreadyExists && this._photosBody) {
-                        this._photosBody.prepend(this._createWallpaperItemElement({
-                            id: file.id,
-                            name: file.name || 'Local Image',
-                            thumbnail: file.urls?.small || file.urls?.full,
-                            fullImage: file.urls?.full,
-                            source: 'local',
-                            provider: 'local',
-                            isFavorited: false
-                        }));
+                        this._photosBody.prepend(
+                            this._createWallpaperItemElement({
+                                id: file.id,
+                                name: file.name || 'Local Image',
+                                thumbnail: file.urls?.small || file.urls?.full,
+                                fullImage: file.urls?.full,
+                                source: 'local',
+                                provider: 'local',
+                                isFavorited: false
+                            })
+                        );
                         this._drainThumbQueue();
                     }
                     this._scheduleCountRefresh();
@@ -656,7 +669,8 @@ export class PhotosWindow extends MacWindowBase {
                 }
             }
             if (action === 'add') {
-                const shouldShowLocal = this._currentCategory === 'local' || this._currentCategory === 'all';
+                const shouldShowLocal =
+                    this._currentCategory === 'local' || this._currentCategory === 'all';
                 if (shouldShowLocal) {
                     void this._refreshAfterStateChange({ context: 'external' });
                     return;
@@ -681,19 +695,19 @@ export class PhotosWindow extends MacWindowBase {
         const titleEl = this._window.querySelector('#photosTitle');
         if (titleEl) {
             const i18nMap = {
-                'all': 'photosAll',
-                'favorites': 'photosFavorites',
-                'local': 'photosLocal',
-                'bing': 'photosBing'
+                all: 'photosAll',
+                favorites: 'photosFavorites',
+                local: 'photosLocal',
+                bing: 'photosBing'
             };
             const titleMap = {
-                'all': t('photosAll'),
-                'favorites': t('photosFavorites'),
-                'local': t('photosLocal'),
-                'unsplash': 'Unsplash',
-                'pixabay': 'Pixabay',
-                'pexels': 'Pexels',
-                'bing': t('photosBing')
+                all: t('photosAll'),
+                favorites: t('photosFavorites'),
+                local: t('photosLocal'),
+                unsplash: 'Unsplash',
+                pixabay: 'Pixabay',
+                pexels: 'Pexels',
+                bing: t('photosBing')
             };
             const i18nKey = i18nMap[category];
             if (i18nKey) {
@@ -704,7 +718,7 @@ export class PhotosWindow extends MacWindowBase {
             titleEl.textContent = titleMap[category] || category;
         }
         const menuItems = this._window.querySelectorAll('.mac-menu-item');
-        menuItems.forEach(item => {
+        menuItems.forEach((item) => {
             item.classList.toggle('active', item.dataset.category === category);
         });
         const cacheKey = category;
@@ -713,12 +727,13 @@ export class PhotosWindow extends MacWindowBase {
         let items = [];
         let useCache = false;
         const hasLocalImages = category === 'local' || category === 'all';
-        if (!hasLocalImages && cached && (now - cached.timestamp) < this._categoryCacheExpiry) {
+        if (!hasLocalImages && cached && now - cached.timestamp < this._categoryCacheExpiry) {
             items = cached.items;
             useCache = true;
         }
         if (!useCache) {
-            this._photosBody.innerHTML = '<div class="photos-loading"><div class="photos-loading-spinner"></div></div>';
+            this._photosBody.innerHTML =
+                '<div class="photos-loading"><div class="photos-loading-spinner"></div></div>';
         }
         try {
             if (useCache && items.length > 0) {
@@ -729,9 +744,12 @@ export class PhotosWindow extends MacWindowBase {
                 this._thumbInFlight = 0;
                 this._initIntersectionObserver();
                 await this._renderItemsInBatches(items, token);
-                this._requestIdle(async () => {
-                    await this._refreshCategoryDataInBackground(category);
-                }, { timeout: 1000 });
+                this._requestIdle(
+                    async () => {
+                        await this._refreshCategoryDataInBackground(category);
+                    },
+                    { timeout: 1000 }
+                );
             } else {
                 switch (category) {
                     case 'all':
@@ -772,7 +790,8 @@ export class PhotosWindow extends MacWindowBase {
                 errorWrap.className = 'photos-empty';
                 const errorIcon = document.createElement('div');
                 errorIcon.className = 'photos-empty-icon';
-                errorIcon.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
+                errorIcon.innerHTML =
+                    '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
                 const errorTitle = document.createElement('div');
                 errorTitle.className = 'photos-empty-title';
                 errorTitle.textContent = t('photosLoadError');
@@ -803,16 +822,24 @@ export class PhotosWindow extends MacWindowBase {
             }
             this._categoryCache.set(category, { items: freshItems, timestamp: Date.now() });
             if (this._currentCategory !== category) return;
-            const currentIds = Array.from(this._photosBody?.querySelectorAll('.photos-card') || [])
-                .map(card => String(card?.dataset?.wallpaperId || ''));
-            const freshIds = freshItems.map(item => String(item?.id || ''));
-            if (currentIds.length === freshIds.length && currentIds.every((id, index) => id === freshIds[index])) {
+            const currentIds = Array.from(
+                this._photosBody?.querySelectorAll('.photos-card') || []
+            ).map((card) => String(card?.dataset?.wallpaperId || ''));
+            const freshIds = freshItems.map((item) => String(item?.id || ''));
+            if (
+                currentIds.length === freshIds.length &&
+                currentIds.every((id, index) => id === freshIds[index])
+            ) {
                 return;
             }
-            this._invalidateCategoryCache([category, 'favorites', 'all', ...REMOTE_PROVIDER_CATEGORIES]);
+            this._invalidateCategoryCache([
+                category,
+                'favorites',
+                'all',
+                ...REMOTE_PROVIDER_CATEGORIES
+            ]);
             this._scheduleCountRefresh();
-        } catch {
-        }
+        } catch {}
     }
     async _renderItemsInBatches(items, token) {
         if (!this._photosBody) return;
@@ -829,15 +856,22 @@ export class PhotosWindow extends MacWindowBase {
                 let appended = 0;
                 const currentBatchSize = index === 0 ? firstBatchSize : batchSize;
                 while (index < items.length && appended < currentBatchSize) {
-                    if (deadline && typeof deadline.timeRemaining === 'function' && deadline.timeRemaining() <= 0) break;
+                    if (
+                        deadline &&
+                        typeof deadline.timeRemaining === 'function' &&
+                        deadline.timeRemaining() <= 0
+                    )
+                        break;
                     const card = this._createWallpaperItemElement(items[index]);
                     frag.appendChild(card);
                     index++;
                     appended++;
                 }
                 this._photosBody.appendChild(frag);
-                const newCards = this._photosBody.querySelectorAll('.photos-card:not([data-observed])');
-                newCards.forEach(card => {
+                const newCards = this._photosBody.querySelectorAll(
+                    '.photos-card:not([data-observed])'
+                );
+                newCards.forEach((card) => {
                     card.dataset.observed = '1';
                     this._observeCard(card);
                 });
@@ -943,13 +977,17 @@ export class PhotosWindow extends MacWindowBase {
             category === 'all' ||
             (this._isRemoteProviderCategory(category) && provider === category);
         if (!shouldShowInCategory) return;
-        const alreadyExists = this._getCardElementsById(libItem.id).some(card => card?.dataset?.source !== 'local');
+        const alreadyExists = this._getCardElementsById(libItem.id).some(
+            (card) => card?.dataset?.source !== 'local'
+        );
         if (alreadyExists) return;
         if (this._photosBody.querySelector('.photos-empty')) {
             this._clearElement(this._photosBody);
         }
         if (libItem.kind === 'remote') {
-            this._photosBody.prepend(this._createWallpaperItemElement(this._libraryRemoteToWallpaperItem(libItem)));
+            this._photosBody.prepend(
+                this._createWallpaperItemElement(this._libraryRemoteToWallpaperItem(libItem))
+            );
             this._drainThumbQueue();
         }
     }
@@ -986,7 +1024,10 @@ export class PhotosWindow extends MacWindowBase {
             if (localIdSet.size > 0) {
                 const { localFilesManager } = await import('../backgrounds/source-local.js');
                 await localFilesManager.init();
-                const files = await localFilesManager.getAllFiles('photos-window', true, { includeFull: false, includeSmall: true });
+                const files = await localFilesManager.getAllFiles('photos-window', true, {
+                    includeFull: false,
+                    includeSmall: true
+                });
                 for (const file of files) {
                     if (!localIdSet.has(file.id)) continue;
                     localCardsById.set(file.id, {
@@ -1024,8 +1065,11 @@ export class PhotosWindow extends MacWindowBase {
         try {
             const { localFilesManager } = await import('../backgrounds/source-local.js');
             await localFilesManager.init();
-            const files = await localFilesManager.getAllFiles('photos-window', true, { includeFull: false, includeSmall: true });
-            const present = files.map(file => ({
+            const files = await localFilesManager.getAllFiles('photos-window', true, {
+                includeFull: false,
+                includeSmall: true
+            });
+            const present = files.map((file) => ({
                 id: file.id,
                 name: 'Local Image',
                 thumbnail: file.urls.small,
@@ -1049,17 +1093,14 @@ export class PhotosWindow extends MacWindowBase {
             await this._renderCategory(this._currentCategory || 'local');
         } catch (error) {
             console.error('[PhotosWindow] Failed to upload local files:', error);
-            toast((t('bgUploadFailed')) + ': ' + (error.message || t('unknownError')));
+            toast(t('bgUploadFailed') + ': ' + (error.message || t('unknownError')));
         }
     }
     async _updateAllCounts() {
         try {
             const { libraryStore } = await import('../backgrounds/library-store.js');
             const { localFilesManager } = await import('../backgrounds/source-local.js');
-            await Promise.all([
-                libraryStore.init(),
-                localFilesManager.init()
-            ]);
+            await Promise.all([libraryStore.init(), localFilesManager.init()]);
             const allFavorites = libraryStore.getAll();
             const localIds = await localFilesManager.getAllFileIds();
             const counts = {
@@ -1119,7 +1160,7 @@ export class PhotosWindow extends MacWindowBase {
             if (!btn) continue;
             btn.classList.toggle('is-active', Boolean(isFavorited));
             btn.innerHTML = isFavorited ? ICONS.heartFillSmall : ICONS.heartSmall;
-            btn.title = isFavorited ? (t('ariaUnfavorite')) : (t('ariaFavorite'));
+            btn.title = isFavorited ? t('ariaUnfavorite') : t('ariaFavorite');
         }
         const shouldRemoveOnUnfavorite =
             this._currentCategory === 'favorites' ||
@@ -1132,7 +1173,9 @@ export class PhotosWindow extends MacWindowBase {
             }
         }
         this._invalidateCategoryCache(
-            isFavorited ? null : ['favorites', 'all', ...REMOTE_PROVIDER_CATEGORIES, this._currentCategory]
+            isFavorited
+                ? null
+                : ['favorites', 'all', ...REMOTE_PROVIDER_CATEGORIES, this._currentCategory]
         );
     }
     _animateCardRemoval(card) {
@@ -1196,7 +1239,10 @@ export class PhotosWindow extends MacWindowBase {
         const skeleton = document.createElement('div');
         skeleton.className = 'photos-card-skeleton';
         image.appendChild(skeleton);
-        const safeThumb = this._safeUrl(String(wallpaper?.thumbnail ?? ''), { allowBlob: true, allowExtension: true });
+        const safeThumb = this._safeUrl(String(wallpaper?.thumbnail ?? ''), {
+            allowBlob: true,
+            allowExtension: true
+        });
         const img = document.createElement('img');
         img.className = 'photos-card-img';
         img.alt = isLocal ? '' : String(wallpaper?.name ?? ''); // Local images don't show alt to avoid flickering
@@ -1234,15 +1280,11 @@ export class PhotosWindow extends MacWindowBase {
         if (isLocal) {
             btn.className = `photos-card-btn photos-card-btn--local photos-card-badge photos-card-badge--local${isLocalPresent ? ' is-active' : ''}`;
             btn.innerHTML = isLocalPresent ? ICONS.cloudFillSmall : ICONS.cloudSmall;
-            btn.title = isLocalPresent
-                ? (t('photosLocalRemove'))
-                : (t('photosLocalRestore'));
+            btn.title = isLocalPresent ? t('photosLocalRemove') : t('photosLocalRestore');
         } else {
             btn.className = `photos-card-btn photos-card-btn--favorite photos-card-badge photos-card-badge--heart${isFavorited ? ' is-active' : ''}`;
             btn.innerHTML = isFavorited ? ICONS.heartFillSmall : ICONS.heartSmall;
-            btn.title = isFavorited
-                ? (t('ariaUnfavorite'))
-                : (t('ariaFavorite'));
+            btn.title = isFavorited ? t('ariaUnfavorite') : t('ariaFavorite');
         }
         el.appendChild(btn);
         return el;
@@ -1287,7 +1329,9 @@ export class PhotosWindow extends MacWindowBase {
                     e.preventDefault();
                     e.stopPropagation();
                     const id = toggleBtn.dataset.wallpaperId;
-                    const source = toggleBtn.dataset.source || toggleBtn.closest('.photos-card')?.dataset.source;
+                    const source =
+                        toggleBtn.dataset.source ||
+                        toggleBtn.closest('.photos-card')?.dataset.source;
                     if (id && source) {
                         this._toggleItemFromGrid(id, source);
                     }
@@ -1317,7 +1361,8 @@ export class PhotosWindow extends MacWindowBase {
                     let fav = itemData;
                     if (!fav) {
                         try {
-                            const { libraryStore } = await import('../backgrounds/library-store.js');
+                            const { libraryStore } =
+                                await import('../backgrounds/library-store.js');
                             await libraryStore.init();
                             fav = libraryStore.get(wallpaperId);
                         } catch {
@@ -1329,7 +1374,8 @@ export class PhotosWindow extends MacWindowBase {
                         return;
                     }
                     if (fav.kind === 'local' || fav.provider === 'files' || fav.localFileId) {
-                        const { localFilesManager } = await import('../backgrounds/source-local.js');
+                        const { localFilesManager } =
+                            await import('../backgrounds/source-local.js');
                         await localFilesManager.init();
                         await localFilesManager.selectFile(fav.localFileId || fav.id);
                         const selected = await localFilesManager.getSelectedFile();
@@ -1341,8 +1387,14 @@ export class PhotosWindow extends MacWindowBase {
                         break;
                     }
                     const remote = fav.remote || {};
-                    const full = remote.downloadUrl || remote.rawUrl || fav.urls?.raw || fav.urls?.full || fav.fullImage;
-                    const thumbParams = remote.thumbParams || fav.urls?.thumbParams || '?w=400&q=70';
+                    const full =
+                        remote.downloadUrl ||
+                        remote.rawUrl ||
+                        fav.urls?.raw ||
+                        fav.urls?.full ||
+                        fav.fullImage;
+                    const thumbParams =
+                        remote.thumbParams || fav.urls?.thumbParams || '?w=400&q=70';
                     backgroundImage = {
                         format: 'image',
                         id: fav.id,
@@ -1429,27 +1481,29 @@ export class PhotosWindow extends MacWindowBase {
             } finally {
                 this._finishHotReload();
             }
-            this._timers.setTimeout(timerName, async () => {
-                const entry = this._pendingFavoriteRemoves.get(id);
-                if (!entry || entry.timerName !== timerName) return;
-                try {
-                    await libraryStore.init();
-                    if (libraryStore.has(id)) {
-                        this._pendingFavoriteRemoves.delete(id);
-                        return;
+            this._timers.setTimeout(
+                timerName,
+                async () => {
+                    const entry = this._pendingFavoriteRemoves.get(id);
+                    if (!entry || entry.timerName !== timerName) return;
+                    try {
+                        await libraryStore.init();
+                        if (libraryStore.has(id)) {
+                            this._pendingFavoriteRemoves.delete(id);
+                            return;
+                        }
+                    } catch {}
+                    try {
+                        const { assetsStore } = await import('../backgrounds/assets-store.js');
+                        await assetsStore.delete(id);
+                    } catch {}
+                    this._pendingFavoriteRemoves.delete(id);
+                    if (this._isOpen) {
+                        this._requestIdle(() => void this._updateStorageStats(), { timeout: 1200 });
                     }
-                } catch {
-                }
-                try {
-                    const { assetsStore } = await import('../backgrounds/assets-store.js');
-                    await assetsStore.delete(id);
-                } catch {
-                }
-                this._pendingFavoriteRemoves.delete(id);
-                if (this._isOpen) {
-                    this._requestIdle(() => void this._updateStorageStats(), { timeout: 1200 });
-                }
-            }, undoDurationMs);
+                },
+                undoDurationMs
+            );
             toast(t('photosUnfavorited'), {
                 duration: undoDurationMs,
                 action: {
@@ -1464,7 +1518,11 @@ export class PhotosWindow extends MacWindowBase {
                             this._hotReloadInFlight++;
                             try {
                                 const ok = await libraryStore.upsert(toRestore);
-                                if (ok && toRestore?.kind === 'remote' && toRestore?.downloadState === 'pending') {
+                                if (
+                                    ok &&
+                                    toRestore?.kind === 'remote' &&
+                                    toRestore?.downloadState === 'pending'
+                                ) {
                                     await libraryStore.enqueueDownload(id);
                                 }
                             } finally {
@@ -1504,7 +1562,11 @@ export class PhotosWindow extends MacWindowBase {
             }
             if (this._currentCategory === 'local' || this._currentCategory === 'all') {
                 try {
-                    const file = await localFilesManager.getFile(id, 'photos-window', { releaseOld: false, includeFull: false, includeSmall: true });
+                    const file = await localFilesManager.getFile(id, 'photos-window', {
+                        releaseOld: false,
+                        includeFull: false,
+                        includeSmall: true
+                    });
                     if (file?.urls?.small && this._photosBody) {
                         const item = {
                             id: file.id,
@@ -1521,8 +1583,7 @@ export class PhotosWindow extends MacWindowBase {
                         this._photosBody.prepend(this._createWallpaperItemElement(item));
                         this._drainThumbQueue();
                     }
-                } catch {
-                }
+                } catch {}
             }
             this._requestIdle(() => void this._updateAllCounts(), { timeout: 800 });
             await this._syncImmersiveAfterStateChange();
@@ -1534,7 +1595,7 @@ export class PhotosWindow extends MacWindowBase {
             return;
         }
         const items = await this._getLocalItems();
-        const current = items.find(it => it.id === id && it.source === 'local');
+        const current = items.find((it) => it.id === id && it.source === 'local');
         const urls = {
             full: current?.fullImage || current?.urls?.full || null,
             small: current?.thumbnail || current?.urls?.small || null
@@ -1544,8 +1605,7 @@ export class PhotosWindow extends MacWindowBase {
             const { blobUrlManager } = await import('../backgrounds/image-pipeline.js');
             if (urls.full) blobUrlManager.release(urls.full, true);
             if (urls.small) blobUrlManager.release(urls.small, true);
-        } catch {
-        }
+        } catch {}
         this._hotReloadInFlight++;
         try {
             await localFilesManager.deleteFile(id, { silent: true, origin: 'photos-window' });
@@ -1573,7 +1633,11 @@ export class PhotosWindow extends MacWindowBase {
                     }
                     if (this._currentCategory === 'local' || this._currentCategory === 'all') {
                         try {
-                            const file = await localFilesManager.getFile(id, 'photos-window', { releaseOld: false, includeFull: false, includeSmall: true });
+                            const file = await localFilesManager.getFile(id, 'photos-window', {
+                                releaseOld: false,
+                                includeFull: false,
+                                includeSmall: true
+                            });
                             if (file?.urls?.small && this._photosBody) {
                                 const item = {
                                     id: file.id,
@@ -1590,8 +1654,7 @@ export class PhotosWindow extends MacWindowBase {
                                 this._photosBody.prepend(this._createWallpaperItemElement(item));
                                 this._drainThumbQueue();
                             }
-                        } catch {
-                        }
+                        } catch {}
                     }
                     this._requestIdle(() => void this._updateAllCounts(), { timeout: 800 });
                     await this._syncImmersiveAfterStateChange();
@@ -1660,9 +1723,13 @@ export class PhotosWindow extends MacWindowBase {
         });
     }
     _scheduleCountRefresh() {
-        this._timers.setTimeout('photos.countRefresh', () => {
-            void this._updateAllCounts();
-        }, 300);
+        this._timers.setTimeout(
+            'photos.countRefresh',
+            () => {
+                void this._updateAllCounts();
+            },
+            300
+        );
     }
 }
 let _instance = null;

@@ -13,7 +13,7 @@ const ASSETS_CONFIG = Object.freeze({
     fullImage: Object.freeze({
         maxCacheSize: 1024 * 1024 * 1024,
         maxEntries: 300,
-        lruExcludePinned: true  // Pinned images are not evicted
+        lruExcludePinned: true // Pinned images are not evicted
     }),
     EVICTION_BATCH: 20
 });
@@ -37,7 +37,10 @@ class AssetsStore {
             this._initFailed = false;
         } catch (error) {
             this._initFailed = true;
-            console.warn('[AssetsStore] Initialization failed, entering degraded mode:', error.message);
+            console.warn(
+                '[AssetsStore] Initialization failed, entering degraded mode:',
+                error.message
+            );
         } finally {
             this._initPromise = null;
         }
@@ -49,10 +52,7 @@ class AssetsStore {
         if (this._db) return this._db;
         if (this._dbPromise) return this._dbPromise;
         this._dbPromise = new Promise((resolve, reject) => {
-            const request = indexedDB.open(
-                ASSETS_CONFIG.DB_NAME,
-                ASSETS_CONFIG.DB_VERSION
-            );
+            const request = indexedDB.open(ASSETS_CONFIG.DB_NAME, ASSETS_CONFIG.DB_VERSION);
             request.onerror = () => {
                 this._dbPromise = null;
                 reject(new Error(`Failed to open IndexedDB: ${request.error?.message}`));
@@ -108,27 +108,29 @@ class AssetsStore {
             await this.init();
             const db = await this._openDb();
             const now = Date.now();
-            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly',
-                (store) => store.get(id)
+            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
             );
-            const entry = existing ? {
-                ...existing,
-                thumbnailBlob: blob,
-                thumbnailSize: blob.size,
-                lastAccessedAt: now
-            } : {
-                id,
-                thumbnailBlob: blob,
-                thumbnailSize: blob.size,
-                cachedAt: now,
-                lastAccessedAt: now,
-                isUserPinned: false,
-                status: 'valid',
-                provider: metadata.provider || '',
-                sourceUrl: metadata.sourceUrl || ''
-            };
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite',
-                (store) => store.put(entry)
+            const entry = existing
+                ? {
+                      ...existing,
+                      thumbnailBlob: blob,
+                      thumbnailSize: blob.size,
+                      lastAccessedAt: now
+                  }
+                : {
+                      id,
+                      thumbnailBlob: blob,
+                      thumbnailSize: blob.size,
+                      cachedAt: now,
+                      lastAccessedAt: now,
+                      isUserPinned: false,
+                      status: 'valid',
+                      provider: metadata.provider || '',
+                      sourceUrl: metadata.sourceUrl || ''
+                  };
+            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
+                store.put(entry)
             );
             this._resetDegradedState();
             return true;
@@ -143,8 +145,8 @@ class AssetsStore {
         try {
             await this.init();
             const db = await this._openDb();
-            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly',
-                (store) => store.get(id)
+            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
             );
             this._resetDegradedState();
             if (!entry?.thumbnailBlob) return null;
@@ -161,8 +163,8 @@ class AssetsStore {
         try {
             await this.init();
             const db = await this._openDb();
-            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly',
-                (store) => store.get(id)
+            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
             );
             this._resetDegradedState();
             return Boolean(entry?.thumbnailBlob);
@@ -177,8 +179,8 @@ class AssetsStore {
             await this.init();
             const db = await this._openDb();
             const now = Date.now();
-            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly',
-                (store) => store.get(id)
+            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
             );
             if (!existing) {
                 console.warn('[AssetsStore] Cannot save full image: thumbnail not found for', id);
@@ -190,8 +192,8 @@ class AssetsStore {
                 fullSize: blob.size,
                 lastAccessedAt: now
             };
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite',
-                (store) => store.put(entry)
+            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
+                store.put(entry)
             );
             this._resetDegradedState();
             this._scheduleEviction();
@@ -207,8 +209,8 @@ class AssetsStore {
         try {
             await this.init();
             const db = await this._openDb();
-            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly',
-                (store) => store.get(id)
+            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
             );
             this._resetDegradedState();
             if (!entry?.fullBlob) return null;
@@ -225,8 +227,8 @@ class AssetsStore {
         try {
             await this.init();
             const db = await this._openDb();
-            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly',
-                (store) => store.get(id)
+            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
             );
             this._resetDegradedState();
             return Boolean(entry?.fullBlob);
@@ -240,13 +242,13 @@ class AssetsStore {
         try {
             await this.init();
             const db = await this._openDb();
-            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly',
-                (store) => store.get(id)
+            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
             );
             if (!existing) return false;
             existing.status = status;
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite',
-                (store) => store.put(existing)
+            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
+                store.put(existing)
             );
             this._resetDegradedState();
             return true;
@@ -262,8 +264,8 @@ class AssetsStore {
             await this.init();
             const db = await this._openDb();
             this._revokeObjectUrl(id);
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite',
-                (store) => store.delete(id)
+            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
+                store.delete(id)
             );
             this._resetDegradedState();
             return true;
@@ -278,14 +280,14 @@ class AssetsStore {
         try {
             await this.init();
             const db = await this._openDb();
-            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly',
-                (store) => store.get(id)
+            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
             );
             if (!existing) return false;
             delete existing.fullBlob;
             delete existing.fullSize;
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite',
-                (store) => store.put(existing)
+            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
+                store.put(existing)
             );
             this._resetDegradedState();
             return true;
@@ -300,9 +302,7 @@ class AssetsStore {
             await this.init();
             const db = await this._openDb();
             this._revokeAllObjectUrls();
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite',
-                (store) => store.clear()
-            );
+            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) => store.clear());
             this._resetDegradedState();
         } catch (error) {
             this._recordFailure();
@@ -311,7 +311,14 @@ class AssetsStore {
     }
     async getStats() {
         if (this.isDegraded()) {
-            return { thumbnailCount: 0, thumbnailSize: 0, fullCount: 0, fullSize: 0, pinnedCount: 0, invalidCount: 0 };
+            return {
+                thumbnailCount: 0,
+                thumbnailSize: 0,
+                fullCount: 0,
+                fullSize: 0,
+                pinnedCount: 0,
+                invalidCount: 0
+            };
         }
         try {
             await this.init();
@@ -339,16 +346,30 @@ class AssetsStore {
                 }
             });
             this._resetDegradedState();
-            return { thumbnailCount, thumbnailSize, fullCount, fullSize, pinnedCount, invalidCount };
+            return {
+                thumbnailCount,
+                thumbnailSize,
+                fullCount,
+                fullSize,
+                pinnedCount,
+                invalidCount
+            };
         } catch (error) {
             this._recordFailure();
             console.error('[AssetsStore] getStats error:', error);
-            return { thumbnailCount: 0, thumbnailSize: 0, fullCount: 0, fullSize: 0, pinnedCount: 0, invalidCount: 0 };
+            return {
+                thumbnailCount: 0,
+                thumbnailSize: 0,
+                fullCount: 0,
+                fullSize: 0,
+                pinnedCount: 0,
+                invalidCount: 0
+            };
         }
     }
     _scheduleEviction() {
         const doEviction = () => {
-            this._evictIfNeeded().catch(error => {
+            this._evictIfNeeded().catch((error) => {
                 console.warn('[AssetsStore] Eviction failed:', error);
             });
         };
@@ -366,12 +387,12 @@ class AssetsStore {
                 return;
             }
             const db = await this._openDb();
-            const entries = await idbCursorAll(db, ASSETS_CONFIG.STORE_NAME,
-                (store) => store.index('lastAccessedAt').openCursor()
+            const entries = await idbCursorAll(db, ASSETS_CONFIG.STORE_NAME, (store) =>
+                store.index('lastAccessedAt').openCursor()
             );
-            const withFullImage = entries.filter(e => e.fullBlob);
+            const withFullImage = entries.filter((e) => e.fullBlob);
             const candidates = lruExcludePinned
-                ? withFullImage.filter(e => !e.isUserPinned)
+                ? withFullImage.filter((e) => !e.isUserPinned)
                 : withFullImage;
             let currentSize = stats.fullSize;
             let currentCount = stats.fullCount;
@@ -412,8 +433,7 @@ class AssetsStore {
                         store.put(entry);
                     }
                 };
-            } catch {
-            }
+            } catch {}
         });
     }
     createObjectUrl(id, blob) {

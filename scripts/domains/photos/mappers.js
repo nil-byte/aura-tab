@@ -36,7 +36,11 @@ export function favoriteToWallpaperItem(fav, helpers) {
     const providerName = String(fav?.provider || '');
 
     if (thumbnail && helpers?.isAppendableRemoteUrl?.(thumbnail)) {
-        if (!urls.thumb && !urls.small && (providerName === 'unsplash' || thumbnail.includes('unsplash.com'))) {
+        if (
+            !urls.thumb &&
+            !urls.small &&
+            (providerName === 'unsplash' || thumbnail.includes('unsplash.com'))
+        ) {
             thumbnail = helpers.buildUrlWithParams(thumbnail, {
                 auto: 'format',
                 fit: 'crop',
@@ -52,7 +56,13 @@ export function favoriteToWallpaperItem(fav, helpers) {
                 q: 60,
                 fm: 'webp'
             });
-        } else if (!urls.thumb && !urls.small && typeof urls.thumbParams === 'string' && urls.thumbParams.trim() && urls.raw) {
+        } else if (
+            !urls.thumb &&
+            !urls.small &&
+            typeof urls.thumbParams === 'string' &&
+            urls.thumbParams.trim() &&
+            urls.raw
+        ) {
             thumbnail = appendThumbParams(urls.raw, urls.thumbParams);
         }
     }
@@ -81,11 +91,12 @@ export function libraryRemoteToWallpaperItem(lib, helpers) {
     const smallUrl = typeof remote.smallUrl === 'string' ? remote.smallUrl : '';
     const thumbParams = typeof remote.thumbParams === 'string' ? remote.thumbParams : '';
     const provider = String(lib?.provider || '');
-    const defaultThumbParams = provider === 'unsplash'
-        ? '?w=300&q=70&auto=format'
-        : provider === 'pexels'
-            ? '?auto=compress&cs=tinysrgb&fit=max&w=600&q=85&fm=webp'
-            : '';
+    const defaultThumbParams =
+        provider === 'unsplash'
+            ? '?w=300&q=70&auto=format'
+            : provider === 'pexels'
+              ? '?auto=compress&cs=tinysrgb&fit=max&w=600&q=85&fm=webp'
+              : '';
 
     const fav = {
         id: lib.id,

@@ -1,0 +1,9 @@
+dist/
+build/
+coverage/
+node_modules/
+safari/
+docs/
+scripts/libs/
+.agents/
+package-lock.json

@@ -1,4 +1,3 @@
-
 import { store } from './store.js';
 import { t } from '../../platform/i18n.js';
 import { modalLayer } from '../../platform/modal-layer.js';
@@ -60,7 +59,6 @@ class ContextMenu {
     }
 
     _bindEvents() {
-
         document.addEventListener('wheel', this._boundHandleWheel, { passive: true });
 
         document.addEventListener('keydown', this._boundHandleKeydown);
@@ -86,8 +84,10 @@ class ContextMenu {
 
         this._ensureContentContainer();
 
-        if (!this.element.classList.contains('context-menu') &&
-            !this.element.classList.contains('quicklink-context-menu')) {
+        if (
+            !this.element.classList.contains('context-menu') &&
+            !this.element.classList.contains('quicklink-context-menu')
+        ) {
             this.element.classList.add('context-menu');
         }
 
@@ -155,11 +155,8 @@ class ContextMenu {
 
         this.element.setAttribute('aria-hidden', 'false');
 
-        modalLayer.register(
-            MODAL_ID,
-            modalLayer.constructor.LEVEL.CONTEXT_MENU,
-            this.element,
-            () => this.close()
+        modalLayer.register(MODAL_ID, modalLayer.constructor.LEVEL.CONTEXT_MENU, this.element, () =>
+            this.close()
         );
 
         requestAnimationFrame(() => {
@@ -176,7 +173,7 @@ class ContextMenu {
         if (!this.element) return;
 
         const wasActive = this.element.classList.contains('active');
-        if (!wasActive) return;  // Idempotency protection: don't re-execute if already closed
+        if (!wasActive) return; // Idempotency protection: don't re-execute if already closed
 
         this.element.classList.remove('active');
         this.element.setAttribute('aria-hidden', 'true');
@@ -356,8 +353,17 @@ class ContextMenu {
             return [
                 btn({ action: 'renameFolder', label: t('contextRenameFolder'), icon: ICON_EDIT }),
                 sep(),
-                btn({ action: 'dissolveFolder', label: t('contextDissolveFolder'), icon: ICON_UNGROUP }),
-                btn({ action: 'deleteFolder', label: t('contextDeleteFolder'), danger: true, icon: ICON_DELETE })
+                btn({
+                    action: 'dissolveFolder',
+                    label: t('contextDissolveFolder'),
+                    icon: ICON_UNGROUP
+                }),
+                btn({
+                    action: 'deleteFolder',
+                    label: t('contextDeleteFolder'),
+                    danger: true,
+                    icon: ICON_DELETE
+                })
             ].join('');
         }
 
@@ -366,18 +372,28 @@ class ContextMenu {
 
         if (isSystemItem) {
             if (this.source === 'dock') {
-                return [btn({ action: 'removeFromDock', label: t('contextRemoveFromDock'), icon: ICON_X })].join('');
+                return [
+                    btn({
+                        action: 'removeFromDock',
+                        label: t('contextRemoveFromDock'),
+                        icon: ICON_X
+                    })
+                ].join('');
             }
 
             return [
                 isPinned
-                    ? btn({ action: 'removeFromDock', label: t('contextRemoveFromDock'), icon: ICON_X })
+                    ? btn({
+                          action: 'removeFromDock',
+                          label: t('contextRemoveFromDock'),
+                          icon: ICON_X
+                      })
                     : btn({
-                        action: 'addToDock',
-                        label: t('contextAddToDock'),
-                        disabled: !canPin,
-                        icon: ICON_PLUS
-                    })
+                          action: 'addToDock',
+                          label: t('contextAddToDock'),
+                          disabled: !canPin,
+                          icon: ICON_PLUS
+                      })
             ].join('');
         }
 
@@ -386,31 +402,59 @@ class ContextMenu {
                 btn({ action: 'removeFromDock', label: t('contextRemoveFromDock'), icon: ICON_X }),
                 sep(),
                 btn({ action: 'edit', label: t('contextEdit'), icon: ICON_EDIT }),
-                btn({ action: 'delete', label: t('contextDeletePermanent'), danger: true, icon: ICON_DELETE })
+                btn({
+                    action: 'delete',
+                    label: t('contextDeletePermanent'),
+                    danger: true,
+                    icon: ICON_DELETE
+                })
             ].join('');
         } else {
             const items = [
                 isPinned
-                    ? btn({ action: 'removeFromDock', label: t('contextRemoveFromDock'), icon: ICON_X })
+                    ? btn({
+                          action: 'removeFromDock',
+                          label: t('contextRemoveFromDock'),
+                          icon: ICON_X
+                      })
                     : btn({
-                        action: 'addToDock',
-                        label: t('contextAddToDock'),
-                        disabled: !canPin,
-                        icon: ICON_PLUS
-                    }),
+                          action: 'addToDock',
+                          label: t('contextAddToDock'),
+                          disabled: !canPin,
+                          icon: ICON_PLUS
+                      }),
                 sep(),
                 btn({ action: 'edit', label: t('contextEdit'), icon: ICON_EDIT })
             ];
 
             if (hasRemoveFromFolder) {
-                items.push(btn({ action: 'removeFromFolder', label: t('contextRemoveFromFolder'), icon: ICON_FOLDER }));
+                items.push(
+                    btn({
+                        action: 'removeFromFolder',
+                        label: t('contextRemoveFromFolder'),
+                        icon: ICON_FOLDER
+                    })
+                );
             }
 
             if (!hasRemoveFromFolder && !isSystemItem) {
-                items.push(btn({ action: 'createFolder', label: t('contextCreateFolder'), icon: ICON_FOLDER }));
+                items.push(
+                    btn({
+                        action: 'createFolder',
+                        label: t('contextCreateFolder'),
+                        icon: ICON_FOLDER
+                    })
+                );
             }
 
-            items.push(btn({ action: 'delete', label: t('contextDelete'), danger: true, icon: ICON_DELETE }));
+            items.push(
+                btn({
+                    action: 'delete',
+                    label: t('contextDelete'),
+                    danger: true,
+                    icon: ICON_DELETE
+                })
+            );
             return items.join('');
         }
     }

@@ -33,7 +33,9 @@ function parsePage(html, pageUrl) {
         }
         const sourceKind = rels.includes('icon')
             ? 'html-icon'
-            : (rels.includes('apple-touch-icon') ? 'apple-touch' : '');
+            : rels.includes('apple-touch-icon')
+              ? 'apple-touch'
+              : '';
         if (!sourceKind) return;
         candidates.push({
             url: href,
@@ -58,12 +60,14 @@ function parseManifest(text, manifestUrl) {
         if (purpose.split(/\s+/).includes('monochrome')) return [];
         const url = toHttpUrl(icon?.src, manifestUrl);
         if (!url) return [];
-        return [{
-            url,
-            sourceKind: 'manifest',
-            sizeHint: sizeHint(icon?.sizes || ''),
-            purpose
-        }];
+        return [
+            {
+                url,
+                sourceKind: 'manifest',
+                sizeHint: sizeHint(icon?.sizes || ''),
+                purpose
+            }
+        ];
     });
 }
 
@@ -81,7 +85,12 @@ async function inspectImage(bytes, contentType) {
                 image.onerror = reject;
                 image.src = objectUrl;
             });
-            return { valid: true, width: image.naturalWidth || 0, height: image.naturalHeight || 0, isSvg };
+            return {
+                valid: true,
+                width: image.naturalWidth || 0,
+                height: image.naturalHeight || 0,
+                isSvg
+            };
         } finally {
             URL.revokeObjectURL(objectUrl);
         }

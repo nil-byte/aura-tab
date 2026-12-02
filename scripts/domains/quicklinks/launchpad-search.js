@@ -1,10 +1,7 @@
 import { store } from './store.js';
 import { t } from '../../platform/i18n.js';
 import { escapeHtml } from '../../shared/text.js';
-import {
-    getTitleFromUrl,
-    createIconElement
-} from './icon-renderer.js';
+import { getTitleFromUrl, createIconElement } from './icon-renderer.js';
 
 const launchpadSearchMethods = {
     _setupSearchInput() {

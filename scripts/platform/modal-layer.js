@@ -1,4 +1,3 @@
-
 const MODAL_LAYER_GUARD_SYMBOL = Symbol.for('aura.modalLayer.ignoreMousedown');
 
 class ModalLayerManager {
@@ -18,11 +17,7 @@ class ModalLayerManager {
 
     #getCompositeScope(el) {
         if (!el || !(el instanceof Element)) return null;
-        return (
-            el.closest('.search-container') ||
-            el.closest('.launchpad-search-bar') ||
-            null
-        );
+        return el.closest('.search-container') || el.closest('.launchpad-search-bar') || null;
     }
 
     #isTextEditingElement(el) {
@@ -30,21 +25,21 @@ class ModalLayerManager {
         const tag = el.tagName;
         if (tag === 'TEXTAREA') return true;
         if (tag === 'INPUT') {
-            const type = (/** @type {HTMLInputElement} */ (el)).type?.toLowerCase?.() || 'text';
-            return [
-                'text', 'search', 'url', 'email', 'tel', 'password', 'number'
-            ].includes(type);
+            const type = /** @type {HTMLInputElement} */ (el).type?.toLowerCase?.() || 'text';
+            return ['text', 'search', 'url', 'email', 'tel', 'password', 'number'].includes(type);
         }
-        return Boolean((/** @type {any} */ (el)).isContentEditable);
+        return Boolean(/** @type {any} */ (el).isContentEditable);
     }
 
     #isInteractiveTarget(target) {
         const el = target instanceof Element ? target : null;
         if (!el) return false;
         if (el.closest('.toast-container, .toast')) return true;
-        return Boolean(el.closest(
-            'a[href], button, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="option"], [role="link"], [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
-        ));
+        return Boolean(
+            el.closest(
+                'a[href], button, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="option"], [role="link"], [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
+            )
+        );
     }
 
     #maybeBlurActiveTextInput(e) {
@@ -62,9 +57,8 @@ class ModalLayerManager {
         if (this.#isInteractiveTarget(targetEl)) return false;
 
         try {
-            (/** @type {any} */ (activeEl)).blur?.();
-        } catch {
-        }
+            /** @type {any} */ (activeEl).blur?.();
+        } catch {}
 
         this.#shouldBlockClick = true;
         e.stopPropagation();
@@ -73,10 +67,10 @@ class ModalLayerManager {
 
     static LEVEL = {
         BASE: 0,
-        OVERLAY: 1,      // Launchpad, Settings
+        OVERLAY: 1, // Launchpad, Settings
         CONTEXT_MENU: 2, // context menu, dropdown menu
-        DIALOG: 3,       // dialog
-        SYSTEM: 4        // system-level notifications
+        DIALOG: 3, // dialog
+        SYSTEM: 4 // system-level notifications
     };
 
     static #Z_INDEX_BANDS = {
@@ -109,12 +103,12 @@ class ModalLayerManager {
         const band = this.#getBand(level);
         if (!band) return null;
 
-        const current = this.#zIndexCounters.get(level) ?? (band.start - 1);
+        const current = this.#zIndexCounters.get(level) ?? band.start - 1;
         const next = current + 1;
 
         if (next > band.end) {
             this.#renormalizeLevel(level);
-            const renormalized = this.#zIndexCounters.get(level) ?? (band.start - 1);
+            const renormalized = this.#zIndexCounters.get(level) ?? band.start - 1;
             const nextAfter = renormalized + 1;
             if (nextAfter > band.end) return band.end;
             this.#zIndexCounters.set(level, nextAfter);
@@ -177,7 +171,13 @@ class ModalLayerManager {
         const zIndexElement = options?.zIndexElement ?? element;
         const existing = this.#modals.get(id);
 
-        this.#modals.set(id, { level, hitTestElement, zIndexElement, onDismiss, dismissOnOutsideClick });
+        this.#modals.set(id, {
+            level,
+            hitTestElement,
+            zIndexElement,
+            onDismiss,
+            dismissOnOutsideClick
+        });
 
         if (!existing) {
             this.#assignZIndex(id);
@@ -254,7 +254,7 @@ class ModalLayerManager {
         const { topLevel, topModals } = this.#getTopModals();
         if (topModals.length === 0) return;
 
-        const isInsideAnyTopModal = topModals.some(modal =>
+        const isInsideAnyTopModal = topModals.some((modal) =>
             modal.hitTestElement?.contains(target)
         );
 
@@ -262,10 +262,11 @@ class ModalLayerManager {
             return;
         }
 
-        const hasLowerLevelModals = Array.from(this.#modals.values())
-            .some(m => this.#getPriority(m.level) < topLevel);
+        const hasLowerLevelModals = Array.from(this.#modals.values()).some(
+            (m) => this.#getPriority(m.level) < topLevel
+        );
 
-        const hasNonDismissibleTopModal = topModals.some(m => m.dismissOnOutsideClick === false);
+        const hasNonDismissibleTopModal = topModals.some((m) => m.dismissOnOutsideClick === false);
 
         let modalToClose = null;
         if (hasNonDismissibleTopModal) {
@@ -332,7 +333,8 @@ class ModalLayerManager {
 
         if (e.key === '/') {
             const activeEl = document.activeElement;
-            const isInInput = activeEl?.tagName === 'INPUT' ||
+            const isInInput =
+                activeEl?.tagName === 'INPUT' ||
                 activeEl?.tagName === 'TEXTAREA' ||
                 activeEl?.isContentEditable;
 

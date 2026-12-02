@@ -1,4 +1,3 @@
-
 import { bookmarkImporter, BOOKMARK_IMPORT_CONFIG } from './importer.js';
 import { linkValidator, ValidationStatus } from './validator.js';
 import { modalLayer } from '../../platform/modal-layer.js';
@@ -93,11 +92,8 @@ class BookmarkImportUI {
         this._createModal();
         document.body.appendChild(this._modalEl);
 
-        modalLayer.register(
-            MODAL_ID,
-            modalLayer.constructor.LEVEL.OVERLAY,
-            this._modalEl,
-            () => this.close()
+        modalLayer.register(MODAL_ID, modalLayer.constructor.LEVEL.OVERLAY, this._modalEl, () =>
+            this.close()
         );
 
         this._showLoading();
@@ -228,8 +224,12 @@ class BookmarkImportUI {
             <button class="bookmark-import-btn primary" data-action="continue">${t('continue')}</button>
         `;
 
-        footer.querySelector('[data-action="cancel"]')?.addEventListener('click', () => this.close());
-        footer.querySelector('[data-action="continue"]')?.addEventListener('click', () => this._showPreviewState());
+        footer
+            .querySelector('[data-action="cancel"]')
+            ?.addEventListener('click', () => this.close());
+        footer
+            .querySelector('[data-action="continue"]')
+            ?.addEventListener('click', () => this._showPreviewState());
     }
 
     _showPreviewState() {
@@ -296,12 +296,18 @@ class BookmarkImportUI {
             <button class="bookmark-import-btn primary" data-action="import">${t('startImport')}</button>
         `;
 
-        footer.querySelector('[data-action="cancel"]')?.addEventListener('click', () => this.close());
-        footer.querySelector('[data-action="import"]')?.addEventListener('click', () => this._startImport());
+        footer
+            .querySelector('[data-action="cancel"]')
+            ?.addEventListener('click', () => this.close());
+        footer
+            .querySelector('[data-action="import"]')
+            ?.addEventListener('click', () => this._startImport());
 
-        content.querySelectorAll('.bookmark-folder-item input[type="checkbox"]').forEach(checkbox => {
-            checkbox.addEventListener('change', () => this._handleCheckboxChange(checkbox));
-        });
+        content
+            .querySelectorAll('.bookmark-folder-item input[type="checkbox"]')
+            .forEach((checkbox) => {
+                checkbox.addEventListener('change', () => this._handleCheckboxChange(checkbox));
+            });
 
         content.querySelector('#validate-links-checkbox')?.addEventListener('change', (e) => {
             this._validateLinks = e.target.checked;
@@ -417,7 +423,9 @@ class BookmarkImportUI {
             <button class="bookmark-import-btn primary" data-action="close">${t('close')}</button>
         `;
 
-        footer.querySelector('[data-action="close"]')?.addEventListener('click', () => this.close());
+        footer
+            .querySelector('[data-action="close"]')
+            ?.addEventListener('click', () => this.close());
     }
 
     _handleCheckboxChange(checkbox) {
@@ -493,9 +501,8 @@ class BookmarkImportUI {
                 skippedCount = this._countInvalidLinks();
             }
 
-            const result = await bookmarkImporter.executeImport(
-                pagesToImport,
-                (current, total) => this._updateProgress(current, total)
+            const result = await bookmarkImporter.executeImport(pagesToImport, (current, total) =>
+                this._updateProgress(current, total)
             );
 
             const finalResult = {
@@ -503,8 +510,9 @@ class BookmarkImportUI {
                 skipped: skippedCount
             };
 
-            const hardFailed = finalResult.status === 'failed'
-                || (finalResult.success === 0 && finalResult.failed > 0);
+            const hardFailed =
+                finalResult.status === 'failed' ||
+                (finalResult.success === 0 && finalResult.failed > 0);
 
             if (hardFailed) {
                 const message = this._resolveImportFailureMessage(finalResult);
@@ -526,10 +534,7 @@ class BookmarkImportUI {
                 return;
             }
 
-            toast(
-                t('bookmarkImportSuccess', { count: finalResult.success }),
-                { type: 'success' }
-            );
+            toast(t('bookmarkImportSuccess', { count: finalResult.success }), { type: 'success' });
         } catch (error) {
             console.error('[BookmarkImportUI] Import failed:', error);
             this._showError(error.message || 'Import failed');
@@ -562,9 +567,8 @@ class BookmarkImportUI {
         }
 
         try {
-            this._validationResults = await linkValidator.validateBatch(
-                allItems,
-                (progress) => this._updateValidationProgress(progress)
+            this._validationResults = await linkValidator.validateBatch(allItems, (progress) =>
+                this._updateValidationProgress(progress)
             );
         } catch (error) {
             console.error('[BookmarkImportUI] Validation failed:', error);
@@ -575,13 +579,15 @@ class BookmarkImportUI {
     _filterValidPages(pages) {
         if (!this._validationResults) return pages;
 
-        return pages.map(page => ({
-            ...page,
-            items: page.items.filter(item => {
-                const status = this._validationResults.get(item.url);
-                return status !== ValidationStatus.INVALID;
-            })
-        })).filter(page => page.items.length > 0);
+        return pages
+            .map((page) => ({
+                ...page,
+                items: page.items.filter((item) => {
+                    const status = this._validationResults.get(item.url);
+                    return status !== ValidationStatus.INVALID;
+                })
+            }))
+            .filter((page) => page.items.length > 0);
     }
 
     _countInvalidLinks() {
@@ -616,7 +622,8 @@ class BookmarkImportUI {
         const suspiciousEl = this._modalEl?.querySelector('#suspicious-count');
         const invalidEl = this._modalEl?.querySelector('#invalid-count');
 
-        const percent = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
+        const percent =
+            progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
 
         if (fillEl) {
             fillEl.style.width = `${percent}%`;
@@ -634,7 +641,6 @@ class BookmarkImportUI {
             invalidEl.textContent = String(progress.invalid);
         }
     }
-
 }
 
 export const bookmarkImportUI = new BookmarkImportUI();
