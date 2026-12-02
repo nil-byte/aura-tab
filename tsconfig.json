@@ -14,19 +14,19 @@
     },
     "include": [
         "scripts/platform/env.d.ts",
-        "scripts/shared/animation.js",
-        "scripts/shared/dom.js",
-        "scripts/shared/error-utils.js",
-        "scripts/shared/focus-restoration.js",
-        "scripts/shared/idle.js",
-        "scripts/shared/net.js",
-        "scripts/shared/text.js",
-        "scripts/shared/toast.js",
-        "scripts/platform/target.js",
-        "scripts/platform/sync-budget.js",
-        "scripts/platform/lifecycle.js",
-        "scripts/platform/modal-layer.js",
-        "scripts/platform/shortcut-manager.js",
-        "scripts/domains/quicklinks/store-schema.js"
+        "scripts/shared/**/*.js",
+        "scripts/platform/**/*.js",
+        "scripts/libs/sortable-loader.js",
+        "scripts/domains/quicklinks/store-schema.js",
+        "scripts/domains/backgrounds/types.js",
+        "scripts/domains/backgrounds/defaults.js",
+        "scripts/domains/backgrounds/refresh-policy.js",
+        "scripts/domains/backgrounds/refresh-request.js",
+        "scripts/domains/backgrounds/controller-actions.js",
+        "scripts/domains/backgrounds/blob-url-manager.js",
+        "scripts/domains/backgrounds/first-paint-snapshot.js",
+        "scripts/domains/backgrounds/image-cache.js",
+        "scripts/domains/backgrounds/image-utils.js",
+        "scripts/domains/backgrounds/smart-crop.js"
     ]
 }

@@ -77,7 +77,7 @@ export function initHtmlI18n(root = document) {
     const elements = root.querySelectorAll('[data-i18n]');
 
     elements.forEach((el) => {
-        const key = el.dataset.i18n;
+        const key = el.getAttribute('data-i18n');
         const text = t(key);
         if (!text || text === key) return;
 
@@ -86,8 +86,10 @@ export function initHtmlI18n(root = document) {
                 el.setAttribute('placeholder', text);
             }
         } else if (el.hasAttribute('data-i18n-attr')) {
-            const attr = el.dataset.i18nAttr;
-            el.setAttribute(attr, text);
+            const attr = el.getAttribute('data-i18n-attr');
+            if (attr) {
+                el.setAttribute(attr, text);
+            }
         } else if (el.hasAttribute('aria-label') && !el.textContent?.trim()) {
             el.setAttribute('aria-label', text);
         } else if (el.hasAttribute('title') && !el.textContent?.trim()) {

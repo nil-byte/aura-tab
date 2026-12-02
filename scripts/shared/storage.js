@@ -3,6 +3,15 @@
  */
 import { browserServices } from '../platform/browser-services.js';
 
+/**
+ * @param {string} dbName
+ * @param {number} [version]
+ * @param {{
+ *   onUpgrade?: (db: IDBDatabase, event: IDBVersionChangeEvent) => void,
+ *   onClose?: (db: IDBDatabase) => void,
+ *   onVersionChange?: (db: IDBDatabase, event: IDBVersionChangeEvent) => void
+ * }} [options]
+ */
 export function openIdb(dbName, version, { onUpgrade, onClose, onVersionChange } = {}) {
     return new Promise((resolve, reject) => {
         const hasVersion = typeof version === 'number' && Number.isFinite(version) && version > 0;
@@ -41,13 +50,15 @@ export function openIdb(dbName, version, { onUpgrade, onClose, onVersionChange }
 }
 
 export function deleteIdb(dbName) {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.deleteDatabase(dbName);
-        request.onsuccess = () => resolve();
-        request.onblocked = () => resolve();
-        request.onerror = () =>
-            reject(request.error || new Error(`Failed to delete IndexedDB (${dbName})`));
-    });
+    return /** @type {Promise<void>} */ (
+        new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase(dbName);
+            request.onsuccess = () => resolve();
+            request.onblocked = () => resolve();
+            request.onerror = () =>
+                reject(request.error || new Error(`Failed to delete IndexedDB (${dbName})`));
+        })
+    );
 }
 
 export async function idbRequest(db, storeName, mode, operation) {
@@ -72,30 +83,32 @@ export async function idbRequest(db, storeName, mode, operation) {
 }
 
 export async function idbBatch(db, storeName, operations) {
-    return new Promise((resolve, reject) => {
-        try {
-            const tx = db.transaction(storeName, 'readwrite');
-            const store = tx.objectStore(storeName);
+    return /** @type {Promise<void>} */ (
+        new Promise((resolve, reject) => {
+            try {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
 
-            tx.oncomplete = () => resolve();
-            tx.onerror = () =>
-                reject(
-                    new Error(`[IDB] Batch failed: ${tx.error?.message || 'Unknown error'}`, {
-                        cause: tx.error
-                    })
-                );
-            tx.onabort = () =>
-                reject(
-                    new Error(`[IDB] Batch aborted: ${tx.error?.message || 'Unknown error'}`, {
-                        cause: tx.error
-                    })
-                );
+                tx.oncomplete = () => resolve();
+                tx.onerror = () =>
+                    reject(
+                        new Error(`[IDB] Batch failed: ${tx.error?.message || 'Unknown error'}`, {
+                            cause: tx.error
+                        })
+                    );
+                tx.onabort = () =>
+                    reject(
+                        new Error(`[IDB] Batch aborted: ${tx.error?.message || 'Unknown error'}`, {
+                            cause: tx.error
+                        })
+                    );
 
-            operations(store);
-        } catch (error) {
-            reject(new Error(`[IDB] Batch setup failed: ${error.message}`, { cause: error }));
-        }
-    });
+                operations(store);
+            } catch (error) {
+                reject(new Error(`[IDB] Batch setup failed: ${error.message}`, { cause: error }));
+            }
+        })
+    );
 }
 
 export async function idbCursorAll(db, storeName, getCursor) {
@@ -132,39 +145,41 @@ export async function idbCursorAll(db, storeName, getCursor) {
 }
 
 export async function idbCursorEach(db, storeName, onValue, getCursor) {
-    return new Promise((resolve, reject) => {
-        try {
-            const tx = db.transaction(storeName, 'readonly');
-            const store = tx.objectStore(storeName);
-            const request = getCursor ? getCursor(store) : store.openCursor();
+    return /** @type {Promise<void>} */ (
+        new Promise((resolve, reject) => {
+            try {
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const request = getCursor ? getCursor(store) : store.openCursor();
 
-            request.onsuccess = (event) => {
-                const cursor = event.target.result;
+                request.onsuccess = (event) => {
+                    const cursor = event.target.result;
 
-                if (cursor) {
-                    try {
-                        onValue(cursor.value);
-                    } catch (error) {
-                        reject(error);
-                        return;
+                    if (cursor) {
+                        try {
+                            onValue(cursor.value);
+                        } catch (error) {
+                            reject(error);
+                            return;
+                        }
+                        cursor.continue();
+                    } else {
+                        resolve();
                     }
-                    cursor.continue();
-                } else {
-                    resolve();
-                }
-            };
+                };
 
-            request.onerror = () =>
-                reject(
-                    new Error(
-                        `[IDB] Cursor iteration failed: ${request.error?.message || 'Unknown error'}`,
-                        { cause: request.error }
-                    )
-                );
-        } catch (error) {
-            reject(new Error(`[IDB] Cursor setup failed: ${error.message}`, { cause: error }));
-        }
-    });
+                request.onerror = () =>
+                    reject(
+                        new Error(
+                            `[IDB] Cursor iteration failed: ${request.error?.message || 'Unknown error'}`,
+                            { cause: request.error }
+                        )
+                    );
+            } catch (error) {
+                reject(new Error(`[IDB] Cursor setup failed: ${error.message}`, { cause: error }));
+            }
+        })
+    );
 }
 
 function estimatePayloadBytes(payload) {

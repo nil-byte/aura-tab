@@ -32,7 +32,7 @@ export function registerFaviconWorker() {
 /**
  * Proxy icon fetching (bypass CORS restrictions)
  * @param {string} url - Icon URL
- * @returns {Promise<{ success: boolean, data?: ArrayBuffer, contentType?: string, error?: string }>}
+ * @returns {Promise<{ success: boolean, data?: number[], contentType?: string, error?: string }>}
  */
 async function handleFetchIcon(url) {
     // Validate URL parameter

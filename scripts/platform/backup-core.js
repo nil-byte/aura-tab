@@ -334,6 +334,12 @@ export class BaseBackupManager {
         }
     }
 
+    /**
+     * @param {any} zipper
+     * @param {string} path
+     * @param {Uint8Array} data
+     * @param {0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9} [level=6]
+     */
     _addFileToZip(zipper, path, data, level = 6) {
         if (level === 0) {
             const file = new ZipPassThrough(path);
@@ -614,7 +620,8 @@ export class BaseBackupManager {
         const openWithVersion = (openVersion) =>
             openIdb(dbName, openVersion, {
                 onUpgrade: (db, event) => {
-                    const upgradeTx = event?.target?.transaction;
+                    const upgradeTx = /** @type {IDBOpenDBRequest | null} */ (event?.target)
+                        ?.transaction;
                     if (!db.objectStoreNames.contains(storeName)) {
                         this._createObjectStoreWithSchema(db, storeName, schema);
                         return;
@@ -658,81 +665,87 @@ export class BaseBackupManager {
     async _streamUnzipToStaging(zipBlob, stagingDb, onProgress) {
         const totalSize = zipBlob.size;
         let processedSize = 0;
-        return new Promise((resolve, reject) => {
-            const pendingWrites = new Set();
-            let finishedReading = false;
-            let failed = false;
-            let reader = null;
-            const fail = async (error) => {
-                if (failed) return;
-                failed = true;
-                try {
-                    await reader?.cancel?.();
-                } catch {
-                    /* best-effort cancel */
-                }
-                reject(error);
-            };
-            const maybeResolve = () => {
-                if (failed) return;
-                if (!finishedReading) return;
-                if (pendingWrites.size > 0) return;
-                resolve();
-            };
-            const unzipper = new Unzip((file) => {
-                if (!this._isSafeZipPath(file.name)) {
-                    console.warn('[BackupManager] Skipping unsafe path:', file.name);
-                    return;
-                }
-                const chunks = [];
-                file.ondata = (err, chunk, final) => {
-                    if (err) {
-                        console.error('[BackupManager] Unzip file error:', err);
-                        fail(err);
+        return /** @type {Promise<void>} */ (
+            new Promise((resolve, reject) => {
+                const pendingWrites = new Set();
+                let finishedReading = false;
+                let failed = false;
+                let reader = null;
+                const fail = async (error) => {
+                    if (failed) return;
+                    failed = true;
+                    try {
+                        await reader?.cancel?.();
+                    } catch {
+                        /* best-effort cancel */
+                    }
+                    reject(error);
+                };
+                const maybeResolve = () => {
+                    if (failed) return;
+                    if (!finishedReading) return;
+                    if (pendingWrites.size > 0) return;
+                    resolve();
+                };
+                const unzipper = new Unzip((file) => {
+                    if (!this._isSafeZipPath(file.name)) {
+                        console.warn('[BackupManager] Skipping unsafe path:', file.name);
                         return;
                     }
-                    if (chunk) {
-                        chunks.push(chunk);
-                    }
-                    if (final) {
-                        const blob = new Blob(chunks, { type: 'application/octet-stream' });
-                        const writePromise = this._putStagingFile(stagingDb, file.name, blob);
-                        pendingWrites.add(writePromise);
-                        writePromise
-                            .catch((e) => {
-                                console.warn('[BackupManager] Failed to stage file:', file.name, e);
-                                fail(e);
-                            })
-                            .finally(() => {
-                                pendingWrites.delete(writePromise);
-                                maybeResolve();
-                            });
-                    }
-                };
-                file.start();
-            });
-            unzipper.register(UnzipInflate);
-            reader = zipBlob.stream().getReader();
-            const pump = async () => {
-                try {
-                    while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) {
-                            unzipper.push(new Uint8Array(0), true);
-                            finishedReading = true;
-                            maybeResolve();
+                    const chunks = [];
+                    file.ondata = (err, chunk, final) => {
+                        if (err) {
+                            console.error('[BackupManager] Unzip file error:', err);
+                            fail(err);
                             return;
                         }
-                        unzipper.push(value);
-                        processedSize += value.length;
-                        onProgress?.((processedSize / totalSize) * 100);
+                        if (chunk) {
+                            chunks.push(chunk);
+                        }
+                        if (final) {
+                            const blob = new Blob(chunks, { type: 'application/octet-stream' });
+                            const writePromise = this._putStagingFile(stagingDb, file.name, blob);
+                            pendingWrites.add(writePromise);
+                            writePromise
+                                .catch((e) => {
+                                    console.warn(
+                                        '[BackupManager] Failed to stage file:',
+                                        file.name,
+                                        e
+                                    );
+                                    fail(e);
+                                })
+                                .finally(() => {
+                                    pendingWrites.delete(writePromise);
+                                    maybeResolve();
+                                });
+                        }
+                    };
+                    file.start();
+                });
+                unzipper.register(UnzipInflate);
+                reader = zipBlob.stream().getReader();
+                const pump = async () => {
+                    try {
+                        while (true) {
+                            const { done, value } = await reader.read();
+                            if (done) {
+                                unzipper.push(new Uint8Array(0), true);
+                                finishedReading = true;
+                                maybeResolve();
+                                return;
+                            }
+                            unzipper.push(value);
+                            processedSize += value.length;
+                            onProgress?.((processedSize / totalSize) * 100);
+                        }
+                    } catch (error) {
+                        fail(error);
                     }
-                } catch (error) {
-                    fail(error);
-                }
-            };
-            pump();
-        });
+                };
+                pump();
+            })
+        );
     }
 
     async _putStagingFile(db, path, blob) {

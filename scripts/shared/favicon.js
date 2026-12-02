@@ -58,6 +58,29 @@ export function getFaviconUrlCandidates(pageUrl, { size = 64 } = {}) {
     } catch {}
     return [...new Set(candidates.filter(Boolean))];
 }
+/**
+ * @typedef {{
+ *   minPx?: number,
+ *   skipSvg?: boolean,
+ *   skipSmall?: boolean,
+ *   desiredPx?: number,
+ *   cacheKey?: string,
+ *   customIconUrl?: string,
+ *   enableCache?: boolean,
+ *   cacheMode?: string,
+ *   pageUrl?: string,
+ *   onSuccess?: Function,
+ *   onFailed?: Function,
+ *   onPending?: Function,
+ *   onResolved?: Function
+ * }} FaviconLoadOptions
+ */
+/**
+ * @param {HTMLImageElement} img
+ * @param {string[]} urls
+ * @param {Function} [onExhausted]
+ * @param {FaviconLoadOptions} [options]
+ */
 export function setImageSrcWithFallback(img, urls, onExhausted, options = {}) {
     const {
         minPx = 32,
@@ -392,7 +415,7 @@ function _setImageFromBlob(img, blobData) {
             if (blobData instanceof ArrayBuffer) {
                 blob = new Blob([blobData], { type: 'image/png' });
             } else if (ArrayBuffer.isView(blobData)) {
-                blob = new Blob([blobData], { type: 'image/png' });
+                blob = new Blob([/** @type {BlobPart} */ (blobData)], { type: 'image/png' });
             } else if (blobData && typeof blobData === 'object') {
                 blob = new Blob([blobData], { type: blobData.type || 'image/png' });
             } else {
@@ -555,6 +578,12 @@ export async function discoverFaviconUrlCandidates(pageUrl) {
         return [];
     }
 }
+/**
+ * @param {HTMLImageElement} img
+ * @param {string[]} urls
+ * @param {Function} [onExhausted]
+ * @param {FaviconLoadOptions} [options]
+ */
 function _loadIconWithFallback(
     img,
     urls,

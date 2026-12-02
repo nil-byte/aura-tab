@@ -1,5 +1,5 @@
 import { t } from '../platform/i18n.js';
-import { modalLayer } from '../platform/modal-layer.js';
+import { modalLayer, ModalLayerManager } from '../platform/modal-layer.js';
 import { blurActiveElementWithin, restoreFocus } from './focus-restoration.js';
 import { escapeHtml } from './text.js';
 
@@ -140,7 +140,7 @@ export function confirmDialog(message, options = {}) {
 
         modalLayer.register(
             modalId,
-            modalLayer.constructor.LEVEL.DIALOG,
+            ModalLayerManager.LEVEL.DIALOG,
             overlay,
             () => cleanup(false),
             {
@@ -152,7 +152,9 @@ export function confirmDialog(message, options = {}) {
         requestAnimationFrame(() => {
             overlay.classList.add('active');
             overlay.setAttribute('aria-hidden', 'false');
-            cancelButton?.focus();
+            if (cancelButton instanceof HTMLElement) {
+                cancelButton.focus();
+            }
         });
     });
 }

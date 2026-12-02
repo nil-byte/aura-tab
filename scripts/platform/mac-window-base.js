@@ -1,7 +1,7 @@
 import { browserServices } from './browser-services.js';
 
 import { DisposableComponent } from './lifecycle.js';
-import { modalLayer } from './modal-layer.js';
+import { modalLayer, ModalLayerManager } from './modal-layer.js';
 import { blurActiveElementWithin, restoreFocus } from '../shared/focus-restoration.js';
 import { WindowDragController, WindowResizeController } from './window-interaction.js';
 import { SYNC_SETTINGS_DEFAULTS } from './settings-contract.js';
@@ -35,14 +35,17 @@ export class MacWindowBase extends DisposableComponent {
         this._behaviorStorageHandler = null;
     }
 
+    /** @returns {string} */
     _getModalId() {
         throw new Error(`[${this.constructor.name}] Subclass must implement _getModalId()`);
     }
 
+    /** @returns {string} */
     _getOverlayId() {
         throw new Error(`[${this.constructor.name}] Subclass must implement _getOverlayId()`);
     }
 
+    /** @returns {string} */
     _getWindowId() {
         throw new Error(`[${this.constructor.name}] Subclass must implement _getWindowId()`);
     }
@@ -169,7 +172,7 @@ export class MacWindowBase extends DisposableComponent {
 
         modalLayer.register(
             this._getModalId(),
-            modalLayer.constructor.LEVEL.OVERLAY,
+            ModalLayerManager.LEVEL.OVERLAY,
             this._overlay,
             () => this.close(),
             {
@@ -264,7 +267,9 @@ export class MacWindowBase extends DisposableComponent {
 
         requestAnimationFrame(() => {
             const closeBtn = this._window?.querySelector(this._getCloseButtonSelector());
-            closeBtn?.focus();
+            if (closeBtn instanceof HTMLElement) {
+                closeBtn.focus();
+            }
         });
 
         modalLayer.bringToFront(this._getModalId());
@@ -336,11 +341,13 @@ export class MacWindowBase extends DisposableComponent {
                 '[tabindex]:not([tabindex="-1"])'
             ].join(', ');
 
-            const nodes = Array.from(this._window.querySelectorAll(selector)).filter((el) => {
-                if (!(el instanceof HTMLElement)) return false;
-                if (el.hasAttribute('disabled')) return false;
-                return el.getClientRects().length > 0;
-            });
+            const nodes = /** @type {HTMLElement[]} */ (
+                Array.from(this._window.querySelectorAll(selector)).filter((el) => {
+                    if (!(el instanceof HTMLElement)) return false;
+                    if (el.hasAttribute('disabled')) return false;
+                    return el.getClientRects().length > 0;
+                })
+            );
             if (nodes.length === 0) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -357,7 +364,7 @@ export class MacWindowBase extends DisposableComponent {
                 return;
             }
 
-            const idx = nodes.indexOf(active);
+            const idx = active instanceof HTMLElement ? nodes.indexOf(active) : -1;
             if (e.shiftKey) {
                 if (idx <= 0) {
                     e.preventDefault();

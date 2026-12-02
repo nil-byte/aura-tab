@@ -1,6 +1,6 @@
 const MODAL_LAYER_GUARD_SYMBOL = Symbol.for('aura.modalLayer.ignoreMousedown');
 
-class ModalLayerManager {
+export class ModalLayerManager {
     #modals = new Map();
 
     #initialized = false;

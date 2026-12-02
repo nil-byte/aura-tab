@@ -212,7 +212,7 @@ class IconCacheManager {
             return new Blob([blobData], { type: 'image/png' });
         }
         if (ArrayBuffer.isView(blobData) && blobData.byteLength > 0) {
-            return new Blob([blobData], { type: 'image/png' });
+            return new Blob([/** @type {BlobPart} */ (blobData)], { type: 'image/png' });
         }
         return null;
     }
