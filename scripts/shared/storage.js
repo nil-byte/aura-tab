@@ -3,6 +3,53 @@
  */
 import { browserServices } from '../platform/browser-services.js';
 
+export function openIdb(dbName, version, { onUpgrade, onClose, onVersionChange } = {}) {
+    return new Promise((resolve, reject) => {
+        const hasVersion = typeof version === 'number' && Number.isFinite(version) && version > 0;
+        const request = hasVersion ? indexedDB.open(dbName, version) : indexedDB.open(dbName);
+
+        request.onerror = () => {
+            reject(
+                new Error(
+                    `Failed to open IndexedDB (${dbName}): ${request.error?.message || 'Unknown error'}`,
+                    { cause: request.error }
+                )
+            );
+        };
+
+        request.onupgradeneeded = (event) => {
+            const target = /** @type {IDBOpenDBRequest | null} */ (event?.target || request);
+            const db = target?.result;
+            if (db && typeof onUpgrade === 'function') {
+                onUpgrade(db, event);
+            }
+        };
+
+        request.onsuccess = () => {
+            const db = request.result;
+            if (db) {
+                if (typeof onClose === 'function') {
+                    db.onclose = () => onClose(db);
+                }
+                if (typeof onVersionChange === 'function') {
+                    db.onversionchange = (event) => onVersionChange(db, event);
+                }
+            }
+            resolve(db);
+        };
+    });
+}
+
+export function deleteIdb(dbName) {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.deleteDatabase(dbName);
+        request.onsuccess = () => resolve();
+        request.onblocked = () => resolve();
+        request.onerror = () =>
+            reject(request.error || new Error(`Failed to delete IndexedDB (${dbName})`));
+    });
+}
+
 export async function idbRequest(db, storeName, mode, operation) {
     return new Promise((resolve, reject) => {
         try {

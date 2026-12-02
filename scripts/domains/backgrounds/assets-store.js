@@ -1,4 +1,4 @@
-import { idbRequest, idbCursorAll, idbCursorEach } from '../../shared/storage.js';
+import { openIdb, idbRequest, idbCursorAll, idbCursorEach } from '../../shared/storage.js';
 
 const ASSETS_CONFIG = Object.freeze({
     DB_NAME: 'aura-tab-assets',
@@ -51,32 +51,8 @@ class AssetsStore {
     async _openDb() {
         if (this._db) return this._db;
         if (this._dbPromise) return this._dbPromise;
-        this._dbPromise = new Promise((resolve, reject) => {
-            const request = indexedDB.open(ASSETS_CONFIG.DB_NAME, ASSETS_CONFIG.DB_VERSION);
-            request.onerror = () => {
-                this._dbPromise = null;
-                reject(new Error(`Failed to open IndexedDB: ${request.error?.message}`));
-            };
-            request.onsuccess = () => {
-                this._db = request.result;
-                this._dbPromise = null;
-                this._db.onclose = () => {
-                    console.warn('[AssetsStore] Database connection closed unexpectedly');
-                    this._db = null;
-                    this._initialized = false;
-                };
-                this._db.onversionchange = () => {
-                    console.warn('[AssetsStore] Database version changed, closing connection');
-                    if (this._db) {
-                        this._db.close();
-                        this._db = null;
-                        this._initialized = false;
-                    }
-                };
-                resolve(this._db);
-            };
-            request.onupgradeneeded = (event) => {
-                const db = /** @type {IDBOpenDBRequest} */ (event.target).result;
+        this._dbPromise = openIdb(ASSETS_CONFIG.DB_NAME, ASSETS_CONFIG.DB_VERSION, {
+            onUpgrade: (db) => {
                 if (!db.objectStoreNames.contains(ASSETS_CONFIG.STORE_NAME)) {
                     const store = db.createObjectStore(ASSETS_CONFIG.STORE_NAME, {
                         keyPath: 'id'
@@ -86,8 +62,28 @@ class AssetsStore {
                     store.createIndex('isUserPinned', 'isUserPinned', { unique: false });
                     store.createIndex('status', 'status', { unique: false });
                 }
-            };
-        });
+            },
+            onClose: () => {
+                console.warn('[AssetsStore] Database connection closed unexpectedly');
+                this._db = null;
+                this._initialized = false;
+            },
+            onVersionChange: (db) => {
+                console.warn('[AssetsStore] Database version changed, closing connection');
+                db.close();
+                this._db = null;
+                this._initialized = false;
+            }
+        })
+            .then((db) => {
+                this._db = db;
+                this._dbPromise = null;
+                return db;
+            })
+            .catch((error) => {
+                this._dbPromise = null;
+                throw error;
+            });
         return this._dbPromise;
     }
     isDegraded() {

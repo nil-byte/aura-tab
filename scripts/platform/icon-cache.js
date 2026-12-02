@@ -1,4 +1,4 @@
-import { idbRequest, idbBatch, idbCursorAll, idbCursorEach } from '../shared/storage.js';
+import { openIdb, idbRequest, idbBatch, idbCursorAll, idbCursorEach } from '../shared/storage.js';
 import { buildIconCacheKey } from '../shared/text.js';
 import { browserServices } from './browser-services.js';
 
@@ -107,54 +107,48 @@ class IconCacheManager {
         if (this.#db) return this.#db;
         if (this.#dbPromise) return this.#dbPromise;
 
-        this.#dbPromise = new Promise((resolve, reject) => {
-            const request = indexedDB.open(
-                IconCacheManager.CONFIG.DB_NAME,
-                IconCacheManager.CONFIG.DB_VERSION
-            );
+        this.#dbPromise = openIdb(
+            IconCacheManager.CONFIG.DB_NAME,
+            IconCacheManager.CONFIG.DB_VERSION,
+            {
+                onUpgrade: (db, event) => {
+                    const { STORE_NAME } = IconCacheManager.CONFIG;
 
-            request.onerror = () => {
-                this.#dbPromise = null;
-                reject(new Error(`Failed to open IndexedDB: ${request.error?.message}`));
-            };
-
-            request.onsuccess = () => {
-                this.#db = request.result;
-                this.#dbPromise = null;
-                this.#db.onclose = () => {
+                    if (event.oldVersion < 2 && db.objectStoreNames.contains(STORE_NAME)) {
+                        db.deleteObjectStore(STORE_NAME);
+                    }
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        const store = db.createObjectStore(STORE_NAME, {
+                            keyPath: 'cacheKey'
+                        });
+                        store.createIndex('lastAccessedAt', 'lastAccessedAt', {
+                            unique: false
+                        });
+                        store.createIndex('cachedAt', 'cachedAt', { unique: false });
+                    }
+                },
+                onClose: () => {
                     console.warn('[IconCacheManager] Database connection closed unexpectedly');
                     this.#db = null;
                     this.#initialized = false;
-                };
-                this.#db.onversionchange = () => {
+                },
+                onVersionChange: (db) => {
                     console.warn('[IconCacheManager] Database version changed, closing connection');
-                    if (this.#db) {
-                        this.#db.close();
-                        this.#db = null;
-                        this.#initialized = false;
-                    }
-                };
-                resolve(this.#db);
-            };
-
-            request.onupgradeneeded = (event) => {
-                const db = /** @type {IDBOpenDBRequest} */ (event.target).result;
-                const { STORE_NAME } = IconCacheManager.CONFIG;
-
-                if (event.oldVersion < 2 && db.objectStoreNames.contains(STORE_NAME)) {
-                    db.deleteObjectStore(STORE_NAME);
+                    db.close();
+                    this.#db = null;
+                    this.#initialized = false;
                 }
-                if (!db.objectStoreNames.contains(STORE_NAME)) {
-                    const store = db.createObjectStore(STORE_NAME, {
-                        keyPath: 'cacheKey'
-                    });
-                    store.createIndex('lastAccessedAt', 'lastAccessedAt', {
-                        unique: false
-                    });
-                    store.createIndex('cachedAt', 'cachedAt', { unique: false });
-                }
-            };
-        });
+            }
+        )
+            .then((db) => {
+                this.#db = db;
+                this.#dbPromise = null;
+                return db;
+            })
+            .catch((error) => {
+                this.#dbPromise = null;
+                throw error;
+            });
 
         return this.#dbPromise;
     }

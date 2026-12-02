@@ -1,4 +1,4 @@
-import { idbRequest } from '../../shared/storage.js';
+import { openIdb, idbRequest } from '../../shared/storage.js';
 import { t } from '../../platform/i18n.js';
 import {
     generateFileId,
@@ -19,18 +19,15 @@ let _dbPromise = null;
 function _openDb() {
     if (_dbPromise) return _dbPromise;
 
-    _dbPromise = new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-        request.onupgradeneeded = (event) => {
-            const db = event.target.result;
+    _dbPromise = openIdb(DB_NAME, DB_VERSION, {
+        onUpgrade(db) {
             if (!db.objectStoreNames.contains(STORE_NAME)) {
                 db.createObjectStore(STORE_NAME, { keyPath: 'id' });
             }
-        };
-
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        }
+    }).catch((error) => {
+        _dbPromise = null;
+        throw error;
     });
 
     return _dbPromise;

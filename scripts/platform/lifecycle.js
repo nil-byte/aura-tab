@@ -165,34 +165,73 @@ export class TimerManager {
     }
 }
 export class EventListenerManager {
-    #listeners = [];
+    #controller = new AbortController();
+    #count = 0;
     #destroyed = false;
     add(target, type, handler, options) {
         if (this.#destroyed) return () => {};
-        target.addEventListener(type, handler, options);
-        const entry = { target, type, handler, options };
-        this.#listeners.push(entry);
-        return () => this.#remove(entry);
-    }
-    #remove(entry) {
-        const index = this.#listeners.indexOf(entry);
-        if (index !== -1) {
-            entry.target.removeEventListener(entry.type, entry.handler, entry.options);
-            this.#listeners.splice(index, 1);
+
+        const entryController = new AbortController();
+        const normalized =
+            typeof options === 'boolean'
+                ? { capture: options }
+                : options && typeof options === 'object'
+                  ? { ...options }
+                  : {};
+        const signals = [this.#controller.signal, entryController.signal];
+        if (normalized.signal) {
+            signals.push(normalized.signal);
         }
+
+        const useCombinedSignal =
+            typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function';
+        let cleaned = false;
+        const markRemoved = () => {
+            if (cleaned) return;
+            cleaned = true;
+            this.#count = Math.max(0, this.#count - 1);
+        };
+        const onParentAbort = () => {
+            markRemoved();
+            if (!useCombinedSignal) {
+                target.removeEventListener(type, handler, normalized);
+            }
+        };
+
+        this.#controller.signal.addEventListener('abort', onParentAbort, { once: true });
+
+        if (useCombinedSignal) {
+            normalized.signal = AbortSignal.any(signals);
+        } else {
+            normalized.signal = entryController.signal;
+            if (options && typeof options === 'object' && options.signal) {
+                options.signal.addEventListener('abort', () => entryController.abort(), {
+                    once: true
+                });
+            }
+        }
+
+        target.addEventListener(type, handler, normalized);
+        this.#count += 1;
+
+        return () => {
+            if (cleaned) return;
+            markRemoved();
+            entryController.abort();
+            this.#controller.signal.removeEventListener('abort', onParentAbort);
+        };
     }
     removeAll() {
-        for (const { target, type, handler, options } of this.#listeners) {
-            target.removeEventListener(type, handler, options);
-        }
-        this.#listeners = [];
+        this.#controller.abort();
+        this.#controller = new AbortController();
+        this.#count = 0;
     }
     destroy() {
         this.#destroyed = true;
         this.removeAll();
     }
     get count() {
-        return this.#listeners.length;
+        return this.#count;
     }
 }
 const STORAGE_MANAGER_INSTANCES = new Set();

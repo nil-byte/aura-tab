@@ -15,7 +15,8 @@ const storageMocks = vi.hoisted(() => ({
   idbCursorEach: vi.fn(async () => {}),
 }));
 
-vi.mock("../scripts/shared/storage.js", () => ({
+vi.mock("../scripts/shared/storage.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   idbRequest: storageMocks.idbRequest,
   idbBatch: storageMocks.idbBatch,
   idbCursorAll: storageMocks.idbCursorAll,

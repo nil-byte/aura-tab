@@ -3,7 +3,8 @@ import { getStorageData, setStorageData, triggerStorageChange } from './setup.js
 
 const state = vi.hoisted(() => ({ entries: new Map() }));
 
-vi.mock('../scripts/shared/storage.js', () => ({
+vi.mock('../scripts/shared/storage.js', async (importOriginal) => ({
+    ...(await importOriginal()),
     idbRequest: vi.fn(async (_db, _storeName, _mode, operation) => operation({
         get: (id) => state.entries.get(id),
         put: (entry) => {
