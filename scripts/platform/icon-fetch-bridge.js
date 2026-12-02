@@ -86,7 +86,7 @@ export async function fetchIconBlobViaBackground(url) {
     const payload = await fetchIconPayloadViaBackground(url);
     if (!payload) return null;
 
-    const blob = new Blob([payload.bytes], { type: payload.contentType });
+    const blob = new Blob([/** @type {BlobPart} */ (payload.bytes)], { type: payload.contentType });
     return blob.size > 0 ? blob : null;
 }
 
@@ -101,7 +101,9 @@ export async function discoverIconViaBackground(pageUrl) {
     if (!response?.success || !response.data) return null;
     const bytes = normalizeIconBinaryPayload(response.data);
     if (!bytes?.byteLength) return null;
-    const blob = new Blob([bytes], { type: response.contentType || 'image/png' });
+    const blob = new Blob([/** @type {BlobPart} */ (bytes)], {
+        type: response.contentType || 'image/png'
+    });
     if (!blob.size) return null;
     return { blob, meta: response.meta || {} };
 }

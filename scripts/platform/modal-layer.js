@@ -336,7 +336,7 @@ class ModalLayerManager {
             const isInInput =
                 activeEl?.tagName === 'INPUT' ||
                 activeEl?.tagName === 'TEXTAREA' ||
-                activeEl?.isContentEditable;
+                (activeEl instanceof HTMLElement && activeEl.isContentEditable);
 
             if (!isInInput) {
                 e.preventDefault();

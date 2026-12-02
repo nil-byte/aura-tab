@@ -117,7 +117,7 @@ export const TOAST_ICONS = {
 /**
  * Show toast notification
  * @param {string} message
- * @param {{ duration?: number, type?: 'info' | 'success' | 'error' | 'warning', icon?: boolean, action?: { label: string, onClick: () => void } }} [options]
+ * @param {{ duration?: number, type?: 'info' | 'success' | 'error' | 'warning', icon?: boolean, action?: { label: string, onClick?: () => void, callback?: () => void } }} [options]
  */
 export function toast(message, options = {}) {
     if (!message) return;

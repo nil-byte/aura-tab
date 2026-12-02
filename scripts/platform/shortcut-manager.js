@@ -224,7 +224,11 @@ function resolveEventCode(event) {
     return '';
 }
 
-export function normalizeShortcutFromEvent(event, { platform } = {}) {
+/**
+ * @param {KeyboardEvent} event
+ * @param {{ platform?: string }} [options]
+ */
+export function normalizeShortcutFromEvent(event, { platform = undefined } = {}) {
     if (!event || event.isComposing || event.repeat) {
         return null;
     }
@@ -261,7 +265,12 @@ export function normalizeShortcutFromEvent(event, { platform } = {}) {
     return buildShortcut(modifiers, code);
 }
 
-export function matchesShortcutEvent(event, shortcut, { platform } = {}) {
+/**
+ * @param {KeyboardEvent} event
+ * @param {string} shortcut
+ * @param {{ platform?: string }} [options]
+ */
+export function matchesShortcutEvent(event, shortcut, { platform = undefined } = {}) {
     const eventShortcut = normalizeShortcutFromEvent(event, { platform });
     if (!eventShortcut) {
         return false;
@@ -335,7 +344,11 @@ function formatModifier(modifier, onMac) {
     return modifier;
 }
 
-export function formatShortcutForDisplay(shortcut, { platform } = {}) {
+/**
+ * @param {string} shortcut
+ * @param {{ platform?: string }} [options]
+ */
+export function formatShortcutForDisplay(shortcut, { platform = undefined } = {}) {
     try {
         const normalized = normalizeShortcut(shortcut);
         const parts = normalized.split('+').filter(Boolean);

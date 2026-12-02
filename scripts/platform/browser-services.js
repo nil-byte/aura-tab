@@ -42,11 +42,13 @@ if (!api) {
 const listenerMap = new WeakMap();
 const FAVICON_FETCH_TIMEOUT_MS = 3000;
 const FAVICON_MAX_RESOURCE_BYTES = 512 * 1024;
+/** @type {readonly string[]} */
 const SYNC_MANAGED_DOC_KEYS = Object.freeze([
     SYNC_DOC_KEYS.appSettings,
     SYNC_DOC_KEYS.cloudConfig,
     SYNC_DOC_KEYS.quicklinksLayout
 ]);
+/** @type {readonly string[]} */
 const LOCAL_MANAGED_DOC_KEYS = Object.freeze(Object.values(LOCAL_DOC_KEYS));
 
 async function fetchFaviconResource(url, { accept, contentTypePattern }) {
@@ -675,6 +677,7 @@ export const browserServices = Object.freeze({
                     return;
                 }
                 if (areaName === 'local') {
+                    /** @type {Record<string, any>} */
                     const translated = {
                         ...Object.fromEntries(
                             Object.entries(changes).filter(

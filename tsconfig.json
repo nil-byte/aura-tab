@@ -1,0 +1,31 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "allowJs": true,
+        "checkJs": true,
+        "noEmit": true,
+        "strict": false,
+        "noImplicitAny": false,
+        "skipLibCheck": true,
+        "resolveJsonModule": true
+    },
+    "include": [
+        "scripts/platform/env.d.ts",
+        "scripts/shared/animation.js",
+        "scripts/shared/dom.js",
+        "scripts/shared/error-utils.js",
+        "scripts/shared/focus-restoration.js",
+        "scripts/shared/idle.js",
+        "scripts/shared/net.js",
+        "scripts/shared/text.js",
+        "scripts/shared/toast.js",
+        "scripts/platform/target.js",
+        "scripts/platform/sync-budget.js",
+        "scripts/platform/lifecycle.js",
+        "scripts/platform/modal-layer.js",
+        "scripts/platform/shortcut-manager.js"
+    ]
+}
