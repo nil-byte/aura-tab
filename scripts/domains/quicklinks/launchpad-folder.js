@@ -221,6 +221,7 @@ const launchpadFolderLifecycleMethods = {
     },
 
     _handleFolderStoreEvent(event, data) {
+        if (this._suppressFolderStoreRerender) return;
         if (event === 'folderCreated' || event === 'folderDeleted') {
             if (this._isFolderDragActive(this._state.openFolderId)) {
                 this._deferFolderStoreEffects(this._state.openFolderId, { gridRerender: true });

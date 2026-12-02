@@ -189,6 +189,7 @@ class Launchpad {
         this._folderDragSession = null;
         this._folderGridDirty = false;
         this._folderGridNeedsFullRerender = false;
+        this._suppressFolderStoreRerender = false;
 
         this._keydownRemover = null;
         this._wheelRemover = null;
@@ -605,6 +606,7 @@ class Launchpad {
         this._timers.clearTimeout('layoutResync');
         this._timers.clearTimeout('ghostPage');
         this._timers.clearTimeout('ghostPageRetry');
+        this._timers.clearTimeout('folderMergeConfirm');
         this._timers.clearTimeout('folderAutoPage');
         this._timers.clearTimeout('folderGhostPage');
         this._timers.clearTimeout('folderGhostPageRetry');
@@ -632,6 +634,7 @@ class Launchpad {
         this._folderGhostPageState = { created: false, pending: false };
         this._folderGridDirty = false;
         this._folderGridNeedsFullRerender = false;
+        this._suppressFolderStoreRerender = false;
         this._clearSearch();
         this._resetFolderDragSession?.();
         this._restoreFallbackDragStyles(null);
@@ -949,8 +952,7 @@ class Launchpad {
                 const pos = store.getItemPosition(id);
                 const pageIdx = pos ? pos.pageIndex : null;
                 const itemIdx = pos ? pos.itemIndex : null;
-                await store.createFolder('', [id], pageIdx, itemIdx);
-                this._rerenderPages();
+                await store.createFolder('', [id], pageIdx, itemIdx, { replaceItemId: id });
                 toast(t('toastFolderCreated'));
             };
         }

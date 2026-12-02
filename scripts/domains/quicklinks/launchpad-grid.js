@@ -136,28 +136,36 @@ const launchpadGridMethods = {
         if (!this._dom.pagesContainer || this._state.isDestroyed) return;
 
         const pages = Array.from(this._dom.pagesContainer.querySelectorAll('.launchpad-page'));
-        const pageCount = pages.length;
+        let remainingCount = pages.length;
+        let pagesRemoved = false;
 
-        for (let i = pageCount - 1; i > 0; i--) {
+        for (let i = pages.length - 1; i >= 0; i--) {
+            if (remainingCount <= 1) break;
             const pageEl = pages[i];
             const items = pageEl.querySelectorAll('.launchpad-item');
 
             if (items.length === 0) {
                 this._gridSortableManager.destroyForPage(pageEl);
                 pageEl.remove();
+                remainingCount--;
+                pagesRemoved = true;
             }
         }
 
-        if (!this._state.isSearching) {
-            this._renderIndicator();
-        }
-
-        if (!this._state.isSearching) {
+        if (pagesRemoved) {
+            this._updatePageDataAttributes();
             const remainingPages =
                 this._dom.pagesContainer.querySelectorAll('.launchpad-page').length;
-            if (this._state.currentPage >= remainingPages) {
-                this._goToPage(Math.max(0, remainingPages - 1), { animate: false });
+            this._dom.pagesContainer.classList.toggle('paginated', remainingPages > 1);
+            if (!this._state.isSearching) {
+                const clampedPage = Math.min(
+                    this._state.currentPage,
+                    Math.max(0, remainingPages - 1)
+                );
+                this._goToPage(clampedPage, { force: true, animate: false });
             }
+        } else if (!this._state.isSearching) {
+            this._renderIndicator();
         }
     },
 
@@ -259,12 +267,14 @@ const launchpadGridMethods = {
     _rerenderPages() {
         if (this._state.isDestroyed || !this._state.isOpen) return;
 
+        this._pendingRerender = false;
+        this._deferredRerenderExecutor?.cancel();
         const currentPage = this._state.currentPage;
         this._renderPages();
         this._renderIndicator();
 
         const maxPage = Math.max(0, store.getPageCount() - 1);
-        this._goToPage(Math.min(currentPage, maxPage), { force: true });
+        this._goToPage(Math.min(currentPage, maxPage), { force: true, animate: false });
     },
 
     _updatePageActiveState() {

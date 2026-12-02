@@ -1,7 +1,34 @@
 import { CONFIG, isConcreteStoreEntry } from './store-schema.js';
 
+function materializePageBreaks(items, pageSize, pageBreak) {
+    const safePageSize =
+        Number.isFinite(Number(pageSize)) && Number(pageSize) > 0
+            ? Number(pageSize)
+            : CONFIG.DEFAULT_ITEMS_PER_PAGE;
+    const out = [];
+    let posInPage = 0;
+
+    for (const entry of Array.isArray(items) ? items : []) {
+        if (entry === pageBreak) {
+            out.push(entry);
+            posInPage = 0;
+            continue;
+        }
+        if (isConcreteStoreEntry(entry, pageBreak)) {
+            if (posInPage >= safePageSize) {
+                out.push(pageBreak);
+                posInPage = 0;
+            }
+            out.push(entry);
+            posInPage++;
+        }
+    }
+
+    return out;
+}
+
 export const STORE_FOLDER_METHODS = {
-    async createFolder(title, childIds = [], pageIndex = null, itemIndex = null) {
+    async createFolder(title, childIds = [], pageIndex = null, itemIndex = null, options = {}) {
         this._assertNotDestroyed();
         const folderId = this._generateFolderId();
         const safeTitle = String(title || '')
@@ -16,6 +43,10 @@ export const STORE_FOLDER_METHODS = {
                     !this._isFolderId(id)
             )
             .slice(0, CONFIG.MAX_FOLDER_CHILDREN);
+        const replaceItemId =
+            typeof options?.replaceItemId === 'string' && options.replaceItemId
+                ? options.replaceItemId
+                : null;
 
         const folderData = {
             _id: folderId,
@@ -30,16 +61,34 @@ export const STORE_FOLDER_METHODS = {
                 itemsToSet: { [folderId]: folderData },
                 apply: ({ items, dockPins, tags }) => {
                     const childSet = new Set(validChildIds);
-                    // Remove children from top-level _items
-                    const nextItems = items.filter((entry) => !childSet.has(entry));
+                    const pageSize =
+                        Number.isFinite(this._pageSizeHint) && this._pageSizeHint > 0
+                            ? this._pageSizeHint
+                            : CONFIG.DEFAULT_ITEMS_PER_PAGE;
+                    const workingItems =
+                        replaceItemId || pageIndex !== null
+                            ? materializePageBreaks(items, pageSize, CONFIG.PAGE_BREAK)
+                            : items.slice();
 
-                    // Determine insertion position (same logic as addItem)
+                    if (replaceItemId && workingItems.includes(replaceItemId)) {
+                        const nextItems = [];
+                        for (const entry of workingItems) {
+                            if (entry === replaceItemId) {
+                                nextItems.push(folderId);
+                                continue;
+                            }
+                            if (childSet.has(entry)) continue;
+                            nextItems.push(entry);
+                        }
+                        return { items: nextItems, dockPins, tags };
+                    }
+
+                    // Remove children from top-level _items
+                    const nextItems = workingItems.filter((entry) => !childSet.has(entry));
+
+                    // Determine insertion position without crossing existing page boundaries
                     let insertPosition = nextItems.length;
                     if (pageIndex !== null) {
-                        const pageSize =
-                            Number.isFinite(this._pageSizeHint) && this._pageSizeHint > 0
-                                ? this._pageSizeHint
-                                : CONFIG.DEFAULT_ITEMS_PER_PAGE;
                         const targetPageIndex = Number(pageIndex);
                         const hasTargetIndex =
                             itemIndex !== null && Number.isFinite(Number(itemIndex));
@@ -51,7 +100,7 @@ export const STORE_FOLDER_METHODS = {
                         for (let i = 0; i < nextItems.length; i++) {
                             const entry = nextItems[i];
                             if (entry === CONFIG.PAGE_BREAK) {
-                                if (currentPage === targetPageIndex && !hasTargetIndex) {
+                                if (currentPage === targetPageIndex) {
                                     insertPosition = i;
                                     break;
                                 }
@@ -67,7 +116,7 @@ export const STORE_FOLDER_METHODS = {
                                 insertPosition = i;
                                 break;
                             }
-                            if (!hasTargetIndex && currentPage === targetPageIndex) {
+                            if (currentPage === targetPageIndex) {
                                 insertPosition = i + 1;
                             }
                             if (isConcreteStoreEntry(entry, CONFIG.PAGE_BREAK)) {
@@ -76,7 +125,7 @@ export const STORE_FOLDER_METHODS = {
                             if (posInPage >= pageSize) {
                                 currentPage++;
                                 posInPage = 0;
-                                if (!hasTargetIndex && currentPage > targetPageIndex) break;
+                                if (currentPage > targetPageIndex) break;
                             }
                         }
                     }
@@ -108,8 +157,14 @@ export const STORE_FOLDER_METHODS = {
             return this._commit({
                 itemsToSet: { [folderId]: updatedFolder },
                 apply: ({ items, dockPins, tags }) => {
+                    const pageSize =
+                        Number.isFinite(this._pageSizeHint) && this._pageSizeHint > 0
+                            ? this._pageSizeHint
+                            : CONFIG.DEFAULT_ITEMS_PER_PAGE;
+                    // Materialize page boundaries before removing item so full-page items do not pull from later pages.
+                    const workingItems = materializePageBreaks(items, pageSize, CONFIG.PAGE_BREAK);
                     // Remove item from top-level
-                    const nextItems = items.filter((entry) => entry !== itemId);
+                    const nextItems = workingItems.filter((entry) => entry !== itemId);
                     // Remove item from dock
                     const nextDock = dockPins.filter((x) => x !== itemId);
                     return { items: nextItems, dockPins: nextDock, tags };
@@ -181,7 +236,9 @@ export const STORE_FOLDER_METHODS = {
         const pageIdx = targetPos ? targetPos.pageIndex : null;
         const itemIdx = targetPos ? targetPos.itemIndex : null;
 
-        const folder = await this.createFolder('', [targetId, draggedId], pageIdx, itemIdx);
+        const folder = await this.createFolder('', [targetId, draggedId], pageIdx, itemIdx, {
+            replaceItemId: targetId
+        });
         return folder;
     },
 
