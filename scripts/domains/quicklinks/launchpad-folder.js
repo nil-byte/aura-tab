@@ -121,6 +121,9 @@ const launchpadFolderLifecycleMethods = {
         }
 
         this._destroyFolderOverlaySortable(overlay);
+        this._folderTrackpadPager?.destroy?.();
+        this._folderTrackpadPager = null;
+        this._folderTrackpadPagerOverlay = null;
 
         const children = Array.isArray(folder.children) ? folder.children : [];
         const { cols, pageSize, totalPages } = this._buildFolderPaginationMeta(children.length);
@@ -179,6 +182,9 @@ const launchpadFolderLifecycleMethods = {
 
         this._resetFolderDragSession();
         this._destroyFolderOverlaySortable(overlay);
+        this._folderTrackpadPager?.destroy?.();
+        this._folderTrackpadPager = null;
+        this._folderTrackpadPagerOverlay = null;
 
         // Recalculate transform-origin for close animation
         const folderId = this._state.openFolderId;

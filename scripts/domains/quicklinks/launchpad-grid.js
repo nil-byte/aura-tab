@@ -1,5 +1,6 @@
 import { store } from './store.js';
 import { readCssVarMs, readCssVarString } from '../../shared/dom.js';
+import { createTrackpadPager } from './trackpad-pager.js';
 import {
     createItemElement as createLaunchpadItem,
     updateItemIcon as updateLaunchpadIcon,
@@ -480,6 +481,8 @@ const launchpadGridMethods = {
 
         this._timers.cancelAnimationFrame('pageWrapStart');
         this._removePageWrapClone();
+        this._clearSwipePageStyles();
+        this._trackpadPager?.syncToPage?.(normalizedIndex);
         this._state.currentPage = normalizedIndex;
         this._updatePageActiveState();
 
@@ -528,44 +531,106 @@ const launchpadGridMethods = {
         });
     },
 
-    _handleWheel(e) {
-        if (
-            this._state.isDestroyed ||
-            !this._state.isOpen ||
-            this._dragState.isDragging ||
-            this._state.isSearching
-        )
-            return;
+    _clearSwipePageStyles() {
+        const pagesContainer = this._dom?.pagesContainer;
+        if (!pagesContainer) return;
+        pagesContainer.classList.remove('swiping');
+        pagesContainer.querySelectorAll('.launchpad-page').forEach((pageEl) => {
+            if (pageEl instanceof HTMLElement) {
+                pageEl.style.removeProperty('opacity');
+                pageEl.style.removeProperty('transform');
+            }
+        });
+    },
 
-        const pageCount = store.getPageCount();
-        if (pageCount <= 1) return;
+    _ensureTrackpadPager() {
+        if (this._trackpadPager) return this._trackpadPager;
 
-        const absX = Math.abs(e.deltaX);
-        const absY = Math.abs(e.deltaY);
-
-        const isHorizontalSwipe = absX >= absY && absX >= this._config.TRACKPAD_SWIPE_THRESHOLD;
-        const isVerticalScroll = absY > absX && absY >= this._config.WHEEL_THRESHOLD;
-
-        if (!isHorizontalSwipe && !isVerticalScroll) return;
-
-        e.preventDefault();
-
-        this._timers.clearTimeout('gestureEnd');
-        this._timers.setTimeout(
-            'gestureEnd',
-            () => {
-                this._gestureState.hasTriggered = false;
+        this._trackpadPager = createTrackpadPager({
+            getPageCount: () => store.getPageCount(),
+            getCurrentPage: () => this._state.currentPage,
+            getPageWidth: () =>
+                this._dom.pagesWrapper?.clientWidth ||
+                this._dom.pagesContainer?.clientWidth ||
+                window.innerWidth ||
+                900,
+            isEnabled: () =>
+                !this._state.isDestroyed &&
+                this._state.isOpen &&
+                !this._dragState?.isDragging &&
+                !this._state.isSearching &&
+                !this._state.openFolderId,
+            onTrackStart: () => {
+                this._timers.clearTimeout('pageAnimation');
+                this._timers.cancelAnimationFrame('pageTransitionRestore');
+                this._timers.cancelAnimationFrame('pageWrapStart');
+                this._removePageWrapClone();
+                this._dom.pagesContainer?.classList.remove('animating', 'jumping', 'looping');
+                this._dom.pagesContainer?.classList.add('swiping');
             },
-            this._config.GESTURE_END_TIMEOUT
-        );
+            onRenderOffset: (offsetPx, pageWidth, { activeIndex }) => {
+                const pagesContainer = this._dom.pagesContainer;
+                if (!pagesContainer) return;
 
-        if (this._gestureState.hasTriggered) return;
+                pagesContainer.classList.remove('jumping', 'animating', 'looping');
+                pagesContainer.classList.add('swiping');
+                if (pagesContainer.style.transition) {
+                    pagesContainer.style.removeProperty('transition');
+                }
 
-        this._gestureState.hasTriggered = true;
+                const safeWidth = Math.max(1, pageWidth);
+                const pageFloat = offsetPx / safeWidth;
+                pagesContainer.style.transform = `translate3d(${-pageFloat * 100}%, 0, 0)`;
 
-        const direction = isHorizontalSwipe ? (e.deltaX > 0 ? 1 : -1) : e.deltaY > 0 ? 1 : -1;
+                if (pagesContainer.classList.contains('paginated')) {
+                    const pages = pagesContainer.querySelectorAll(
+                        '.launchpad-page:not(.wrap-clone)'
+                    );
+                    pages.forEach((pageEl, idx) => {
+                        if (!(pageEl instanceof HTMLElement)) return;
+                        const distance = Math.min(1, Math.abs(pageFloat - idx));
+                        const opacity = 1 - distance * (1 - 0.92);
+                        const scale = 1 - distance * (1 - 0.985);
+                        pageEl.style.opacity = opacity.toFixed(4);
+                        pageEl.style.transform = `scale(${scale.toFixed(4)})`;
+                    });
+                }
 
-        this._goToPage(this._state.currentPage + direction);
+                if (this._dom.indicator) {
+                    const dots = this._dom.indicator.querySelectorAll('.page-dot');
+                    dots.forEach((dot, idx) => {
+                        dot.classList.toggle('active', idx === activeIndex);
+                    });
+                }
+            },
+            onCommitPage: (targetPage) => {
+                this._state.currentPage = targetPage;
+                this._updatePageActiveState();
+                this._updateIndicator();
+            },
+            onSettleComplete: (page) => {
+                const pagesContainer = this._dom.pagesContainer;
+                if (!pagesContainer) return;
+                this._state.currentPage = page;
+                this._updatePageActiveState();
+                this._updateIndicator();
+                pagesContainer.classList.remove('swiping');
+                this._setPageTransform(-page * 100, { animate: false });
+                pagesContainer.querySelectorAll('.launchpad-page').forEach((pageEl) => {
+                    if (pageEl instanceof HTMLElement) {
+                        pageEl.style.removeProperty('opacity');
+                        pageEl.style.removeProperty('transform');
+                    }
+                });
+            }
+        });
+
+        return this._trackpadPager;
+    },
+
+    _handleWheel(e) {
+        if (this._state.isDestroyed || !this._state.isOpen) return;
+        this._ensureTrackpadPager().handleWheel(e);
     },
 
     _handleTouchStart(e) {

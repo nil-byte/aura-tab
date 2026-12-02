@@ -1,5 +1,6 @@
 import { store } from './store.js';
 import { t } from '../../platform/i18n.js';
+import { createTrackpadPager } from './trackpad-pager.js';
 import {
     createItemElement as createLaunchpadItem,
     createIconElement,
@@ -9,9 +10,6 @@ import {
 const FOLDER_ROWS_PER_PAGE = 3;
 const FOLDER_COL_MIN = 3;
 const FOLDER_COL_MAX = 5;
-const FOLDER_WHEEL_THRESHOLD = 80;
-const FOLDER_TRACKPAD_SWIPE_THRESHOLD = 15;
-const FOLDER_GESTURE_END_TIMEOUT = 150;
 
 /**
  * Compute folder grid columns proportionally from the main launchpad grid.
@@ -316,49 +314,73 @@ export const LAUNCHPAD_FOLDER_DOM_METHODS = {
         return content;
     },
 
-    /**
-     * Handle wheel/trackpad events for folder page navigation
-     * Mirrors launchpad _handleWheel behavior
-     */
-    _handleFolderWheel(e, overlay) {
-        if (this._state.isDestroyed) return;
-
-        const pages = overlay.querySelectorAll('.launchpad-folder-content');
-        if (pages.length <= 1) return;
-
-        const absX = Math.abs(e.deltaX);
-        const absY = Math.abs(e.deltaY);
-
-        const isHorizontalSwipe = absX >= absY && absX >= FOLDER_TRACKPAD_SWIPE_THRESHOLD;
-        const isVerticalScroll = absY > absX && absY >= FOLDER_WHEEL_THRESHOLD;
-
-        if (!isHorizontalSwipe && !isVerticalScroll) return;
-
-        e.preventDefault();
-        e.stopPropagation();
-
-        if (!this._folderWheelState) {
-            this._folderWheelState = { hasTriggered: false };
+    _ensureFolderTrackpadPager(overlay) {
+        if (this._folderTrackpadPager && this._folderTrackpadPagerOverlay === overlay) {
+            return this._folderTrackpadPager;
         }
-
-        this._timers.clearTimeout('folderGestureEnd');
-        this._timers.setTimeout(
-            'folderGestureEnd',
-            () => {
-                if (this._folderWheelState) {
-                    this._folderWheelState.hasTriggered = false;
+        this._folderTrackpadPager?.destroy?.();
+        this._folderTrackpadPagerOverlay = overlay;
+        this._folderTrackpadPager = createTrackpadPager({
+            getPageCount: () => overlay.querySelectorAll('.launchpad-folder-content').length,
+            getCurrentPage: () => this._state.folderCurrentPage || 0,
+            getPageWidth: () =>
+                overlay.querySelector('.launchpad-folder-pages-wrapper')?.clientWidth || 420,
+            isEnabled: () =>
+                !this._state.isDestroyed &&
+                Boolean(overlay?.isConnected) &&
+                this._state.openFolderId === overlay.dataset.folderId &&
+                !(this._isFolderDragActive && this._isFolderDragActive(overlay.dataset.folderId)),
+            stopPropagation: true,
+            onTrackStart: () => {
+                const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
+                pagesContainer?.classList.add('swiping');
+            },
+            onRenderOffset: (offsetPx, pageWidth, { activeIndex }) => {
+                const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
+                if (!(pagesContainer instanceof HTMLElement)) return;
+                pagesContainer.classList.add('swiping');
+                const safeWidth = Math.max(1, pageWidth);
+                pagesContainer.style.transform = `translate3d(${-(offsetPx / safeWidth) * 100}%, 0, 0)`;
+                const dots = overlay.querySelectorAll('.launchpad-folder-dot');
+                for (const dot of dots) {
+                    if (dot instanceof HTMLElement) {
+                        dot.classList.toggle('active', Number(dot.dataset.page) === activeIndex);
+                    }
                 }
             },
-            FOLDER_GESTURE_END_TIMEOUT
-        );
+            onCommitPage: (targetPage) => {
+                this._state.folderCurrentPage = targetPage;
+                const dots = overlay.querySelectorAll('.launchpad-folder-dot');
+                for (const dot of dots) {
+                    if (dot instanceof HTMLElement) {
+                        dot.classList.toggle('active', Number(dot.dataset.page) === targetPage);
+                    }
+                }
+            },
+            onSettleComplete: (page) => {
+                const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
+                if (!(pagesContainer instanceof HTMLElement)) return;
+                this._state.folderCurrentPage = page;
+                pagesContainer.style.transform = `translate3d(${-page * 100}%, 0, 0)`;
+                void pagesContainer.offsetWidth;
+                pagesContainer.classList.remove('swiping');
+                const dots = overlay.querySelectorAll('.launchpad-folder-dot');
+                for (const dot of dots) {
+                    if (dot instanceof HTMLElement) {
+                        dot.classList.toggle('active', Number(dot.dataset.page) === page);
+                    }
+                }
+            }
+        });
+        return this._folderTrackpadPager;
+    },
 
-        if (this._folderWheelState.hasTriggered) return;
-
-        this._folderWheelState.hasTriggered = true;
-
-        const direction = isHorizontalSwipe ? (e.deltaX > 0 ? 1 : -1) : e.deltaY > 0 ? 1 : -1;
-
-        this._goToFolderPage(overlay, (this._state.folderCurrentPage || 0) + direction);
+    /**
+     * Handle wheel/trackpad events for folder page navigation
+     */
+    _handleFolderWheel(e, overlay) {
+        if (this._state.isDestroyed || !overlay) return;
+        this._ensureFolderTrackpadPager(overlay).handleWheel(e);
     },
 
     /**
@@ -372,18 +394,22 @@ export const LAUNCHPAD_FOLDER_DOM_METHODS = {
         if (totalPages <= 1) return;
 
         const clamped = Math.max(0, Math.min(pageIndex, totalPages - 1));
+        this._folderTrackpadPager?.syncToPage?.(clamped);
         if (clamped === this._state.folderCurrentPage) return;
 
         this._state.folderCurrentPage = clamped;
 
         const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
-        if (pagesContainer) {
-            pagesContainer.style.transform = `translateX(-${clamped * 100}%)`;
+        if (pagesContainer instanceof HTMLElement) {
+            pagesContainer.classList.remove('swiping');
+            pagesContainer.style.transform = `translate3d(-${clamped * 100}%, 0, 0)`;
         }
 
         const dots = overlay.querySelectorAll('.launchpad-folder-dot');
         for (const dot of dots) {
-            dot.classList.toggle('active', Number(dot.dataset.page) === clamped);
+            if (dot instanceof HTMLElement) {
+                dot.classList.toggle('active', Number(dot.dataset.page) === clamped);
+            }
         }
     },
 

@@ -5,6 +5,7 @@
     background: transparent;
     isolation: isolate;
     overflow: hidden;
+    overscroll-behavior-x: contain;
     z-index: var(--z-launchpad);
     opacity: 0;
     visibility: hidden;
@@ -70,6 +71,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    overscroll-behavior-x: contain;
     padding: var(--space-6) var(--space-6) var(--space-4);
     transform: scale(var(--scale-overlay-initial));
     opacity: 0;
@@ -157,6 +159,7 @@
 
     overflow-x: hidden;
     overflow-y: visible;
+    overscroll-behavior-x: contain;
     flex: 1;
     display: flex;
     align-items: center;
@@ -183,8 +186,14 @@
 }
 
 .launchpad-pages.jumping,
-.launchpad-pages.jumping .launchpad-page {
+.launchpad-pages.jumping .launchpad-page,
+.launchpad-pages.swiping,
+.launchpad-pages.swiping .launchpad-page {
     transition: none !important;
+}
+
+.launchpad-pages.swiping {
+    will-change: transform;
 }
 
 body.launchpad-dragging .launchpad-pages {
@@ -633,6 +642,7 @@ body.launchpad-dragging .launchpad-pages {
     display: flex;
     align-items: center;
     justify-content: center;
+    overscroll-behavior-x: contain;
     background: rgba(0, 0, 0, 0.25);
     backdrop-filter: blur(12px);
 
@@ -722,12 +732,18 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-folder-pages-wrapper {
     overflow: hidden;
+    overscroll-behavior-x: contain;
     position: relative;
 }
 
 .launchpad-folder-pages {
     display: flex;
     transition: transform var(--duration-normal) var(--ease-spring);
+}
+
+.launchpad-folder-pages.swiping {
+    transition: none !important;
+    will-change: transform;
 }
 
 .launchpad-folder-pages > .launchpad-folder-content {

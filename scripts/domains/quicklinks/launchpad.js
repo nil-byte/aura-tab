@@ -209,6 +209,9 @@ class Launchpad {
         this._gestureState = {
             hasTriggered: false
         };
+        this._trackpadPager = null;
+        this._folderTrackpadPager = null;
+        this._folderTrackpadPagerOverlay = null;
 
         this._swipeState = { startX: 0, startY: 0 };
         this._lastPointerPosition = { x: 0, y: 0 };
@@ -309,6 +312,11 @@ class Launchpad {
         this._dragState.destroy();
         this._gridSortableManager.destroy();
         this._folderSortableManager.destroy();
+        this._trackpadPager?.destroy();
+        this._trackpadPager = null;
+        this._folderTrackpadPager?.destroy();
+        this._folderTrackpadPager = null;
+        this._folderTrackpadPagerOverlay = null;
 
         this._timers.destroy();
         this._events.destroy();
@@ -573,6 +581,11 @@ class Launchpad {
 
         this._gridSortableManager.destroyAll();
         this._folderSortableManager.destroyAll();
+        this._trackpadPager?.destroy();
+        this._trackpadPager = null;
+        this._folderTrackpadPager?.destroy();
+        this._folderTrackpadPager = null;
+        this._folderTrackpadPagerOverlay = null;
         this._resetVisualState();
 
         // Remove any open folder overlay DOM
@@ -645,7 +658,7 @@ class Launchpad {
         this._state.currentPage = 0;
         if (this._dom.pagesContainer) {
             this._dom.pagesContainer.style.transform = 'translate3d(0%, 0, 0)';
-            this._dom.pagesContainer.classList.remove('animating', 'jumping', 'looping');
+            this._dom.pagesContainer.classList.remove('animating', 'jumping', 'looping', 'swiping');
             this._dom.pagesContainer.replaceChildren();
         }
     }
