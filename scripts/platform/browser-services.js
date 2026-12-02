@@ -869,7 +869,7 @@ export const browserServices = Object.freeze({
             return addExtensionListener(api.runtime?.onStartup, listener);
         },
         getUrl(path = '') {
-            return api.runtime.getURL(path);
+            return api.runtime?.getURL?.(path) || '';
         },
         getManifest() {
             return api.runtime.getManifest?.() || {};
@@ -884,6 +884,14 @@ export const browserServices = Object.freeze({
     tabs: Object.freeze({
         async create(details) {
             return api.tabs.create(details);
+        }
+    }),
+    bookmarks: Object.freeze({
+        async getTree() {
+            if (typeof api.bookmarks?.getTree !== 'function') {
+                throw new Error('Bookmarks API unavailable');
+            }
+            return api.bookmarks.getTree();
         }
     }),
     alarms: Object.freeze({

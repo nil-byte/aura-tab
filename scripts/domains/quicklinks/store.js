@@ -931,7 +931,7 @@ class Store {
     const committed = await this._enqueueWrite(async () => {
       return this._commit({
         apply: ({ items, dockPins, tags }) => {
-          let nextItems = Array.isArray(items) ? items.slice() : [];
+          const nextItems = Array.isArray(items) ? items.slice() : [];
           for (const sysId of missing) {
             if (!nextItems.includes(sysId)) nextItems.unshift(sysId);
           }
@@ -1274,7 +1274,7 @@ class Store {
       return this._commit({
         itemsToSet: { [item._id]: item },
         apply: ({ items, dockPins, tags }) => {
-          let nextItems = items.filter((entry) => entry !== item._id);
+          const nextItems = items.filter((entry) => entry !== item._id);
           let insertPosition = nextItems.length;
           if (pageIndex !== null) {
             const pageSize =
@@ -1683,7 +1683,7 @@ class Store {
     if (!id) return false;
     if (this._isSystemItemId(id)) return false;
     const position = this.getItemPosition(id); // May be null
-    let removed = this.getItem(id);
+    const removed = this.getItem(id);
     const wasPinned = this.isPinned(id);
     const existedInPages = Boolean(position);
     if (!removed && !wasPinned && !existedInPages) return false;
@@ -2023,7 +2023,7 @@ class Store {
         apply: ({ items, dockPins, tags }) => {
           const childSet = new Set(validChildIds);
           // Remove children from top-level _items
-          let nextItems = items.filter((entry) => !childSet.has(entry));
+          const nextItems = items.filter((entry) => !childSet.has(entry));
 
           // Determine insertion position (same logic as addItem)
           let insertPosition = nextItems.length;
@@ -2210,7 +2210,7 @@ class Store {
         itemIdsToRemove: [folderId],
         apply: ({ items, dockPins, tags }) => {
           const folderIdx = items.indexOf(folderId);
-          let nextItems = items.filter((entry) => entry !== folderId);
+          const nextItems = items.filter((entry) => entry !== folderId);
           // Insert released children where the folder was
           const insertAt =
             folderIdx >= 0
@@ -2338,7 +2338,7 @@ const CHROME_PERSISTENCE = {
     return null;
   },
   async _getActiveChunkSetMeta() {
-    const activeData = await chrome.storage.sync.get({
+    const activeData = await syncStorage.get({
       [CONFIG.ACTIVE_SET_KEY]: null,
     });
     const activeSetId =
@@ -2353,7 +2353,7 @@ const CHROME_PERSISTENCE = {
       };
     }
     const indexKey = this._chunkSetIndexKey(activeSetId);
-    const indexData = await chrome.storage.sync.get({ [indexKey]: [] });
+    const indexData = await syncStorage.get({ [indexKey]: [] });
     const rawChunkKeys = Array.isArray(indexData?.[indexKey])
       ? indexData[indexKey]
       : [];
@@ -2366,7 +2366,7 @@ const CHROME_PERSISTENCE = {
     if (!Array.isArray(keys) || keys.length === 0) return;
     const safe = keys.filter(Boolean);
     for (let i = 0; i < safe.length; i += batchSize) {
-      await chrome.storage.sync.remove(safe.slice(i, i + batchSize));
+      await syncStorage.remove(safe.slice(i, i + batchSize));
     }
   },
   async _readChunkedItemsMap() {
@@ -2383,7 +2383,7 @@ const CHROME_PERSISTENCE = {
     const defaultsForChunks = Object.fromEntries(
       meta.chunkKeys.map((key) => [key, {}]),
     );
-    const rawChunks = await chrome.storage.sync.get(defaultsForChunks);
+    const rawChunks = await syncStorage.get(defaultsForChunks);
     const chunksByKey = {};
     const itemsById = new Map();
     for (const key of meta.chunkKeys) {
@@ -2439,7 +2439,7 @@ const CHROME_PERSISTENCE = {
       const defaultsForChunks = Object.fromEntries(
         chunkKeys.map((key) => [key, {}]),
       );
-      const chunks = await chrome.storage.sync.get(defaultsForChunks);
+      const chunks = await syncStorage.get(defaultsForChunks);
       for (const key of chunkKeys) {
         const obj = chunks?.[key];
         if (!obj || typeof obj !== "object") continue;
@@ -2486,7 +2486,7 @@ const CHROME_PERSISTENCE = {
       if (!Number.isFinite(quotaBytes) || quotaBytes <= 0) {
         return { ok: true };
       }
-      const currentAll = await chrome.storage.sync.get(null);
+      const currentAll = await syncStorage.get(null);
       const currentBytes = this._estimateSize(currentAll);
       if (currentBytes >= quotaBytes) {
         return {
@@ -2495,7 +2495,7 @@ const CHROME_PERSISTENCE = {
           errorMessage: `sync quota exceeded (${currentBytes}/${quotaBytes})`,
         };
       }
-      const base = await chrome.storage.sync.get({
+      const base = await syncStorage.get({
         quicklinksItems: [],
         quicklinksDockPins: [],
         quicklinksTags: [],
@@ -2571,7 +2571,7 @@ const CHROME_PERSISTENCE = {
     }
   },
   async _collectObsoleteStorageKeys(activeSetId, extraKeys = []) {
-    const all = await chrome.storage.sync.get(null);
+    const all = await syncStorage.get(null);
     const obsolete = new Set(extraKeys.filter(Boolean));
     for (const key of Object.keys(all)) {
       const setId = this._extractChunkSetId(key);
@@ -2608,7 +2608,7 @@ const CHROME_PERSISTENCE = {
   }) {
     this._assertNotDestroyed();
     try {
-      const base = await chrome.storage.sync.get({
+      const base = await syncStorage.get({
         quicklinksItems: [],
         quicklinksDockPins: [],
         quicklinksTags: [],
@@ -2663,7 +2663,7 @@ const CHROME_PERSISTENCE = {
         }
       }
       if (!hasItemChanges) {
-        await chrome.storage.sync.set(updates);
+        await syncStorage.set(updates);
         return { items: nextItems, dockPins: nextDockPins, tags: nextTags };
       }
       const {
@@ -2690,7 +2690,7 @@ const CHROME_PERSISTENCE = {
       if (Object.keys(stagedChunkData).length > 0) {
         await setStorageInChunks("sync", stagedChunkData);
       }
-      await chrome.storage.sync.set({
+      await syncStorage.set({
         ...updates,
         [CONFIG.ACTIVE_SET_KEY]: nextSetId,
       });
@@ -2736,7 +2736,7 @@ const CHROME_PERSISTENCE = {
     const defaultItems = [PHOTOS_ITEM_ID, SETTINGS_ITEM_ID];
     const setId = this._generateChunkSetId();
     const indexKey = this._chunkSetIndexKey(setId);
-    await chrome.storage.sync.set({
+    await syncStorage.set({
       storageVersion: CONFIG.STORAGE_VERSION,
       quicklinksItems: defaultItems,
       quicklinksDockPins: [],

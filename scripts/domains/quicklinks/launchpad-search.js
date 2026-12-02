@@ -123,7 +123,7 @@ const launchpadSearchMethods = {
             const tagsContainer = document.createElement('div');
             tagsContainer.className = 'launchpad-item-tags';
 
-            let sortedTags = [...item.tags];
+            const sortedTags = [...item.tags];
             if (keywords.length > 0) {
                 sortedTags.sort((a, b) => {
                     const aLower = a.toLowerCase();

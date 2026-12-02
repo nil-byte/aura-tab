@@ -728,7 +728,7 @@ class QuickLinksApp extends DisposableComponent {
     const existingTagsSnapshot = [...this.editState.tags];
     const existingTagsSet = new Set(existingTagsSnapshot);
 
-    let matches = availableTags
+    const matches = availableTags
       .filter((t) => !existingTagsSet.has(t))
       .filter((t) => t.toLowerCase().includes(query));
 

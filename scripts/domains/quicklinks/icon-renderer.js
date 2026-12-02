@@ -14,7 +14,7 @@ const DEFAULT_ICON_SIZE = 64;
 export function getTitleFromUrl(url) {
     try {
         const urlObj = new URL(url);
-        let hostname = urlObj.hostname.replace(/^www\./i, '');
+        const hostname = urlObj.hostname.replace(/^www\./i, '');
         return hostname.charAt(0).toUpperCase() + hostname.slice(1);
     } catch {
         return url || '';

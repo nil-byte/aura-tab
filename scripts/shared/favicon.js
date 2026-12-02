@@ -22,10 +22,11 @@ function getChromeFaviconApiUrl(pageUrl, { size = 64 } = {}) {
   if (!browserServices.capabilities?.offscreenFavicon) return "";
   const normalizedUrl = safeUrl(pageUrl);
   if (!normalizedUrl) return "";
-  if (typeof chrome === "undefined" || !chrome?.runtime?.getURL) return "";
+  const faviconEndpoint = browserServices.runtime?.getUrl?.("/_favicon/");
+  if (!faviconEndpoint) return "";
   const px = String(Number(size) || 64);
   try {
-    const url = new URL(chrome.runtime.getURL("/_favicon/"));
+    const url = new URL(faviconEndpoint);
     url.searchParams.set("pageUrl", normalizedUrl);
     url.searchParams.set("size", px);
     return url.toString();

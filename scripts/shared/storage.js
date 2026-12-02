@@ -1,6 +1,7 @@
 /**
- * IDB + chrome.storage helpers
+ * IDB + extension storage helpers
  */
+import { browserServices } from '../platform/browser-services.js';
 
 export async function idbRequest(db, storeName, mode, operation) {
     return new Promise((resolve, reject) => {
@@ -110,7 +111,7 @@ function estimatePayloadBytes(payload) {
 }
 
 export async function setStorageInChunks(area, data, maxKeysOrOptions = 80) {
-    const api = area === 'local' ? chrome.storage.local : chrome.storage.sync;
+    const api = area === 'local' ? browserServices.storage.local : browserServices.storage.sync;
     const entries = Object.entries(data);
     if (entries.length === 0) return;
 

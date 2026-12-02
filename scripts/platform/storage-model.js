@@ -407,7 +407,7 @@ export function applyLegacySyncPatch(rawDocs, patch) {
   };
   let appSettings = normalizeAppSettings(nextDocs[SYNC_DOC_KEYS.appSettings]);
   let cloudConfig = normalizeCloudConfig(nextDocs[SYNC_DOC_KEYS.cloudConfig]);
-  let quicklinksLayout = normalizeQuicklinksLayout(
+  const quicklinksLayout = normalizeQuicklinksLayout(
     nextDocs[SYNC_DOC_KEYS.quicklinksLayout],
   );
 
@@ -492,14 +492,14 @@ export function applyLegacyLocalPatch(rawDocs, patch) {
     ...getDefaultLocalDocs(),
     ...cloneJsonish(rawDocs),
   };
-  let deviceState = normalizeDeviceState(nextDocs[LOCAL_DOC_KEYS.deviceState]);
-  let localMediaState = normalizeLocalMediaState(
+  const deviceState = normalizeDeviceState(nextDocs[LOCAL_DOC_KEYS.deviceState]);
+  const localMediaState = normalizeLocalMediaState(
     nextDocs[LOCAL_DOC_KEYS.localMediaState],
   );
-  let transientQueues = normalizeTransientQueues(
+  const transientQueues = normalizeTransientQueues(
     nextDocs[LOCAL_DOC_KEYS.transientQueues],
   );
-  let passthrough = {};
+  const passthrough = {};
 
   for (const [key, value] of Object.entries(patch || {})) {
     switch (key) {

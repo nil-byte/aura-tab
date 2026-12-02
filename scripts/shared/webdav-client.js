@@ -178,7 +178,7 @@ export class WebDAVClient {
             return 'AuraTabBackups';
         }
 
-        let sanitized = dir
+        const sanitized = dir
             .replace(/\.\./g, '')      // remove ..
             .replace(/^\/+|\/+$/g, '') // remove leading and trailing slashes
             .replace(/[<>:"|?*]/g, '') // remove illegal characters

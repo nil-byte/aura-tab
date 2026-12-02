@@ -1,6 +1,7 @@
 
 import { store } from '../quicklinks/store.js';
 import { t } from '../../platform/i18n.js';
+import { browserServices } from '../../platform/browser-services.js';
 import { normalizeUrlForDeduplication } from '../../shared/text.js';
 
 const CONFIG = {
@@ -37,7 +38,7 @@ class BookmarkImporter {
             store.getAllItems().map(item => this._normalizeUrl(item.url))
         );
 
-        const tree = await chrome.bookmarks.getTree();
+        const tree = await browserServices.bookmarks.getTree();
 
         this._parseNode(tree[0], null, 0);
 
