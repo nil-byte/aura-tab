@@ -1,12 +1,12 @@
 .quicklinks-container {
 
     --ql-icon-size: var(--ql-base-size-medium);
-    --ql-font-size: 13px;
-    --ql-tooltip-pad-y: 6px;
-    --ql-tooltip-pad-x: 14px;
-    --ql-tooltip-caret-w: 14px;
-    --ql-tooltip-caret-h: 8px;
-    --ql-tooltip-offset: 14px;
+    --ql-font-size: 15px;
+    --ql-tooltip-pad-y: 9px;
+    --ql-tooltip-pad-x: 21px;
+    --ql-tooltip-caret-w: 28px;
+    --ql-tooltip-caret-h: 9px;
+    --ql-tooltip-offset: 16px;
 
     --ql-gap: calc(var(--ql-icon-size) * var(--ql-gap-ratio));
     --ql-icon-radius: calc(var(--ql-icon-size) * var(--ql-radius-ratio));
@@ -92,6 +92,13 @@
     filter: drop-shadow(0 -0.5px 0 var(--glass-tooltip-border));
 }
 
+.quicklinks-container[data-position="top"] .quicklink-title-shadow,
+.quicklinks-container[data-position="top"] .quicklink-title-backdrop,
+.quicklinks-container[data-position="top"] .quicklink-title-rim {
+    top: calc(-1 * var(--ql-tooltip-caret-h));
+    bottom: 0;
+}
+
 @media (hover: hover) and (pointer: fine) {
     .quicklinks-container[data-position="top"] .quicklink-item:hover .quicklink-title {
         transform: translateX(-50%) translateY(0) scale(1);
@@ -175,6 +182,7 @@
     --dock-glass-bg: rgba(255, 255, 255, 0.18);
     --dock-glass-shadow: rgba(0, 0, 0, 0.28);
     --dock-glass-border: rgba(255, 255, 255, 0.28);
+    --glass-tooltip-bg: var(--glass-tooltip-bg-light-backdrop);
 }
 
 .quicklinks-container[data-backdrop-tone="dark"] {
@@ -251,22 +259,22 @@
 
 .quicklinks-container[data-style="large"] {
     --ql-icon-size: var(--ql-base-size-large);
-    --ql-font-size: 14px;
-    --ql-tooltip-pad-y: 7px;
-    --ql-tooltip-pad-x: 16px;
-    --ql-tooltip-caret-w: 16px;
-    --ql-tooltip-caret-h: 9px;
-    --ql-tooltip-offset: 16px;
+    --ql-font-size: 16px;
+    --ql-tooltip-pad-y: 10px;
+    --ql-tooltip-pad-x: 24px;
+    --ql-tooltip-caret-w: 32px;
+    --ql-tooltip-caret-h: 10px;
+    --ql-tooltip-offset: 18px;
 }
 
 .quicklinks-container[data-style="small"] {
     --ql-icon-size: var(--ql-base-size-small);
-    --ql-font-size: 12px;
-    --ql-tooltip-pad-y: 5px;
-    --ql-tooltip-pad-x: 11px;
-    --ql-tooltip-caret-w: 12px;
-    --ql-tooltip-caret-h: 7px;
-    --ql-tooltip-offset: 12px;
+    --ql-font-size: 13px;
+    --ql-tooltip-pad-y: 7px;
+    --ql-tooltip-pad-x: 16px;
+    --ql-tooltip-caret-w: 24px;
+    --ql-tooltip-caret-h: 8px;
+    --ql-tooltip-offset: 14px;
 }
 
 .quicklinks-list {
@@ -374,12 +382,15 @@
     left: 50%;
     transform: translateX(-50%) translateY(4px) scale(0.96);
     transform-origin: bottom center;
+    min-width: calc(var(--ql-tooltip-caret-w) + 28px);
     padding: var(--ql-tooltip-pad-y) var(--ql-tooltip-pad-x);
-    font-size: var(--ql-font-size, 13px);
+    font-size: var(--ql-font-size, 15px);
     font-weight: var(--font-medium);
-    line-height: 1.35;
-    letter-spacing: 0.01em;
+    line-height: 1.3;
+    letter-spacing: 0.005em;
+    text-align: center;
     color: var(--text-primary);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
 
     background: var(--glass-tooltip-bg);
     border: 0.5px solid var(--glass-tooltip-border);
@@ -399,6 +410,64 @@
         0 1px 3px rgba(0, 0, 0, 0.2),
         inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
     z-index: var(--z-tooltip);
+}
+
+.quicklink-title[data-bubble-ready="true"] {
+    background: transparent;
+    border-color: transparent;
+    backdrop-filter: none;
+    box-shadow: none;
+}
+
+.quicklink-title[data-bubble-ready="true"]::before,
+.quicklink-title[data-bubble-ready="true"]::after {
+    display: none;
+}
+
+.quicklink-title-text {
+    position: relative;
+    z-index: 3;
+    display: inline-block;
+}
+
+.quicklink-title-shadow,
+.quicklink-title-backdrop,
+.quicklink-title-rim {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: calc(-1 * var(--ql-tooltip-caret-h));
+    width: 100%;
+    height: calc(100% + var(--ql-tooltip-caret-h));
+    pointer-events: none;
+}
+
+.quicklink-title-shadow {
+    z-index: 0;
+    overflow: visible;
+    filter:
+        drop-shadow(0 8px 20px rgba(0, 0, 0, 0.34))
+        drop-shadow(0 2px 5px rgba(0, 0, 0, 0.22));
+}
+
+.quicklink-title-backdrop {
+    z-index: 1;
+    background: linear-gradient(
+        180deg,
+        rgba(46, 46, 52, 0.32) 0%,
+        var(--glass-tooltip-bg) 100%
+    );
+    backdrop-filter: blur(16px) saturate(175%) brightness(1.04);
+    mask-image: var(--ql-tooltip-mask);
+    mask-size: 100% 100%;
+    mask-repeat: no-repeat;
+    mask-position: center;
+}
+
+.quicklink-title-rim {
+    z-index: 2;
+    overflow: visible;
 }
 
 .quicklink-title::before {
@@ -792,6 +861,11 @@
     }
 
     .quicklink-title::after {
+        background: rgba(28, 30, 36, 0.96);
+    }
+
+    .quicklink-title-backdrop {
+        backdrop-filter: none;
         background: rgba(28, 30, 36, 0.96);
     }
 }

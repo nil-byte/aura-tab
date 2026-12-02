@@ -166,7 +166,13 @@ export function updateItemIcon(el, item, classPrefix) {
  */
 export function updateItemTitle(el, item, classPrefix) {
     const titleEl = el.querySelector(`.${classPrefix}-title`);
-    if (titleEl) {
-        titleEl.textContent = item.title || getTitleFromUrl(item.url || '');
+    if (!titleEl) return;
+    const nextTitle = item.title || getTitleFromUrl(item.url || '');
+    const textEl = titleEl.querySelector(`.${classPrefix}-title-text`);
+    if (textEl) {
+        textEl.textContent = nextTitle;
+        delete titleEl.dataset.bubbleKey;
+        return;
     }
+    titleEl.textContent = nextTitle;
 }

@@ -1,4 +1,5 @@
 import { createSvelteSpring } from '../../shared/animation.js';
+import { syncDockTooltipBubble } from './dock-tooltip-shape.js';
 
 const MAGNIFIER_DEFAULTS = {
     maxScale: 1.35,
@@ -108,7 +109,11 @@ export const DOCK_MAGNIFIER_METHODS = {
             });
         };
         this._events.add(this.container, 'mouseenter', () => {
-            if (this.isDestroyed || this.container?.classList.contains('magnify-off')) return;
+            if (this.isDestroyed) return;
+            this._timers.requestAnimationFrame('tooltipBubbleWarm', () => {
+                this._syncAllTooltipBubbles();
+            });
+            if (this.container?.classList.contains('magnify-off')) return;
             if (this.container?.dataset.position === 'top') return;
             cancelPendingLeave();
             this._magnifierCleanupAfterSettle = false;
@@ -116,8 +121,17 @@ export const DOCK_MAGNIFIER_METHODS = {
         });
         this._events.add(this.container, 'mouseover', (e) => {
             if (this.isDestroyed || !this.container) return;
-            if (e.target?.closest?.('.quicklink-item')) {
+            const itemEl = e.target?.closest?.('.quicklink-item');
+            if (itemEl) {
+                this._syncTooltipBubbleForItem(itemEl);
                 scheduleTooltipWarmup();
+            }
+        });
+        this._events.add(this.container, 'focusin', (e) => {
+            if (this.isDestroyed || !this.container) return;
+            const itemEl = e.target?.closest?.('.quicklink-item');
+            if (itemEl) {
+                this._syncTooltipBubbleForItem(itemEl);
             }
         });
         this._events.add(this.container, 'mousemove', handlePointerMove);
@@ -458,6 +472,7 @@ export const DOCK_MAGNIFIER_METHODS = {
         this._timers.cancelAnimationFrame('magnifierMeasure');
         this._timers.cancelAnimationFrame('magnifierAfterDrag');
         this._timers.cancelAnimationFrame('magnifierAnchorRefresh');
+        this._timers.cancelAnimationFrame('tooltipBubbleWarm');
         this._timers.clearTimeout('magnifierLeaveDelay');
         this._timers.clearTimeout('tooltipWarmup');
         this._timers.clearTimeout('tooltipCooldown');
@@ -472,6 +487,25 @@ export const DOCK_MAGNIFIER_METHODS = {
         this._magnifierParams = null;
         this._magnifierWidthInterpolator = null;
         this._timers.requestAnimationFrame('glassSync', () => this._syncGlass());
+    },
+
+    _syncTooltipBubbleForItem(itemEl) {
+        if (this.isDestroyed || !(itemEl instanceof HTMLElement)) return;
+        const titleEl = itemEl.querySelector('.quicklink-title');
+        if (!(titleEl instanceof HTMLElement)) return;
+        const direction = this.container?.dataset.position === 'top' ? 'up' : 'down';
+        syncDockTooltipBubble(titleEl, { direction });
+    },
+
+    _syncAllTooltipBubbles() {
+        if (this.isDestroyed || !this.list) return;
+        const direction = this.container?.dataset.position === 'top' ? 'up' : 'down';
+        for (const itemEl of this.list.querySelectorAll('.quicklink-item')) {
+            const titleEl = itemEl.querySelector('.quicklink-title');
+            if (titleEl instanceof HTMLElement) {
+                syncDockTooltipBubble(titleEl, { direction });
+            }
+        }
     },
 
     _clearMagnifierInlineOverrides() {

@@ -130,6 +130,87 @@ describe('Dock & Launchpad polish', () => {
 
             dock.destroy?.();
         });
+
+        it('builds closed seamless tooltip silhouette paths and caches live glass layers cleanly', async () => {
+            const { buildTooltipBubblePath, syncDockTooltipBubble } = await import(
+                '../scripts/domains/quicklinks/dock-tooltip-shape.js'
+            );
+            const { updateItemTitle } = await import(
+                '../scripts/domains/quicklinks/icon-renderer.js'
+            );
+
+            const downPath = buildTooltipBubblePath({
+                width: 96,
+                height: 38,
+                tailWidth: 28,
+                tailHeight: 9,
+                direction: 'down'
+            });
+            expect(downPath).toMatch(/^M .+ Z$/);
+            expect(downPath).toContain('A ');
+            expect(downPath).toContain('C ');
+
+            const upPath = buildTooltipBubblePath({
+                width: 96,
+                height: 38,
+                tailWidth: 28,
+                tailHeight: 9,
+                direction: 'up'
+            });
+            expect(upPath).toMatch(/^M .+ Z$/);
+            expect(upPath).not.toBe(downPath);
+
+            // Narrow width clamps shoulder cleanly to flat bottom without throwing or breaking path
+            const narrowPath = buildTooltipBubblePath({
+                width: 44,
+                height: 38,
+                tailWidth: 28,
+                tailHeight: 9,
+                direction: 'down'
+            });
+            expect(narrowPath).toMatch(/^M .+ Z$/);
+
+            const itemEl = document.createElement('li');
+            itemEl.className = 'quicklink-item';
+            const titleEl = document.createElement('span');
+            titleEl.className = 'quicklink-title';
+            titleEl.textContent = 'Devin';
+            itemEl.appendChild(titleEl);
+            document.body.appendChild(itemEl);
+
+            Object.defineProperty(titleEl, 'offsetWidth', { configurable: true, value: 92 });
+            Object.defineProperty(titleEl, 'offsetHeight', { configurable: true, value: 38 });
+
+            const synced = syncDockTooltipBubble(titleEl, {
+                direction: 'down',
+                tailWidth: 28,
+                tailHeight: 9
+            });
+            expect(synced).toBe(true);
+            expect(titleEl.dataset.bubbleReady).toBe('true');
+            expect(titleEl.dataset.bubbleKey).toBe('92x38|28x9|down');
+            expect(titleEl.textContent).toBe('Devin');
+
+            const shadowSvg = titleEl.querySelector(':scope > .quicklink-title-shadow');
+            const backdropEl = titleEl.querySelector(':scope > .quicklink-title-backdrop');
+            const rimSvg = titleEl.querySelector(':scope > .quicklink-title-rim');
+            const textEl = titleEl.querySelector(':scope > .quicklink-title-text');
+            expect(shadowSvg).toBeTruthy();
+            expect(backdropEl).toBeTruthy();
+            expect(rimSvg).toBeTruthy();
+            expect(textEl?.textContent).toBe('Devin');
+            expect(backdropEl.style.getPropertyValue('--ql-tooltip-mask')).toContain('data:image/svg+xml,');
+
+            // Repeating sync with unchanged geometry should preserve exact child instances
+            expect(syncDockTooltipBubble(titleEl, { direction: 'down', tailWidth: 28, tailHeight: 9 })).toBe(true);
+            expect(titleEl.querySelector(':scope > .quicklink-title-rim')).toBe(rimSvg);
+
+            // updateItemTitle updates inner label text and invalidates bubbleKey without wiping layers
+            updateItemTitle(itemEl, { title: 'Raycast', url: 'https://raycast.com' }, 'quicklink');
+            expect(titleEl.textContent).toBe('Raycast');
+            expect(titleEl.querySelector(':scope > .quicklink-title-rim')).toBe(rimSvg);
+            expect(titleEl.dataset.bubbleKey).toBeUndefined();
+        });
     });
 
     describe('Launchpad search, indicators, and folder overlay', () => {
@@ -361,8 +442,11 @@ describe('Dock & Launchpad polish', () => {
             expect(contextMenuCss).toContain('prefers-reduced-transparency: reduce');
 
             const dockCss = fs.readFileSync(`${process.cwd()}/styles/domains/dock.css`, 'utf8');
-            expect(dockCss).toContain('--ql-tooltip-caret-w');
-            expect(dockCss).toContain('--ql-tooltip-caret-h');
+            expect(dockCss).toContain('--ql-tooltip-caret-w: 28px;');
+            expect(dockCss).toContain('--ql-tooltip-caret-h: 9px;');
+            expect(dockCss).toContain('--ql-font-size: 15px;');
+            expect(dockCss).toContain('.quicklink-title-backdrop');
+            expect(dockCss).toContain('mask-image: var(--ql-tooltip-mask);');
             expect(dockCss).toContain('clip-path: polygon(50% 0, 0 100%, 100% 100%)');
             expect(dockCss).toContain('@keyframes dock-bounce-top');
             expect(dockCss).toContain('.launchpad-btn:focus-visible');
