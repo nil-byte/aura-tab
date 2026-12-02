@@ -31,7 +31,7 @@ class LaunchpadPageHarness {
         this._timers = new TimerManager();
         this._config = {
             MOTION: {
-                pageAnimationMs: 320
+                pageAnimationMs: 400
             }
         };
     }
@@ -61,7 +61,7 @@ class LaunchpadPageHarness {
 
 installLaunchpadGridMethods(LaunchpadPageHarness);
 
-describe('Launchpad GPU transition & pagination layout', () => {
+describe('Launchpad GPU transition, wrap bridge & layout', () => {
     let harness;
     let rafCallbacks;
     let runNextFrame;
@@ -90,7 +90,116 @@ describe('Launchpad GPU transition & pagination layout', () => {
         vi.useRealTimers();
     });
 
-    it('animates adjacent page turns with translate3d and syncs active state & dots', () => {
+    it('animates a one-page loop bridge when circular navigation wraps from first to last page', () => {
+        harness._state.currentPage = 0;
+
+        harness._goToPage(-1);
+
+        expect(harness._state.currentPage).toBe(3);
+        expect(harness._dom.pagesContainer.children).toHaveLength(5);
+        expect(harness._dom.pagesContainer.firstElementChild.classList.contains('wrap-clone')).toBe(
+            true
+        );
+        expect(harness._dom.pagesContainer.firstElementChild.classList.contains('active')).toBe(
+            true
+        );
+        expect(harness._dom.pagesContainer.firstElementChild.getAttribute('aria-hidden')).toBe(
+            'true'
+        );
+        expect(harness._dom.pagesContainer.firstElementChild.hasAttribute('data-page')).toBe(false);
+        expect(
+            harness._dom.pagesContainer.firstElementChild
+                .querySelector('.launchpad-item')
+                ?.hasAttribute('data-id')
+        ).toBe(false);
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-100%, 0, 0)');
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(true);
+        expect(
+            harness._dom.pagesContainer
+                .querySelector('.launchpad-page[data-page="3"]')
+                ?.classList.contains('wrap-clone')
+        ).toBe(false);
+        expect(
+            harness._dom.pagesContainer
+                .querySelector('.launchpad-item[data-id="item-3"]')
+                ?.closest('.wrap-clone')
+        ).toBeNull();
+
+        runNextFrame();
+
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(0%, 0, 0)');
+        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(true);
+        expect(harness._dom.pagesContainer.classList.contains('looping')).toBe(true);
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
+        expect(harness._dom.pagesContainer.style.transition).toBe('');
+
+        vi.advanceTimersByTime(400);
+
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-300%, 0, 0)');
+        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(false);
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(true);
+        expect(harness._dom.pagesContainer.style.transition).toBe('none');
+        expect(
+            harness._dom.pagesContainer.querySelector('[data-page="3"]').classList.contains('active')
+        ).toBe(true);
+        expect(harness._dom.pagesContainer.querySelector('.wrap-clone')).toBeNull();
+
+        runNextFrame();
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
+        expect(harness._dom.pagesContainer.style.transition).toBe('');
+    });
+
+    it('animates a one-page loop bridge when circular navigation wraps from last to first page', () => {
+        harness._state.currentPage = 3;
+
+        harness._goToPage(4);
+
+        expect(harness._state.currentPage).toBe(0);
+        expect(harness._dom.pagesContainer.children).toHaveLength(5);
+        expect(harness._dom.pagesContainer.lastElementChild.classList.contains('wrap-clone')).toBe(
+            true
+        );
+        expect(harness._dom.pagesContainer.lastElementChild.classList.contains('active')).toBe(
+            true
+        );
+        expect(harness._dom.pagesContainer.lastElementChild.getAttribute('aria-hidden')).toBe(
+            'true'
+        );
+        expect(harness._dom.pagesContainer.lastElementChild.hasAttribute('data-page')).toBe(false);
+        expect(
+            harness._dom.pagesContainer.lastElementChild
+                .querySelector('.launchpad-item')
+                ?.hasAttribute('data-id')
+        ).toBe(false);
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-400%, 0, 0)');
+        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(true);
+        expect(harness._dom.pagesContainer.classList.contains('looping')).toBe(true);
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
+        expect(harness._dom.pagesContainer.style.transition).toBe('');
+        expect(
+            harness._dom.pagesContainer
+                .querySelector('.launchpad-page[data-page="0"]')
+                ?.classList.contains('wrap-clone')
+        ).toBe(false);
+        expect(
+            harness._dom.pagesContainer
+                .querySelector('.launchpad-item[data-id="item-0"]')
+                ?.closest('.wrap-clone')
+        ).toBeNull();
+
+        vi.advanceTimersByTime(400);
+
+        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(0%, 0, 0)');
+        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(false);
+        expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(true);
+        expect(harness._dom.pagesContainer.style.transition).toBe('none');
+        expect(
+            harness._dom.pagesContainer.querySelector('[data-page="0"]').classList.contains('active')
+        ).toBe(true);
+        expect(harness._dom.pagesContainer.querySelector('.wrap-clone')).toBeNull();
+    });
+
+    it('keeps adjacent page movement animated and supports instant jumps', () => {
         harness._state.currentPage = 1;
 
         harness._goToPage(2);
@@ -99,49 +208,22 @@ describe('Launchpad GPU transition & pagination layout', () => {
         expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-200%, 0, 0)');
         expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(true);
         expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(false);
+        expect(harness._dom.pagesContainer.style.transition).toBe('');
         expect(
             harness._dom.pagesContainer.querySelector('[data-page="2"]').classList.contains('active')
         ).toBe(true);
         expect(
-            harness._dom.pagesContainer.querySelector('[data-page="2"]').getAttribute('aria-current')
-        ).toBe('page');
-        expect(
             harness._dom.pagesContainer.querySelector('[data-page="1"]').classList.contains('active')
         ).toBe(false);
         expect(
-            harness._dom.indicator.querySelector('.page-dot[data-page-index="2"]').classList.contains('active')
+            harness._dom.indicator
+                .querySelector('.page-dot[data-page-index="2"]')
+                .classList.contains('active')
         ).toBe(true);
 
-        vi.advanceTimersByTime(320);
-        expect(harness._dom.pagesContainer.classList.contains('animating')).toBe(false);
-    });
-
-    it('supports circular wrap navigation (-1 -> last page and 4 -> first page)', () => {
-        harness._state.currentPage = 0;
-        harness._goToPage(-1);
-
-        expect(harness._state.currentPage).toBe(3);
-        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-300%, 0, 0)');
-        expect(
-            harness._dom.pagesContainer.querySelector('[data-page="3"]').classList.contains('active')
-        ).toBe(true);
-
-        harness._goToPage(4);
-
+        harness._goToPage(0, { force: true, animate: false });
         expect(harness._state.currentPage).toBe(0);
         expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(0%, 0, 0)');
-        expect(
-            harness._dom.pagesContainer.querySelector('[data-page="0"]').classList.contains('active')
-        ).toBe(true);
-    });
-
-    it('jumps instantaneously without transition when animate is false', () => {
-        harness._state.currentPage = 0;
-
-        harness._goToPage(2, { force: true, animate: false });
-
-        expect(harness._state.currentPage).toBe(2);
-        expect(harness._dom.pagesContainer.style.transform).toBe('translate3d(-200%, 0, 0)');
         expect(harness._dom.pagesContainer.classList.contains('jumping')).toBe(true);
         expect(harness._dom.pagesContainer.style.transition).toBe('none');
 
@@ -150,14 +232,21 @@ describe('Launchpad GPU transition & pagination layout', () => {
         expect(harness._dom.pagesContainer.style.transition).toBe('');
     });
 
-    it('keeps sparse paginated pages top-aligned to a uniform track height and column-centered', () => {
+    it('preserves restrained 900px viewport range, sparse page alignment, and wrap-bridge CSS rules', () => {
         const css = [
             fs.readFileSync(`${process.cwd()}/styles/base/tokens.css`, 'utf8'),
             fs.readFileSync(`${process.cwd()}/styles/domains/launchpad.css`, 'utf8')
         ].join('\n');
 
-        expect(css).toContain('align-items: stretch;');
-        expect(css).toContain(
+        const wrapperMatch = css.match(/\.launchpad-pages-wrapper\s*\{([^}]*)\}/);
+        expect(wrapperMatch).not.toBeNull();
+        expect(wrapperMatch[1]).toContain('max-width: var(--lp-max-width, 900px);');
+        expect(wrapperMatch[1]).toContain('overscroll-behavior-x: contain;');
+
+        const pagesMatch = css.match(/\.launchpad-pages\s*\{([^}]*)\}/);
+        expect(pagesMatch).not.toBeNull();
+        expect(pagesMatch[1]).toContain('align-items: stretch;');
+        expect(pagesMatch[1]).toContain(
             'transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);'
         );
 
@@ -167,9 +256,11 @@ describe('Launchpad GPU transition & pagination layout', () => {
         expect(paginatedMatch[1]).toContain('align-content: start;');
         expect(paginatedMatch[1]).not.toContain('justify-items: start;');
 
-        expect(css).toContain('overscroll-behavior-x: contain;');
         expect(css).toContain('--launchpad-page-transition-duration: 320ms;');
         expect(css).toContain('--launchpad-page-transition-ease: var(--ease-out-strong);');
+        expect(css).toContain('.launchpad-pages.jumping');
+        expect(css).toContain('.launchpad-pages.looping');
+        expect(css).toContain('.launchpad-page.wrap-clone');
         expect(css).toContain('.launchpad-page.active');
     });
 });

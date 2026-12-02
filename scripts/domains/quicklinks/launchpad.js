@@ -618,6 +618,7 @@ class Launchpad {
         this._timers.cancelAnimationFrame('folderDragStart');
         this._timers.cancelAnimationFrame('folderDragFinalize');
         this._timers.cancelAnimationFrame('pageTransitionRestore');
+        this._timers.cancelAnimationFrame('pageWrapStart');
         this._timers.cancelAnimationFrame('folderPageTransitionRestore');
         this._deferredRerenderExecutor?.cancel();
     }
@@ -638,7 +639,7 @@ class Launchpad {
         this._state.currentPage = 0;
         if (this._dom.pagesContainer) {
             this._dom.pagesContainer.style.transform = 'translate3d(0%, 0, 0)';
-            this._dom.pagesContainer.classList.remove('animating', 'jumping', 'swiping');
+            this._dom.pagesContainer.classList.remove('animating', 'jumping', 'looping', 'swiping');
             this._dom.pagesContainer.replaceChildren();
         }
     }
