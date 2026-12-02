@@ -65,6 +65,13 @@ function createRoot() {
     return root;
 }
 
+function renderVersion(verEl, version) {
+    const subtitle = document.createElement('span');
+    subtitle.dataset.i18n = 'changelog_subtitle';
+    subtitle.textContent = t('changelog_subtitle');
+    verEl.replaceChildren(subtitle, document.createTextNode(` ${version || ''}`));
+}
+
 export function mount({ title, version, items, moreUrl, onClose, onMore }) {
     const root = createRoot();
     root.classList.remove(cls.open);
@@ -73,10 +80,10 @@ export function mount({ title, version, items, moreUrl, onClose, onMore }) {
     titleEl.textContent = title || t('changelog_title');
 
     const verEl = root.querySelector(`.${cls.version}`);
-    verEl.innerHTML = `<span data-i18n="changelog_subtitle">${t('changelog_subtitle')}</span> ${version || ''}`;
+    renderVersion(verEl, version);
 
     const listEl = root.querySelector(`.${cls.list}`);
-    listEl.innerHTML = '';
+    listEl.replaceChildren();
     (items || []).forEach((s) => {
         const li = document.createElement('li');
         li.textContent = String(s || '');
@@ -109,7 +116,7 @@ export function updateContent({ items, version }) {
     const root = createRoot();
     // Update list
     const listEl = root.querySelector(`.${cls.list}`);
-    listEl.innerHTML = '';
+    listEl.replaceChildren();
     (items || []).forEach((s) => {
         const li = document.createElement('li');
         li.textContent = String(s || '');
@@ -119,7 +126,7 @@ export function updateContent({ items, version }) {
     // Update version if needed
     if (version) {
         const verEl = root.querySelector(`.${cls.version}`);
-        verEl.innerHTML = `<span data-i18n="changelog_subtitle">${t('changelog_subtitle')}</span> ${version}`;
+        renderVersion(verEl, version);
     }
 
     // Re-run i18n

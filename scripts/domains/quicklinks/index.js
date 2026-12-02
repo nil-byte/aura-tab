@@ -221,7 +221,7 @@ class QuickLinksApp extends DisposableComponent {
         }
         this.editState.tags = nextTags;
 
-        if (this.refs.tagsSuggestions) this.refs.tagsSuggestions.innerHTML = '';
+        if (this.refs.tagsSuggestions) this.refs.tagsSuggestions.replaceChildren();
         if (this.refs.tagsInput) this.refs.tagsInput.value = '';
 
         this._renderTags();
@@ -480,7 +480,7 @@ class QuickLinksApp extends DisposableComponent {
             }
         }
 
-        previewIcon.innerHTML = '';
+        previewIcon.replaceChildren();
 
         if (this.editState.iconMode === 'text') {
             const appearance = {
@@ -623,7 +623,7 @@ class QuickLinksApp extends DisposableComponent {
         const container = this.refs.tagsContainer;
         if (!container) return;
 
-        container.innerHTML = '';
+        container.replaceChildren();
 
         const tagsSnapshot = [...this.editState.tags];
 
@@ -668,7 +668,7 @@ class QuickLinksApp extends DisposableComponent {
         const query = input.value.trim().toLowerCase();
 
         if (!query) {
-            container.innerHTML = '';
+            container.replaceChildren();
             container.classList.remove('visible');
             return;
         }
@@ -682,12 +682,12 @@ class QuickLinksApp extends DisposableComponent {
             .filter((t) => t.toLowerCase().includes(query));
 
         if (matches.length === 0) {
-            container.innerHTML = '';
+            container.replaceChildren();
             container.classList.remove('visible');
             return;
         }
 
-        container.innerHTML = '';
+        container.replaceChildren();
         matches.slice(0, 8).forEach((tagName) => {
             const el = document.createElement('button');
             el.type = 'button'; // Prevent form submission
@@ -706,7 +706,7 @@ class QuickLinksApp extends DisposableComponent {
                 this._addTag(tagName);
                 input.value = '';
 
-                container.innerHTML = '';
+                container.replaceChildren();
                 container.classList.remove('visible');
 
                 input.focus();
@@ -729,7 +729,7 @@ class QuickLinksApp extends DisposableComponent {
             !e.target.closest('.quicklink-tags-wrapper');
 
         if (isOutside) {
-            container.innerHTML = '';
+            container.replaceChildren();
             container.classList.remove('visible');
         }
     }

@@ -189,7 +189,7 @@ class BookmarkImportUI {
                 <p>${t('bookmarkImportLoading')}</p>
             </div>
         `;
-        footer.innerHTML = '';
+        footer.replaceChildren();
     }
 
     _showExtremeWarning(stats) {
@@ -338,7 +338,7 @@ class BookmarkImportUI {
             </div>
         `;
 
-        footer.innerHTML = '';
+        footer.replaceChildren();
     }
 
     _showValidatingState() {
