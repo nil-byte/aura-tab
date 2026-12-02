@@ -18,6 +18,7 @@
         "scripts/platform/**/*.js",
         "scripts/libs/sortable-loader.js",
         "scripts/domains/quicklinks/store-schema.js",
+        "scripts/domains/photos/template.js",
         "scripts/domains/backgrounds/types.js",
         "scripts/domains/backgrounds/defaults.js",
         "scripts/domains/backgrounds/refresh-policy.js",
