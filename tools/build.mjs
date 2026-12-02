@@ -13,14 +13,19 @@ import { build as esbuild } from 'esbuild';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TARGET_FILE = join(ROOT, 'scripts/platform/target.js');
 const BACKUP_FACADE_FILE = join(ROOT, 'scripts/platform/backup-manager.js');
+const STORE_PERSISTENCE_FACADE_FILE = join(ROOT, 'scripts/domains/quicklinks/store-persistence.js');
 const FAVICON_WORKER_FILE = join(ROOT, 'scripts/platform/favicon-worker.js');
 const SAFARI_BOOKMARKS_DIR = join(ROOT, 'scripts/domains/bookmarks');
 const SAFARI_STUB_FILES = new Set([
     join(ROOT, 'scripts/platform/icon-fetch-bridge.js'),
     join(ROOT, 'scripts/platform/favicon-offscreen.js'),
-    join(ROOT, 'scripts/platform/backup-manager.chrome.js')
+    join(ROOT, 'scripts/platform/backup-manager.chrome.js'),
+    join(ROOT, 'scripts/domains/quicklinks/store-persistence-chrome.js')
 ]);
-const CHROME_STUB_FILES = new Set([join(ROOT, 'scripts/platform/backup-manager.safari.js')]);
+const CHROME_STUB_FILES = new Set([
+    join(ROOT, 'scripts/platform/backup-manager.safari.js'),
+    join(ROOT, 'scripts/domains/quicklinks/store-persistence-safari.js')
+]);
 
 export const TARGETS = Object.freeze({
     chrome: {
@@ -86,7 +91,11 @@ function createTargetPlugin(target) {
                 if (!args.resolveDir) return null;
                 const fullPath = resolve(args.resolveDir, args.path);
 
-                if (fullPath === TARGET_FILE || fullPath === BACKUP_FACADE_FILE) {
+                if (
+                    fullPath === TARGET_FILE ||
+                    fullPath === BACKUP_FACADE_FILE ||
+                    fullPath === STORE_PERSISTENCE_FACADE_FILE
+                ) {
                     return { path: fullPath, namespace: 'aura-virtual' };
                 }
 
@@ -125,6 +134,15 @@ function createTargetPlugin(target) {
                         contents: `export { BackupManager, getBackupManager } from './backup-manager.${target}.js';\n`,
                         loader: 'js',
                         resolveDir: dirname(BACKUP_FACADE_FILE)
+                    };
+                }
+                if (args.path === STORE_PERSISTENCE_FACADE_FILE) {
+                    const exportName =
+                        target === 'safari' ? 'SAFARI_PERSISTENCE' : 'CHROME_PERSISTENCE';
+                    return {
+                        contents: `export { ${exportName} as STORE_PERSISTENCE } from './store-persistence-${target}.js';\n`,
+                        loader: 'js',
+                        resolveDir: dirname(STORE_PERSISTENCE_FACADE_FILE)
                     };
                 }
                 if (args.path === FAVICON_WORKER_FILE) {

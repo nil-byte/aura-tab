@@ -26,6 +26,7 @@
         "scripts/platform/sync-budget.js",
         "scripts/platform/lifecycle.js",
         "scripts/platform/modal-layer.js",
-        "scripts/platform/shortcut-manager.js"
+        "scripts/platform/shortcut-manager.js",
+        "scripts/domains/quicklinks/store-schema.js"
     ]
 }

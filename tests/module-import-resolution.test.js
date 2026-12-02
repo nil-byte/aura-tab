@@ -106,6 +106,7 @@ describe('runtime module graph', () => {
             const chromeJs = readAllBundleJs(chromeOut);
             expect(chromeJs).toContain('bookmark-import-modal');
             expect(chromeJs).toContain('idb/icon-cache');
+            expect(chromeJs).toContain('quicklinksChunkSet_');
             expect(chromeJs).not.toContain('platform:"safari"');
             expect(chromeJs).not.toContain('backup-manager.safari');
 
@@ -119,6 +120,7 @@ describe('runtime module graph', () => {
             expect(safariJs).not.toContain('"discoverIcon"');
             expect(safariJs).not.toContain('bookmark-import-modal');
             expect(safariJs).not.toContain('idb/icon-cache');
+            expect(safariJs).not.toContain('quicklinksChunkSet_');
         } finally {
             rmSync(tempRoot, { recursive: true, force: true });
         }
