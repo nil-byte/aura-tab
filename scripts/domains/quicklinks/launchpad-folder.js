@@ -7,6 +7,30 @@ import { LAUNCHPAD_FOLDER_DRAG_METHODS } from './launchpad-folder-drag.js';
 const FOLDER_OVERLAY_MODAL_ID = 'launchpad-folder-overlay';
 
 const launchpadFolderLifecycleMethods = {
+    _applyFolderPanelOrigin(overlay, folderId) {
+        if (!overlay || !folderId) return;
+        const folderEl = this._dom.pagesContainer?.querySelector(
+            `.launchpad-folder[data-id="${folderId}"]`
+        );
+        const iconEl = folderEl?.querySelector('.launchpad-folder-icon');
+        const panel = overlay.querySelector('.launchpad-folder-panel');
+        if (!iconEl || !panel) return;
+        const iconRect = iconEl.getBoundingClientRect();
+        const panelRect = panel.getBoundingClientRect();
+        const panelW = panel.offsetWidth || panelRect.width;
+        const panelH = panel.offsetHeight || panelRect.height;
+        if (!iconRect.width || !iconRect.height || !panelW || !panelH) return;
+        const panelLeft = panelRect.left + panelRect.width / 2 - panelW / 2;
+        const panelTop = panelRect.top + panelRect.height / 2 - panelH / 2;
+        const iconCx = iconRect.left + iconRect.width / 2;
+        const iconCy = iconRect.top + iconRect.height / 2;
+        const rawX = iconCx - panelLeft;
+        const rawY = iconCy - panelTop;
+        const clampedX = Math.max(-panelW * 0.35, Math.min(panelW * 1.35, rawX));
+        const clampedY = Math.max(-panelH * 0.35, Math.min(panelH * 1.35, rawY));
+        panel.style.transformOrigin = `${clampedX.toFixed(1)}px ${clampedY.toFixed(1)}px`;
+    },
+
     /**
      * Open the folder overlay
      */
@@ -22,13 +46,6 @@ const launchpadFolderLifecycleMethods = {
         this._state.folderCurrentPage = 0;
         this._resetFolderDragSession();
 
-        // Capture folder icon position for transform-origin
-        const folderEl = this._dom.pagesContainer?.querySelector(
-            `.launchpad-folder[data-id="${folderId}"]`
-        );
-        const iconEl = folderEl?.querySelector('.launchpad-folder-icon');
-        const iconRect = iconEl?.getBoundingClientRect();
-
         const overlay = this._createFolderOverlayDom(folder);
         document.body.appendChild(overlay);
         this._ensureFolderWheelPager(overlay);
@@ -36,13 +53,8 @@ const launchpadFolderLifecycleMethods = {
         this._folderOverlayPreviousActive = document.activeElement;
         overlay.setAttribute('aria-hidden', 'false');
 
-        // Set transform-origin to folder icon center
-        if (iconRect) {
-            const panel = overlay.querySelector('.launchpad-folder-panel');
-            const cx = iconRect.left + iconRect.width / 2;
-            const cy = iconRect.top + iconRect.height / 2;
-            panel.style.transformOrigin = `${cx}px ${cy}px`;
-        }
+        // Set local transform-origin to folder icon center
+        this._applyFolderPanelOrigin(overlay, folderId);
 
         modalLayer.register(
             FOLDER_OVERLAY_MODAL_ID,
@@ -58,6 +70,7 @@ const launchpadFolderLifecycleMethods = {
 
         requestAnimationFrame(() => {
             overlay.classList.add('active');
+            this._dom.overlay?.classList.add('folder-open');
             const titleInput = overlay.querySelector('.launchpad-folder-title-input');
             requestAnimationFrame(() => {
                 titleInput?.focus?.({ preventScroll: true });
@@ -186,25 +199,12 @@ const launchpadFolderLifecycleMethods = {
         this._folderWheelPagerOverlay = null;
         this._timers.cancelAnimationFrame('folderPageTransitionRestore');
 
-        // Recalculate transform-origin for close animation
+        // Recalculate local transform-origin for close animation
         const folderId = this._state.openFolderId;
-        if (folderId) {
-            const folderEl = this._dom.pagesContainer?.querySelector(
-                `.launchpad-folder[data-id="${folderId}"]`
-            );
-            const iconEl = folderEl?.querySelector('.launchpad-folder-icon');
-            const iconRect = iconEl?.getBoundingClientRect();
-            if (iconRect) {
-                const panel = overlay.querySelector('.launchpad-folder-panel');
-                if (panel) {
-                    const cx = iconRect.left + iconRect.width / 2;
-                    const cy = iconRect.top + iconRect.height / 2;
-                    panel.style.transformOrigin = `${cx}px ${cy}px`;
-                }
-            }
-        }
+        this._applyFolderPanelOrigin(overlay, folderId);
 
         overlay.classList.remove('active');
+        this._dom.overlay?.classList.remove('folder-open');
         modalLayer.unregister(FOLDER_OVERLAY_MODAL_ID);
 
         this._timers.setTimeout(
@@ -212,7 +212,7 @@ const launchpadFolderLifecycleMethods = {
             () => {
                 overlay.remove();
             },
-            300
+            220
         );
 
         this._state.openFolderId = null;

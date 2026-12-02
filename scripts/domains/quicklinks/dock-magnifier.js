@@ -4,8 +4,10 @@ const MAGNIFIER_DEFAULTS = {
     maxScale: 1.35,
     influenceRatioFallback: 6,
     curveGamma: 2.2,
-    separatorWeight: 0.35,
     leaveDelayMs: 48,
+    tooltipWarmupMs: 110,
+    tooltipCooldownMs: 140,
+    separatorWeight: 0.35,
     zIndexBase: 1000,
     zIndexScale: 100
 };
@@ -53,14 +55,44 @@ function colorLuminance(value) {
 
 /** Dock fisheye magnifier spring physics, backdrop tone, and liquid-glass sync methods. */
 export const DOCK_MAGNIFIER_METHODS = {
+    _prefersReducedMotion() {
+        try {
+            return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+        } catch {
+            return false;
+        }
+    },
+
     _setupMagnifier() {
         if (!this.container || this._magnifierBound || this.isDestroyed) return;
         this._magnifierBound = true;
         const cancelPendingLeave = () => {
             this._timers.clearTimeout('magnifierLeaveDelay');
         };
+        const cancelTooltipWarmup = () => {
+            this._timers.clearTimeout('tooltipWarmup');
+        };
+        const cancelTooltipCooldown = () => {
+            this._timers.clearTimeout('tooltipCooldown');
+        };
+        const scheduleTooltipWarmup = () => {
+            if (this.isDestroyed || !this.container) return;
+            if (this._dragState?.isDragging) return;
+            cancelTooltipCooldown();
+            if (this.container.dataset.tooltipInstant === 'true') return;
+            if (this._timers.hasTimeout('tooltipWarmup')) return;
+            this._timers.setTimeout(
+                'tooltipWarmup',
+                () => {
+                    if (this.isDestroyed || !this.container || this._dragState?.isDragging) return;
+                    this.container.dataset.tooltipInstant = 'true';
+                },
+                MAGNIFIER_DEFAULTS.tooltipWarmupMs
+            );
+        };
         const handlePointerMove = (e) => {
             if (this.isDestroyed) return;
+            if (this._prefersReducedMotion()) return;
             if (this.container?.classList.contains('magnify-off')) return;
             if (this.container?.dataset.position === 'top') return;
             const clientX = e.clientX;
@@ -82,8 +114,26 @@ export const DOCK_MAGNIFIER_METHODS = {
             this._magnifierCleanupAfterSettle = false;
             this._scheduleMagnifierAnchorRefresh();
         });
+        this._events.add(this.container, 'mouseover', (e) => {
+            if (this.isDestroyed || !this.container) return;
+            if (e.target?.closest?.('.quicklink-item')) {
+                scheduleTooltipWarmup();
+            }
+        });
         this._events.add(this.container, 'mousemove', handlePointerMove);
         const handlePointerLeave = () => {
+            cancelTooltipWarmup();
+            cancelTooltipCooldown();
+            if (!this.isDestroyed && this.container) {
+                this._timers.setTimeout(
+                    'tooltipCooldown',
+                    () => {
+                        if (this.isDestroyed || !this.container) return;
+                        delete this.container.dataset.tooltipInstant;
+                    },
+                    MAGNIFIER_DEFAULTS.tooltipCooldownMs
+                );
+            }
             if (this.isDestroyed || this._magnifierLocked) return;
             if (this._dragState?.isDragging) return;
             cancelPendingLeave();
@@ -127,6 +177,7 @@ export const DOCK_MAGNIFIER_METHODS = {
     _updateMagnifierTargets() {
         if (this.container?.dataset.position === 'top') return;
         if (this.isDestroyed || !this.container) return;
+        if (this._prefersReducedMotion()) return;
         if (this._magnifierLocked) {
             return;
         }
@@ -135,7 +186,6 @@ export const DOCK_MAGNIFIER_METHODS = {
         const style = getComputedStyle(this.container);
         const baseIconSize = readPx(style, '--ql-icon-size', 48);
         const baseRadius = readPx(style, '--ql-icon-radius', baseIconSize * 0.22);
-        const baseFontSize = readPx(style, '--ql-font-size', 12);
         const baseWidth = baseIconSize * 1.2;
         const baseRadiusRatio = baseIconSize > 0 ? baseRadius / baseIconSize : 0.22;
         const influenceDistance = readPx(
@@ -156,7 +206,6 @@ export const DOCK_MAGNIFIER_METHODS = {
         }
         this._magnifierParams = {
             baseIconSize,
-            baseFontSize,
             baseWidth,
             baseRadiusRatio,
             maxScale
@@ -299,8 +348,8 @@ export const DOCK_MAGNIFIER_METHODS = {
         let spring = this._magnifierSprings.get(el);
         if (!spring) {
             spring = createSvelteSpring(baseWidth, {
-                stiffness: 0.12,
-                damping: 0.47,
+                stiffness: 0.18,
+                damping: 0.74,
                 precision: 0.01
             });
             this._magnifierSprings.set(el, spring);
@@ -321,7 +370,7 @@ export const DOCK_MAGNIFIER_METHODS = {
             this._magnifierAnimating = false;
             return;
         }
-        const { baseIconSize, baseFontSize, baseWidth, baseRadiusRatio } = this._magnifierParams;
+        const { baseIconSize, baseWidth, baseRadiusRatio } = this._magnifierParams;
         let allSettled = true;
         for (const [el, spring] of this._magnifierSprings) {
             if (!el.isConnected) {
@@ -333,10 +382,8 @@ export const DOCK_MAGNIFIER_METHODS = {
             const scale = baseWidth > 0 ? value / baseWidth : 1;
             const iconSize = baseIconSize * scale;
             const radius = iconSize * baseRadiusRatio;
-            const fontSize = baseFontSize * scale;
             el.style.setProperty('--ql-icon-size', `${iconSize.toFixed(3)}px`);
             el.style.setProperty('--ql-icon-radius', `${radius.toFixed(3)}px`);
-            el.style.setProperty('--ql-font-size', `${fontSize.toFixed(3)}px`);
             if (scale > 1.001) {
                 const zIndex =
                     MAGNIFIER_DEFAULTS.zIndexBase +
@@ -412,6 +459,9 @@ export const DOCK_MAGNIFIER_METHODS = {
         this._timers.cancelAnimationFrame('magnifierAfterDrag');
         this._timers.cancelAnimationFrame('magnifierAnchorRefresh');
         this._timers.clearTimeout('magnifierLeaveDelay');
+        this._timers.clearTimeout('tooltipWarmup');
+        this._timers.clearTimeout('tooltipCooldown');
+        delete this.container.dataset.tooltipInstant;
         const style = getComputedStyle(this.container);
         const baseIconSize = readPx(style, '--ql-icon-size', 48);
         const baseWidth = baseIconSize * 1.2;

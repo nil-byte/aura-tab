@@ -8,8 +8,13 @@ const launchpadSearchMethods = {
         const input = this._dom.searchInput;
         if (!input) return;
 
+        this._ensureSearchClearButton(input);
+        this._updateSearchClearState(input.value);
+
         this._events.add(input, 'input', (e) => {
-            this._searchDebounce?.call(e.target.value);
+            const value = e.target.value;
+            this._updateSearchClearState(value);
+            this._searchDebounce?.call(value);
         });
 
         this._events.add(input, 'keydown', (e) => {
@@ -20,10 +25,40 @@ const launchpadSearchMethods = {
         });
     },
 
+    _ensureSearchClearButton(input) {
+        const searchBar = input?.closest?.('.launchpad-search-bar');
+        if (!searchBar) return null;
+
+        let clearBtn = searchBar.querySelector('.launchpad-search-clear');
+        if (!clearBtn) {
+            clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'launchpad-search-clear';
+            clearBtn.setAttribute('aria-label', t('close'));
+            clearBtn.innerHTML =
+                '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>';
+            searchBar.appendChild(clearBtn);
+            this._events.add(clearBtn, 'click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this._clearSearch();
+                this._dom.searchInput?.focus?.();
+            });
+        }
+        return clearBtn;
+    },
+
+    _updateSearchClearState(value = '') {
+        const searchBar = this._dom.searchInput?.closest?.('.launchpad-search-bar');
+        if (!searchBar) return;
+        searchBar.classList.toggle('has-value', Boolean(String(value)));
+    },
+
     _handleSearchInput(query) {
         if (this._state.isDestroyed || !this._state.isOpen) return;
 
         this._state.searchQuery = query;
+        this._updateSearchClearState(query);
 
         if (query.trim()) {
             this._showSearchResults(query);
@@ -34,6 +69,7 @@ const launchpadSearchMethods = {
 
     _showSearchResults(query) {
         this._state.isSearching = true;
+        this._updateSearchClearState(query);
 
         const results = store.search(query, {
             limit: this._gridColumns * this._config.SEARCH.maxRows,
@@ -214,6 +250,7 @@ const launchpadSearchMethods = {
 
     _hideSearchResults() {
         this._state.isSearching = false;
+        this._updateSearchClearState(this._dom.searchInput?.value || '');
 
         if (this._dom.pagesWrapper) {
             this._dom.pagesWrapper.style.display = '';
@@ -232,6 +269,7 @@ const launchpadSearchMethods = {
             this._dom.searchInput.value = '';
         }
         this._state.searchQuery = '';
+        this._updateSearchClearState('');
         this._searchDebounce?.cancel();
         this._hideSearchResults();
 

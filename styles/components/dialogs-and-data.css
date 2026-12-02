@@ -118,11 +118,36 @@
     .quicklinks-container,
     .search-container,
     .launchpad-overlay,
+    .launchpad-folder-overlay,
+    .launchpad-folder-panel,
+    .context-menu,
+    .quicklink-context-menu,
+    .quicklink-title,
     .mac-window-overlay,
     .bookmark-import-modal,
     .toast,
     .engine-switcher-overlay {
-        transition: opacity 150ms ease-out !important;
+        transition: opacity 140ms ease-out !important;
+    }
+
+    .quicklinks-container {
+        transform: translateX(-50%) !important;
+    }
+
+    .quicklink-title {
+        transform: translateX(-50%) !important;
+    }
+
+    .launchpad-container,
+    .launchpad-folder-panel,
+    .launchpad-page,
+    .context-menu,
+    .quicklink-context-menu {
+        transform: none !important;
+    }
+
+    .quicklink-item.bouncing .quicklink-icon {
+        animation: none !important;
     }
 
     .engine-switcher-overlay.active {

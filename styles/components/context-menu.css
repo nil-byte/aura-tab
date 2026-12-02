@@ -5,12 +5,12 @@
     width: max-content;
     max-width: 280px;
     min-width: min(100%, 136px);
-    padding: var(--space-1) var(--space-2);
+    padding: 5px;
     background: linear-gradient(135deg,
             rgba(50, 50, 55, 0.78) 0%,
             rgba(38, 38, 42, 0.82) 100%);
     backdrop-filter: var(--glass-filter-quicklink-menu);
-    border: none;
+    border: 0.5px solid rgba(255, 255, 255, 0.16);
     box-shadow:
         0 24px 80px -12px rgba(0, 0, 0, 0.5),
         0 12px 32px -8px rgba(0, 0, 0, 0.35),
@@ -18,16 +18,16 @@
         inset 0 0.5px 0 0 rgba(255, 255, 255, 0.12),
         0 0 0 0.5px rgba(0, 0, 0, 0.3),
         inset 0 0 20px rgba(255, 255, 255, 0.02);
-    border-radius: var(--radius-md);
+    border-radius: 13px;
     z-index: var(--z-context-menu);
     opacity: 0;
     visibility: hidden;
-    transform: scale(0.96);
+    transform: scale(0.95);
     transform-origin: top left;
     transition:
-        opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
-        visibility 180ms cubic-bezier(0.23, 1, 0.32, 1),
-        transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        opacity var(--duration-menu-out) var(--ease-out-strong),
+        transform var(--duration-menu-out) var(--ease-out-strong),
+        visibility 0s linear var(--duration-menu-out);
     overflow: hidden;
 
     &::before {
@@ -52,7 +52,10 @@
         opacity: 1;
         visibility: visible;
         transform: scale(1);
-        animation: context-menu-appear 200ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        transition:
+            opacity var(--duration-menu-in) var(--ease-out-strong),
+            transform var(--duration-menu-in) var(--ease-out-strong),
+            visibility 0s linear 0s;
     }
 }
 
@@ -72,7 +75,7 @@
     gap: var(--space-2);
     width: 100%;
     min-height: 26px;
-    padding: 5px var(--space-2);
+    padding: 6px 8px;
     margin: 0;
     background: transparent;
     border: none;
@@ -88,24 +91,27 @@
     cursor: default;
     user-select: none;
     transition:
-        background-color 100ms ease-out,
-        transform 100ms ease-out;
+        background-color 100ms var(--ease-out-strong),
+        transform 100ms var(--ease-out-strong),
+        color 100ms var(--ease-out-strong);
 
     &:focus,
     &:focus-visible,
     &:hover {
-        background: var(--surface-glass-hover);
+        background: rgba(255, 255, 255, 0.14);
+        color: #fff;
         outline: none;
         box-shadow: none;
         border: none;
     }
 
     &:active {
-        background: rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.18);
         outline: none;
         box-shadow: none;
         border: none;
-        transform: scale(0.98);
+        transform: scale(0.985);
+        transition-duration: 75ms;
     }
 
     & svg {
@@ -114,11 +120,11 @@
         flex-shrink: 0;
         opacity: 0.75;
         transform: translateY(0.5px);
-        transition: opacity 100ms ease-out;
+        transition: opacity 100ms var(--ease-out-strong);
     }
 
     &:hover svg {
-        opacity: 0.9;
+        opacity: 0.95;
     }
 
     & span {
@@ -131,12 +137,14 @@
     &.danger {
         color: var(--color-red);
 
-        &:hover {
-            background: rgba(255, 105, 97, 0.12);
+        &:hover,
+        &:focus-visible {
+            background: rgba(255, 69, 58, 0.18);
+            color: var(--color-red);
         }
 
         &:active {
-            background: rgba(255, 105, 97, 0.18);
+            background: rgba(255, 69, 58, 0.24);
         }
 
         & svg {
@@ -169,14 +177,11 @@
             transparent 100%);
 }
 
-@keyframes context-menu-appear {
-    0% {
-        opacity: 0;
-        transform: scale(0.94);
-    }
-
-    100% {
-        opacity: 1;
-        transform: scale(1);
+@media (prefers-reduced-transparency: reduce) {
+    .context-menu,
+    .quicklink-context-menu {
+        backdrop-filter: none;
+        background: rgba(34, 36, 42, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.22);
     }
 }

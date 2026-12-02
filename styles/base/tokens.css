@@ -186,6 +186,13 @@
     --duration-slower: 600ms;
     --duration-pulse: 1000ms;
     --duration-sortable: 200ms;
+    --duration-press: 90ms;
+    --duration-tooltip-in: 140ms;
+    --duration-tooltip-out: 90ms;
+    --duration-overlay-in: 240ms;
+    --duration-overlay-out: 170ms;
+    --duration-menu-in: 160ms;
+    --duration-menu-out: 110ms;
 
     --ease-default: cubic-bezier(0.25, 0.46, 0.45, 0.94);
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
@@ -201,11 +208,21 @@
 
     /* Strong ease-out for interactive UI (design-engineering convention) */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-gravity-up: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-gravity-down: cubic-bezier(0.55, 0, 1, 0.45);
 
     --launchpad-page-transition-duration: 320ms;
     --launchpad-page-transition-ease: var(--ease-out-strong);
     --launchpad-page-inactive-scale: 0.985;
     --launchpad-page-inactive-opacity: 0.92;
+
+    /* Smoked glass & accessible focus tokens */
+    --glass-tooltip-bg: rgba(24, 26, 32, 0.84);
+    --glass-tooltip-border: rgba(255, 255, 255, 0.16);
+    --glass-folder-panel-bg: rgba(30, 32, 40, 0.66);
+    --glass-folder-panel-border: rgba(255, 255, 255, 0.15);
+    --focus-ring-outer: 0 0 0 2px rgba(10, 132, 255, 0.55);
+    --focus-ring-inset: inset 0 0 0 2px rgba(255, 255, 255, 0.85), inset 0 0 0 3.5px rgba(10, 132, 255, 0.72);
 
     /* Press feedback: keep within ~0.95–0.98; decorative entrances use --scale-overlay-initial */
     --scale-lift: 1.06;

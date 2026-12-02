@@ -11,8 +11,8 @@
     visibility: hidden;
 
     transition:
-        opacity var(--duration-normal) var(--ease-spring),
-        visibility var(--duration-normal) var(--ease-out);
+        opacity var(--duration-overlay-out) var(--ease-out-strong),
+        visibility 0s linear var(--duration-overlay-out);
 }
 
 .launchpad-overlay::before {
@@ -36,7 +36,11 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.4);
+    background: radial-gradient(
+        ellipse at 50% 38%,
+        rgba(12, 14, 22, 0.34) 0%,
+        rgba(8, 10, 18, 0.54) 100%
+    );
     pointer-events: none;
     z-index: var(--z-base);
 }
@@ -45,6 +49,18 @@
     opacity: 1;
     visibility: visible;
     will-change: opacity;
+    transition:
+        opacity var(--duration-overlay-in) var(--ease-out-strong),
+        visibility 0s linear 0s;
+}
+
+.launchpad-overlay.active.folder-open .launchpad-container {
+    transform: scale(0.965);
+    opacity: 0.52;
+    pointer-events: none;
+    transition:
+        transform 240ms var(--ease-out-strong),
+        opacity 220ms var(--ease-out-strong);
 }
 
 .launchpad-overlay.active.paused {
@@ -60,8 +76,8 @@
 
     filter: brightness(var(--glass-brightness-dimmed));
     transition:
-        transform var(--duration-normal) var(--ease-out),
-        filter var(--duration-normal) var(--ease-out);
+        transform var(--duration-normal) var(--ease-out-strong),
+        filter var(--duration-normal) var(--ease-out-strong);
 }
 
 .launchpad-container {
@@ -73,12 +89,12 @@
     align-items: center;
     overscroll-behavior-x: contain;
     padding: var(--space-6) var(--space-6) var(--space-4);
-    transform: scale(var(--scale-overlay-initial));
+    transform: scale(0.965);
     opacity: 0;
 
     transition:
-        transform var(--duration-normal) var(--ease-spring),
-        opacity var(--duration-normal) var(--ease-spring);
+        transform var(--duration-overlay-out) var(--ease-out-strong),
+        opacity var(--duration-overlay-out) var(--ease-out-strong);
 
     --lp-grid-columns: 6;
     --lp-grid-rows: 4;
@@ -88,6 +104,9 @@
     transform: scale(1);
     opacity: 1;
     will-change: transform, opacity;
+    transition:
+        transform 260ms var(--ease-out-strong),
+        opacity var(--duration-overlay-in) var(--ease-out-strong);
 }
 
 .launchpad-overlay.active.settled .launchpad-container {
@@ -96,40 +115,51 @@
 
 .launchpad-search-bar {
     width: 100%;
-    max-width: 400px;
-    margin-bottom: var(--space-6);
+    max-width: 340px;
+    margin-bottom: var(--space-5);
     position: relative;
     z-index: var(--elevation-raised);
 }
 
 .launchpad-search-input {
     width: 100%;
-    height: 44px;
-    padding: 0 var(--space-4) 0 44px;
+    height: 40px;
+    padding: 0 36px 0 40px;
 
     background: var(--launchpad-search-bg-rest);
     backdrop-filter: var(--glass-filter-launchpad-search);
     border: 1px solid var(--launchpad-search-border-rest);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-full);
     color: var(--text-primary);
-    font-size: var(--text-base);
+    font-size: 14px;
     font-family: var(--font-system);
     caret-color: var(--text-primary);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
     outline: none;
     transition:
-        background-color var(--duration-fast) var(--ease-default),
-        border-color var(--duration-fast) var(--ease-default),
-        box-shadow var(--duration-fast) var(--ease-default);
+        background-color 160ms var(--ease-out-strong),
+        border-color 160ms var(--ease-out-strong),
+        box-shadow 160ms var(--ease-out-strong);
 }
 
 .launchpad-search-input::placeholder {
     color: var(--text-tertiary);
 }
 
+@media (hover: hover) and (pointer: fine) {
+    .launchpad-search-input:hover {
+        background: rgba(255, 255, 255, 0.14);
+        border-color: rgba(255, 255, 255, 0.2);
+    }
+}
+
 .launchpad-search-input:focus {
-    background: var(--launchpad-search-bg-focus);
-    border-color: var(--launchpad-search-border-focus);
-    box-shadow: var(--shadow-elevation-2);
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.3);
+    box-shadow:
+        0 8px 24px rgba(0, 0, 0, 0.24),
+        0 0 0 3px rgba(255, 255, 255, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .launchpad-overlay.active:not(.settled) .launchpad-search-input,
@@ -143,14 +173,73 @@
     left: 14px;
     top: 50%;
     transform: translateY(-50%);
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     color: var(--text-tertiary);
     pointer-events: none;
 
     z-index: var(--z-layer-1);
 
     opacity: 1;
+    transition: color 160ms var(--ease-out-strong);
+}
+
+.launchpad-search-bar:focus-within .launchpad-search-icon {
+    color: var(--text-primary);
+}
+
+.launchpad-search-clear {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: none;
+    padding: 0;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.78);
+    cursor: pointer;
+    z-index: var(--z-layer-1);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%) scale(0.88);
+    transition:
+        opacity 140ms var(--ease-out-strong),
+        transform 140ms var(--ease-out-strong),
+        background-color 140ms var(--ease-out-strong),
+        color 140ms var(--ease-out-strong);
+}
+
+.launchpad-search-bar.has-value .launchpad-search-clear {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(-50%) scale(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .launchpad-search-clear:hover {
+        background: rgba(255, 255, 255, 0.22);
+        color: var(--text-primary);
+    }
+}
+
+.launchpad-search-clear:active {
+    transform: translateY(-50%) scale(0.92);
+    transition-duration: var(--duration-press);
+}
+
+.launchpad-search-clear:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-outer);
+}
+
+.launchpad-search-clear svg {
+    width: 12px;
+    height: 12px;
 }
 
 .launchpad-pages-wrapper {
@@ -236,61 +325,49 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-item {
     position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-2);
+    gap: 10px;
     cursor: pointer;
     padding: var(--space-2);
     border-radius: var(--radius-lg);
 
-    transition: transform var(--duration-fast) var(--ease-spring);
+    transition:
+        background-color 140ms var(--ease-out-strong),
+        box-shadow 140ms var(--ease-out-strong);
     user-select: none;
 
-    contain: layout style paint;
+    contain: layout style;
 }
 
-.launchpad-item:hover {
-    transform: scale(1.02);
-}
-
-.launchpad-item:hover .launchpad-icon {
-    background: transparent;
-    box-shadow: none;
-}
-
-
-.launchpad-item:active {
-    transform: scale(var(--scale-pressed));
+.launchpad-item:focus-visible {
+    outline: none;
+    background: rgba(255, 255, 255, 0.11);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+        var(--focus-ring-outer);
 }
 
 .launchpad-icon {
-    width: 72px;
-    height: 72px;
+    width: 64px;
+    height: 64px;
     display: flex;
     align-items: center;
     justify-content: center;
     background: transparent;
 
-    mask-image: var(--ql-squircle-mask);
-    mask-size: contain;
-    mask-repeat: no-repeat;
-    mask-position: center;
-
-    border-radius: calc(72px * var(--ql-radius-ratio));
+    border-radius: calc(64px * var(--ql-radius-ratio));
     border: none;
     box-shadow: none;
     overflow: visible;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.24));
 
     transition:
-        box-shadow var(--duration-fast) var(--ease-spring),
-        background-color var(--duration-fast) var(--ease-default),
-        transform var(--duration-fast) var(--ease-spring);
+        transform 160ms var(--ease-out-strong),
+        filter 160ms var(--ease-out-strong);
     transform-origin: center;
-}
-
-.launchpad-item:active .launchpad-icon {
-    background: transparent;
 }
 
 .launchpad-icon img {
@@ -318,6 +395,10 @@ body.launchpad-dragging .launchpad-pages {
     justify-content: center;
     width: 64px;
     height: 64px;
+    mask-image: var(--ql-squircle-mask);
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
     border-radius: calc(64px * var(--ql-radius-ratio));
 }
 
@@ -333,20 +414,48 @@ body.launchpad-dragging .launchpad-pages {
 }
 
 .quicklink-icon .icon-text-content { width: 100%; height: 100%; border-radius: inherit; }
-.launchpad-icon .icon-text-content { width: 64px; height: 64px; }
+.launchpad-icon .icon-text-content {
+    width: 64px;
+    height: 64px;
+    mask-image: var(--ql-squircle-mask);
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+    border-radius: calc(64px * var(--ql-radius-ratio));
+}
 .mac-app-icon .icon-text-content { width: 100%; height: 100%; border-radius: inherit; }
 .icon-auto-fallback { background: rgba(71, 85, 105, 0.58); }
 
+@media (hover: hover) and (pointer: fine) {
+    .launchpad-item:hover .launchpad-icon {
+        transform: translateY(-2px) scale(1.05);
+        filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.3)) brightness(1.04);
+    }
+
+    .launchpad-item:hover .launchpad-folder-icon {
+        background: rgba(255, 255, 255, 0.22);
+        filter: brightness(1.05);
+    }
+}
+
+.launchpad-item:active .launchpad-icon {
+    transform: scale(0.93);
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.22)) brightness(0.88);
+    transition-duration: var(--duration-press);
+}
+
 .launchpad-title {
-    font-size: var(--text-xs);
+    font-size: 12px;
+    line-height: 1.3;
+    letter-spacing: 0.005em;
     font-weight: var(--font-medium);
     color: var(--text-primary);
     text-align: center;
-    max-width: 80px;
+    max-width: 88px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
 }
 
 :root[data-launchpad-show-names="0"] .launchpad-overlay .launchpad-title,
@@ -355,36 +464,69 @@ body.launchpad-dragging .launchpad-pages {
 }
 
 .launchpad-indicator {
-    display: flex;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
-    gap: var(--space-2);
-    padding: var(--space-4) 0;
-    margin-top: auto;
+    gap: 2px;
+    padding: 4px 8px;
+    margin: auto auto var(--space-1);
+
+    background: rgba(255, 255, 255, 0.07);
+    border: 0.5px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(16px) saturate(160%);
+    border-radius: var(--radius-full);
+    box-shadow:
+        0 2px 10px rgba(0, 0, 0, 0.18),
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
 
     position: relative;
     z-index: var(--z-layer-1);
 }
 
 .launchpad-indicator .page-dot {
-    width: 8px;
-    height: 8px;
+    position: relative;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.3);
+    background: transparent;
+    border: none;
+    padding: 0;
     cursor: pointer;
+}
 
+.launchpad-indicator .page-dot::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.36);
     transition:
-        background-color var(--duration-fast) var(--ease-default),
-        transform var(--duration-fast) var(--ease-spring);
+        background-color 160ms var(--ease-out-strong),
+        transform 180ms var(--ease-out-strong);
 }
 
-.launchpad-indicator .page-dot:hover {
-    background: rgba(255, 255, 255, 0.5);
+@media (hover: hover) and (pointer: fine) {
+    .launchpad-indicator .page-dot:hover::after {
+        background: rgba(255, 255, 255, 0.65);
+    }
 }
 
+.launchpad-indicator .page-dot:active::after {
+    transform: scale(0.86);
+    transition-duration: var(--duration-press);
+}
 
-.launchpad-indicator .page-dot.active {
-    background: rgba(255, 255, 255, 0.9);
-    transform: scale(1.3);
+.launchpad-indicator .page-dot:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-outer);
+}
+
+.launchpad-indicator .page-dot.active::after {
+    background: rgba(255, 255, 255, 0.96);
+    transform: scale(1.18);
 }
 
 .launchpad-indicator:empty,
@@ -394,7 +536,7 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-search-results {
     width: 100%;
-    max-width: 900px;
+    max-width: var(--lp-max-width, 900px);
     flex: 1;
     display: none;
     grid-template-columns: repeat(var(--lp-grid-columns, 6), 1fr);
@@ -440,10 +582,10 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-title .search-highlight,
 .launchpad-title mark.search-highlight {
-    background: rgba(255, 204, 0, 0.4);
-    color: inherit;
-    border-radius: var(--radius-2xs);
-    padding: 0 1px;
+    background: rgba(10, 132, 255, 0.38);
+    color: #fff;
+    border-radius: 3px;
+    padding: 0 2px;
 }
 
 .launchpad-page.in-drag {
@@ -482,7 +624,7 @@ body.launchpad-dragging .launchpad-pages {
 
     transform-origin: center;
 
-    border-radius: calc(72px * var(--ql-radius-ratio));
+    border-radius: calc(64px * var(--ql-radius-ratio));
 
     transition: none !important;
 }
@@ -503,20 +645,20 @@ body.launchpad-dragging .launchpad-pages {
 
 /* Folder drag: preserve glass appearance, prevent grid collapse */
 .launchpad-item.sortable-fallback .launchpad-folder-icon {
-    width: 72px !important;
-    height: 72px !important;
-    min-width: 72px !important;
-    min-height: 72px !important;
-    max-width: 72px !important;
-    max-height: 72px !important;
+    width: 64px !important;
+    height: 64px !important;
+    min-width: 64px !important;
+    min-height: 64px !important;
+    max-width: 64px !important;
+    max-height: 64px !important;
     aspect-ratio: 1 / 1 !important;
     flex-shrink: 0 !important;
     box-sizing: border-box !important;
-    background: rgba(255, 255, 255, 0.15) !important;
+    background: rgba(255, 255, 255, 0.16) !important;
     backdrop-filter: none !important;
     mask-image: none !important;
     mask-size: unset !important;
-    border-radius: calc(72px * var(--ql-radius-ratio)) !important;
+    border-radius: calc(64px * var(--ql-radius-ratio)) !important;
     overflow: hidden !important;
     transform: scale(var(--scale-drag)) !important;
     transform-origin: center !important;
@@ -570,15 +712,29 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-page.in-drag .launchpad-item:not(.sortable-fallback):hover .launchpad-icon {
     background: transparent !important;
+    transform: none !important;
 }
 
 /* ─── Folder icon (2×2 thumbnail grid) ────────────────── */
 
 .launchpad-folder-icon {
-    background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(20px) saturate(1.4);
-    border-radius: calc(72px * var(--ql-radius-ratio));
+    width: 64px;
+    height: 64px;
+    background: rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(20px) saturate(160%);
+    mask-image: none;
+    border-radius: calc(64px * var(--ql-radius-ratio));
+    corner-shape: superellipse(1.5);
+    box-shadow:
+        0 4px 12px rgba(0, 0, 0, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 0 0 0.75px rgba(255, 255, 255, 0.16);
     overflow: hidden;
+    filter: none;
+    transition:
+        transform 160ms var(--ease-out-strong),
+        background-color 160ms var(--ease-out-strong),
+        filter 160ms var(--ease-out-strong);
 }
 
 .launchpad-folder-grid {
@@ -586,7 +742,7 @@ body.launchpad-dragging .launchpad-pages {
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1fr 1fr;
     gap: 4px;
-    padding: 10px;
+    padding: 7px;
     width: 100%;
     height: 100%;
     box-sizing: border-box;
@@ -596,9 +752,9 @@ body.launchpad-dragging .launchpad-pages {
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: calc(var(--radius-sm) * 0.6);
+    border-radius: 5px;
     overflow: hidden;
-    background: rgba(255, 255, 255, 0.06);
+    background: transparent;
 }
 
 .launchpad-folder-mini-icon {
@@ -612,8 +768,8 @@ body.launchpad-dragging .launchpad-pages {
 .launchpad-folder-mini-icon img {
     width: 100%;
     height: 100%;
-    object-fit: contain;
-    border-radius: calc(var(--radius-sm) * 0.4);
+    object-fit: cover;
+    border-radius: 5px;
 }
 
 .launchpad-folder-mini-icon .launchpad-icon-fallback {
@@ -623,7 +779,8 @@ body.launchpad-dragging .launchpad-pages {
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: calc(var(--radius-sm) * 0.4);
+    border-radius: 5px;
+    mask-image: none;
 }
 
 .launchpad-folder-cell-fallback {
@@ -642,19 +799,22 @@ body.launchpad-dragging .launchpad-pages {
     align-items: center;
     justify-content: center;
     overscroll-behavior-x: contain;
-    background: rgba(0, 0, 0, 0.25);
-    backdrop-filter: blur(12px);
+    background: rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(16px);
 
     opacity: 0;
     visibility: hidden;
     transition:
-        opacity var(--duration-normal) var(--ease-out),
-        visibility var(--duration-normal) var(--ease-out);
+        opacity 160ms var(--ease-out-strong),
+        visibility 0s linear 160ms;
 }
 
 .launchpad-folder-overlay.active {
     opacity: 1;
     visibility: visible;
+    transition:
+        opacity 200ms var(--ease-out-strong),
+        visibility 0s linear 0s;
 }
 
 .launchpad-folder-panel {
@@ -665,48 +825,59 @@ body.launchpad-dragging .launchpad-pages {
     max-height: 75vh;
     padding: 28px 28px 24px;
     border-radius: 28px;
-    background: rgba(30, 30, 30, 0.55);
-    backdrop-filter: blur(50px) saturate(1.8);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    border: 0.5px solid rgba(255, 255, 255, 0.1);
+    background: var(--glass-folder-panel-bg);
+    backdrop-filter: blur(44px) saturate(180%);
+    box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.42),
+        0 8px 24px rgba(0, 0, 0, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    border: 1px solid var(--glass-folder-panel-border);
     overflow: hidden;
 
-    transform: scale(0.5);
+    transform: scale(0.86);
     opacity: 0;
     transition:
-        transform var(--duration-normal) var(--ease-spring),
-        opacity var(--duration-fast) var(--ease-out);
+        transform 180ms var(--ease-out-strong),
+        opacity 140ms var(--ease-out-strong);
 }
 
 .launchpad-folder-overlay.active .launchpad-folder-panel {
     transform: scale(1);
     opacity: 1;
+    transition:
+        transform 260ms var(--ease-out-strong),
+        opacity 180ms var(--ease-out-strong);
 }
 
 .launchpad-folder-title-input {
     display: block;
     width: 100%;
-    padding: var(--space-2) var(--space-3);
-    margin-bottom: var(--space-4);
-    font-size: var(--text-base);
+    max-width: 280px;
+    padding: 6px 14px;
+    margin: 0 auto var(--space-3);
+    font-size: var(--text-xl);
     font-weight: var(--font-semibold);
+    letter-spacing: -0.015em;
     color: var(--text-primary);
     background: transparent;
     border: none;
-    border-bottom: 1px solid transparent;
-    border-radius: 0;
+    border-radius: var(--radius-md);
     outline: none;
     text-align: center;
     transition:
-        border-color var(--duration-fast) var(--ease-out);
+        background-color 150ms var(--ease-out-strong),
+        box-shadow 150ms var(--ease-out-strong);
 }
 
-.launchpad-folder-title-input:hover {
-    border-bottom-color: rgba(255, 255, 255, 0.1);
+@media (hover: hover) and (pointer: fine) {
+    .launchpad-folder-title-input:hover {
+        background: rgba(255, 255, 255, 0.07);
+    }
 }
 
 .launchpad-folder-title-input:focus {
-    border-bottom-color: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
 }
 
 .launchpad-folder-title-input::placeholder {
@@ -757,63 +928,135 @@ body.launchpad-dragging .launchpad-pages {
 .launchpad-folder-indicator {
     display: flex;
     justify-content: center;
-    gap: 6px;
+    gap: 2px;
     padding: var(--space-2) 0 0;
 }
 
 .launchpad-folder-dot {
-    width: 6px;
-    height: 6px;
+    position: relative;
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.3);
-    transition: background var(--duration-fast) var(--ease-out);
+    background: transparent;
+    border: none;
+    padding: 0;
     cursor: pointer;
 }
 
-.launchpad-folder-dot:hover {
-    background: rgba(255, 255, 255, 0.5);
+.launchpad-folder-dot::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.34);
+    transition:
+        background-color 160ms var(--ease-out-strong),
+        transform 180ms var(--ease-out-strong);
 }
 
-.launchpad-folder-dot.active {
-    background: rgba(255, 255, 255, 0.8);
+@media (hover: hover) and (pointer: fine) {
+    .launchpad-folder-dot:hover::after {
+        background: rgba(255, 255, 255, 0.62);
+    }
+}
+
+.launchpad-folder-dot:active::after {
+    transform: scale(0.86);
+    transition-duration: var(--duration-press);
+}
+
+.launchpad-folder-dot:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-outer);
+}
+
+.launchpad-folder-dot.active::after {
+    background: rgba(255, 255, 255, 0.94);
+    transform: scale(1.16);
 }
 
 /* ─── Drag merge visual feedback ──────────────────────── */
 
 .launchpad-item.folder-merge-hover {
-    transition:
-        transform var(--duration-fast) var(--ease-spring),
-        filter var(--duration-fast) var(--ease-out);
-    transform: scale(1.12);
+    transition: transform 160ms var(--ease-out-strong);
+    transform: scale(1.06);
     z-index: var(--z-raised);
 }
 
+.launchpad-item.folder-merge-hover::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 76px;
+    height: 76px;
+    transform: translateX(-50%);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1.5px solid rgba(255, 255, 255, 0.4);
+    pointer-events: none;
+    z-index: -1;
+    transition:
+        background-color 160ms var(--ease-out-strong),
+        border-color 160ms var(--ease-out-strong),
+        box-shadow 160ms var(--ease-out-strong);
+}
+
 .launchpad-item.folder-merge-hover .launchpad-icon {
-    box-shadow: 0 0 0 3px var(--color-blue, #007aff);
-    border-radius: calc(72px * var(--ql-radius-ratio));
-    transition: box-shadow var(--duration-fast) var(--ease-out);
+    box-shadow: none;
 }
 
 .launchpad-item.folder-merge-confirmed {
-    transform: scale(1.15);
+    transform: scale(1.08);
+}
+
+.launchpad-item.folder-merge-confirmed::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 76px;
+    height: 76px;
+    transform: translateX(-50%);
+    border-radius: 18px;
+    background: rgba(10, 132, 255, 0.22);
+    border: 1.5px solid var(--color-blue);
+    box-shadow: 0 0 20px rgba(10, 132, 255, 0.32);
+    pointer-events: none;
+    z-index: -1;
 }
 
 .launchpad-item.folder-merge-confirmed .launchpad-icon {
-    box-shadow:
-        0 0 0 3px var(--color-blue, #007aff),
-        0 0 16px rgba(0, 122, 255, 0.4);
+    box-shadow: none;
 }
 
-/* Folder full — reject merge with shake + red glow */
+/* Folder full — reject merge with shake + red pocket */
 .launchpad-item.folder-merge-rejected {
-    animation: folder-reject-shake 0.4s var(--ease-spring);
+    animation: folder-reject-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.launchpad-item.folder-merge-rejected::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 76px;
+    height: 76px;
+    transform: translateX(-50%);
+    border-radius: 18px;
+    background: rgba(255, 69, 58, 0.18);
+    border: 1.5px solid rgba(255, 69, 58, 0.72);
+    pointer-events: none;
+    z-index: -1;
 }
 
 .launchpad-item.folder-merge-rejected .launchpad-icon,
 .launchpad-item.folder-merge-rejected .launchpad-folder-icon {
-    box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.6);
-    border-radius: calc(72px * var(--ql-radius-ratio));
-    transition: box-shadow var(--duration-fast) var(--ease-out);
+    box-shadow: inset 0 0 0 2px rgba(255, 69, 58, 0.8);
+    border-radius: calc(64px * var(--ql-radius-ratio));
 }
 
 @keyframes folder-reject-shake {
@@ -822,6 +1065,21 @@ body.launchpad-dragging .launchpad-pages {
     40% { transform: translateX(4px); }
     60% { transform: translateX(-2px); }
     80% { transform: translateX(2px); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .launchpad-search-input,
+    .launchpad-folder-icon,
+    .launchpad-folder-panel,
+    .launchpad-indicator {
+        backdrop-filter: none;
+        background: rgba(28, 30, 36, 0.94);
+    }
+
+    .launchpad-folder-overlay {
+        backdrop-filter: none;
+        background: rgba(12, 14, 20, 0.86);
+    }
 }
 
 body.launchpad-dragging,

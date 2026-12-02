@@ -107,13 +107,8 @@ class ContextMenu {
 
         const SAFETY_MARGIN = 12;
 
-        this.element.style.visibility = 'hidden';
-        this.element.style.opacity = '0';
-        this.element.classList.add('active');
-
-        const menuRect = this.element.getBoundingClientRect();
-        const menuWidth = menuRect.width;
-        const menuHeight = menuRect.height;
+        const menuWidth = this.element.offsetWidth || this.element.getBoundingClientRect().width;
+        const menuHeight = this.element.offsetHeight || this.element.getBoundingClientRect().height;
 
         const viewportWidth = window.innerWidth;
         const viewportHeight = window.innerHeight;
@@ -161,9 +156,12 @@ class ContextMenu {
         this.element.style.left = `${finalX}px`;
         this.element.style.top = `${finalY}px`;
         this.element.style.transformOrigin = `${originX} ${originY}`;
-
         this.element.style.visibility = '';
         this.element.style.opacity = '';
+
+        // Commit resting transformOrigin + coordinates before triggering open transition
+        void this.element.offsetWidth;
+        this.element.classList.add('active');
 
         this.element.setAttribute('aria-hidden', 'false');
 
@@ -214,8 +212,6 @@ class ContextMenu {
             blurActiveElementWithin(this.element);
         }
         this.element.setAttribute('aria-hidden', 'true');
-
-        this.element.style.transformOrigin = '';
 
         this.currentItem = null;
         this.callbacks = null;

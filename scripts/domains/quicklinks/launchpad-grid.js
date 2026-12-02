@@ -505,9 +505,15 @@ const launchpadGridMethods = {
         const fragment = document.createDocumentFragment();
 
         for (let i = 0; i < pageCount; i++) {
-            const dot = document.createElement('span');
-            dot.className = `page-dot ${i === this._state.currentPage ? 'active' : ''}`;
+            const dot = document.createElement('button');
+            dot.type = 'button';
+            const isActive = i === this._state.currentPage;
+            dot.className = `page-dot ${isActive ? 'active' : ''}`;
             dot.dataset.pageIndex = String(i);
+            dot.setAttribute('aria-label', `${i + 1} / ${pageCount}`);
+            if (isActive) {
+                dot.setAttribute('aria-current', 'true');
+            }
             fragment.appendChild(dot);
         }
 
@@ -519,7 +525,13 @@ const launchpadGridMethods = {
 
         const dots = this._dom.indicator.querySelectorAll('.page-dot');
         dots.forEach((dot, index) => {
-            dot.classList.toggle('active', index === this._state.currentPage);
+            const isActive = index === this._state.currentPage;
+            dot.classList.toggle('active', isActive);
+            if (isActive) {
+                dot.setAttribute('aria-current', 'true');
+            } else {
+                dot.removeAttribute('aria-current');
+            }
         });
     },
 

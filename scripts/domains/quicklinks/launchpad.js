@@ -543,7 +543,7 @@ class Launchpad {
         this._state.isOpen = false;
         this._state.isPaused = false;
         this._state.openFolderId = null;
-        this._dom.overlay.classList.remove('active', 'settled', 'paused');
+        this._dom.overlay.classList.remove('active', 'settled', 'paused', 'folder-open');
 
         this._restorePreviousFocus();
         blurActiveElementWithin(this._dom.overlay);

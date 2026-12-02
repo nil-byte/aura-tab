@@ -143,9 +143,14 @@ export const LAUNCHPAD_FOLDER_DOM_METHODS = {
 
         const activePage = Math.max(0, Math.min(currentPage, totalPages - 1));
         for (let i = 0; i < totalPages; i++) {
-            const dot = document.createElement('div');
+            const dot = document.createElement('button');
+            dot.type = 'button';
             dot.className = 'launchpad-folder-dot' + (i === activePage ? ' active' : '');
             dot.dataset.page = String(i);
+            dot.setAttribute('aria-label', `${i + 1} / ${totalPages}`);
+            if (i === activePage) {
+                dot.setAttribute('aria-current', 'true');
+            }
             dot.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this._goToFolderPage(overlay, Number(dot.dataset.page));
@@ -366,7 +371,13 @@ export const LAUNCHPAD_FOLDER_DOM_METHODS = {
         const dots = overlay.querySelectorAll('.launchpad-folder-dot');
         for (const dot of dots) {
             if (dot instanceof HTMLElement) {
-                dot.classList.toggle('active', Number(dot.dataset.page) === clamped);
+                const isActive = Number(dot.dataset.page) === clamped;
+                dot.classList.toggle('active', isActive);
+                if (isActive) {
+                    dot.setAttribute('aria-current', 'true');
+                } else {
+                    dot.removeAttribute('aria-current');
+                }
             }
         }
 

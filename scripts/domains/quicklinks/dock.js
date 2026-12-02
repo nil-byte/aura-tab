@@ -573,13 +573,15 @@ class Dock extends DisposableComponent {
         if (!this.list) return;
         const el = this.list.querySelector(`.quicklink-item[data-id="${id}"]`);
         if (!el) return;
+        el.classList.remove('bouncing');
+        void el.offsetWidth;
         el.classList.add('bouncing');
         this._timers.setTimeout(
             `bounce-${id}`,
             () => {
                 el.classList.remove('bouncing');
             },
-            800
+            600
         );
     }
     _handleContextMenu(e) {
