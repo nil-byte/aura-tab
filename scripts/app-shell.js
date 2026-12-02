@@ -11,7 +11,7 @@ import { browserServices } from './platform/browser-services.js';
 import { afterFirstPaint } from './shared/idle.js';
 
 const FIRST_PAINT_API_KEY = '__AURA_FIRST_PAINT__';
-// The settings window (and interact.js behind it) is ~250KB of code nobody needs for the first
+// The settings window is ~250KB of code nobody needs for the first
 // paint: load it on first use, and warm it up once the page has painted and gone idle.
 
 function loadSettingsWindow() {

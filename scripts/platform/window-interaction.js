@@ -1,40 +1,4 @@
-import { browserServices } from './browser-services.js';
-let interactPromise = null;
-
-function getInteract() {
-    if (interactPromise) return interactPromise;
-
-    const clearFailedLoad = (script) => {
-        script?.remove?.();
-        interactPromise = null;
-    };
-
-    interactPromise = new Promise((resolve, reject) => {
-        if (globalThis.interact) {
-            resolve(globalThis.interact);
-            return;
-        }
-
-        const script = document.createElement('script');
-        script.src = browserServices.runtime.getUrl('scripts/libs/interact.min.js');
-        script.async = true;
-        script.onload = () => {
-            if (globalThis.interact) {
-                resolve(globalThis.interact);
-                return;
-            }
-            clearFailedLoad(script);
-            reject(new Error('interact.js loaded but global interact was not found'));
-        };
-        script.onerror = () => {
-            clearFailedLoad(script);
-            reject(new Error('Failed to load interact.js'));
-        };
-        document.head.appendChild(script);
-    });
-
-    return interactPromise;
-}
+const DRAG_THRESHOLD_PX = 3;
 const MIN_VISIBLE_AREA = 100;
 const RESIZE_DIRECTIONS = {
     n: { cursor: 'ns-resize', vertical: -1, horizontal: 0 },
@@ -95,74 +59,160 @@ export class WindowDragController {
         this._excludeSelector =
             options.excludeSelector ??
             '.mac-window-controls, input, textarea, select, button, a, [contenteditable="true"]';
-        this._inertia = options.inertia ?? false;
-
-        this._interactable = null;
 
         this._destroyed = false;
         this._isDragging = false;
+        this._activePointer = false;
+        this._pointerId = null;
+        this._startClientX = 0;
+        this._startClientY = 0;
+        this._baseX = 0;
+        this._baseY = 0;
         this._x = 0;
         this._y = 0;
         this._prevBodyUserSelect = '';
         this._prevWindowCursor = '';
+        this._windowFallbackBound = false;
 
-        this._initPromise = this._init();
+        this._boundPointerDown = this._handlePointerDown.bind(this);
+        this._boundPointerMove = this._handlePointerMove.bind(this);
+        this._boundPointerEnd = this._handlePointerEnd.bind(this);
+
+        this._init();
     }
 
-    async _init() {
+    _init() {
         if (!this._window || !this._handle || this._destroyed) return;
 
-        try {
-            const interact = await getInteract();
+        const initialVars = parseDragVars(this._window);
+        const initialTranslate = parseTranslate(this._window.style.translate);
+        this._x = initialVars.x || initialTranslate.x;
+        this._y = initialVars.y || initialTranslate.y;
+        setDragVars(this._window, this._x, this._y);
+        this._window.style.translate = '';
+
+        this._handle.addEventListener('pointerdown', this._boundPointerDown);
+        this._handle.addEventListener('pointermove', this._boundPointerMove);
+        this._handle.addEventListener('pointerup', this._boundPointerEnd);
+        this._handle.addEventListener('pointercancel', this._boundPointerEnd);
+        this._handle.addEventListener('lostpointercapture', this._boundPointerEnd);
+    }
+
+    _attachWindowFallback() {
+        if (this._windowFallbackBound) return;
+        this._windowFallbackBound = true;
+        window.addEventListener('pointermove', this._boundPointerMove);
+        window.addEventListener('pointerup', this._boundPointerEnd);
+        window.addEventListener('pointercancel', this._boundPointerEnd);
+    }
+
+    _detachWindowFallback() {
+        if (!this._windowFallbackBound) return;
+        this._windowFallbackBound = false;
+        window.removeEventListener('pointermove', this._boundPointerMove);
+        window.removeEventListener('pointerup', this._boundPointerEnd);
+        window.removeEventListener('pointercancel', this._boundPointerEnd);
+    }
+
+    _handlePointerDown(event) {
+        if (this._destroyed || !this._window || this._activePointer) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        if (typeof event.button === 'number' && event.button !== 0) return;
+        const target = event.target;
+        if (target?.closest?.(this._excludeSelector)) return;
+
+        this._activePointer = true;
+        this._pointerId = typeof event.pointerId === 'number' ? event.pointerId : null;
+        this._startClientX = event.clientX ?? 0;
+        this._startClientY = event.clientY ?? 0;
+
+        const current = parseDragVars(this._window);
+        this._baseX = current.x;
+        this._baseY = current.y;
+        this._x = current.x;
+        this._y = current.y;
+
+        let hasCapture = false;
+        if (this._pointerId !== null && typeof this._handle?.setPointerCapture === 'function') {
+            try {
+                this._handle.setPointerCapture(this._pointerId);
+                hasCapture = true;
+            } catch {
+                hasCapture = false;
+            }
+        }
+        if (!hasCapture) {
+            this._attachWindowFallback();
+        }
+    }
+
+    _beginDrag() {
+        if (!this._window || this._destroyed) return;
+        this._onBringToFront?.();
+        this._isDragging = true;
+        this._window.classList.add(this._draggingClass);
+        this._prevWindowCursor = this._window.style.cursor;
+        this._prevBodyUserSelect = document.body.style.userSelect;
+        this._window.style.cursor = 'grabbing';
+        document.body.style.userSelect = 'none';
+        this._onDragStart?.();
+    }
+
+    _handlePointerMove(event) {
+        if (this._destroyed || !this._window || !this._activePointer) return;
+        if (
+            this._pointerId !== null &&
+            typeof event.pointerId === 'number' &&
+            event.pointerId !== this._pointerId
+        ) {
+            return;
+        }
+
+        const dx = (event.clientX ?? 0) - this._startClientX;
+        const dy = (event.clientY ?? 0) - this._startClientY;
+
+        if (!this._isDragging) {
+            if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+            this._beginDrag();
             if (!this._window || this._destroyed) return;
-            const initialVars = parseDragVars(this._window);
-            const initialTranslate = parseTranslate(this._window.style.translate);
-            const startX = initialVars.x || initialTranslate.x;
-            const startY = initialVars.y || initialTranslate.y;
+        }
 
-            this._x = startX;
-            this._y = startY;
-            setDragVars(this._window, this._x, this._y);
-            this._window.style.translate = '';
-            this._interactable = interact(this._window).draggable({
-                allowFrom: this._handle,
-                ignoreFrom: this._excludeSelector,
-                inertia: this._inertia,
-                autoScroll: false,
-                listeners: {
-                    start: () => {
-                        if (!this._window || this._destroyed) return;
-                        this._onBringToFront?.();
-                        const current = parseDragVars(this._window);
-                        this._x = current.x;
-                        this._y = current.y;
+        this._x = this._baseX + dx;
+        this._y = this._baseY + dy;
+        setDragVars(this._window, this._x, this._y);
+    }
 
-                        this._isDragging = true;
-                        this._window.classList.add(this._draggingClass);
-                        this._prevWindowCursor = this._window.style.cursor;
-                        this._prevBodyUserSelect = document.body.style.userSelect;
-                        this._window.style.cursor = 'grabbing';
-                        document.body.style.userSelect = 'none';
-                        this._onDragStart?.();
-                    },
-                    move: (event) => {
-                        if (!this._window || this._destroyed) return;
-                        this._x += event.dx;
-                        this._y += event.dy;
-                        setDragVars(this._window, this._x, this._y);
-                    },
-                    end: () => {
-                        if (!this._window || this._destroyed) return;
-                        this._cleanupDragState();
-                        this._onDragEnd?.();
-                        if (this._clampToViewport) {
-                            this._applyClamping();
-                        }
-                    }
-                }
-            });
-        } catch (err) {
-            console.error('[WindowDragController] Failed to init interact.js', err);
+    _handlePointerEnd(event) {
+        if (!this._activePointer) return;
+        if (
+            this._pointerId !== null &&
+            typeof event?.pointerId === 'number' &&
+            event.pointerId !== this._pointerId
+        ) {
+            return;
+        }
+
+        const releasedPointerId = this._pointerId;
+        this._activePointer = false;
+        this._pointerId = null;
+        this._detachWindowFallback();
+
+        if (
+            releasedPointerId !== null &&
+            typeof this._handle?.releasePointerCapture === 'function'
+        ) {
+            try {
+                this._handle.releasePointerCapture(releasedPointerId);
+            } catch {
+                /* release may fail if capture was already lost */
+            }
+        }
+
+        if (!this._isDragging || !this._window || this._destroyed) return;
+        this._cleanupDragState();
+        this._onDragEnd?.();
+        if (this._clampToViewport) {
+            this._applyClamping();
         }
     }
 
@@ -224,12 +274,29 @@ export class WindowDragController {
     }
 
     destroy() {
+        if (this._destroyed) return;
         this._destroyed = true;
         if (this._isDragging) this._cleanupDragState();
-        if (this._interactable) {
-            this._interactable.unset();
-            this._interactable = null;
+        this._detachWindowFallback();
+
+        if (this._pointerId !== null && typeof this._handle?.releasePointerCapture === 'function') {
+            try {
+                this._handle.releasePointerCapture(this._pointerId);
+            } catch {
+                /* release may fail if capture was already lost */
+            }
         }
+        this._activePointer = false;
+        this._pointerId = null;
+
+        if (this._handle) {
+            this._handle.removeEventListener('pointerdown', this._boundPointerDown);
+            this._handle.removeEventListener('pointermove', this._boundPointerMove);
+            this._handle.removeEventListener('pointerup', this._boundPointerEnd);
+            this._handle.removeEventListener('pointercancel', this._boundPointerEnd);
+            this._handle.removeEventListener('lostpointercapture', this._boundPointerEnd);
+        }
+
         this._window = null;
         this._handle = null;
     }

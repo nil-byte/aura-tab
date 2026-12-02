@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStorageData } from './setup.js';
 import { MacWindowBase } from '../scripts/platform/mac-window-base.js';
 import { modalLayer } from '../scripts/platform/modal-layer.js';
+import { WindowDragController } from '../scripts/platform/window-interaction.js';
 
 function dispatchMousedown(target) {
     const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
@@ -233,5 +234,115 @@ describe('mac-window-base', () => {
         testWindow.close();
 
         expect(document.activeElement).toBe(fallback);
+    });
+});
+
+function dispatchPointer(target, type, { clientX = 0, clientY = 0, button = 0, pointerId = 1 } = {}) {
+    const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button
+    });
+    Object.defineProperty(event, 'pointerId', { value: pointerId });
+    Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+    target.dispatchEvent(event);
+}
+
+describe('WindowDragController', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        document.body.style.userSelect = '';
+    });
+
+    it('drags via titlebar, updates CSS drag variables, and clamps within viewport', () => {
+        mountWindowDom();
+        const win = document.getElementById('testWindow');
+        const titlebar = win.querySelector('.mac-titlebar');
+        const onDragStart = vi.fn();
+        const onDragEnd = vi.fn();
+        const onBringToFront = vi.fn();
+
+        win.getBoundingClientRect = () => ({
+            left: 10,
+            right: 410,
+            top: -50,
+            bottom: 250,
+            width: 400,
+            height: 300
+        });
+
+        const drag = new WindowDragController({
+            window: win,
+            handle: titlebar,
+            onDragStart,
+            onDragEnd,
+            onBringToFront
+        });
+
+        dispatchPointer(titlebar, 'pointerdown', { clientX: 100, clientY: 100 });
+        dispatchPointer(titlebar, 'pointermove', { clientX: 140, clientY: 120 });
+
+        expect(onBringToFront).toHaveBeenCalledTimes(1);
+        expect(onDragStart).toHaveBeenCalledTimes(1);
+        expect(win.classList.contains('is-user-dragging')).toBe(true);
+        expect(win.style.getPropertyValue('--mac-window-drag-x')).toBe('40px');
+        expect(win.style.getPropertyValue('--mac-window-drag-y')).toBe('20px');
+
+        dispatchPointer(titlebar, 'pointerup', { clientX: 140, clientY: 120 });
+
+        expect(onDragEnd).toHaveBeenCalledTimes(1);
+        expect(win.classList.contains('is-user-dragging')).toBe(false);
+        expect(win.style.getPropertyValue('--mac-window-drag-y')).toBe('70px');
+
+        drag.destroy();
+    });
+
+    it('ignores pointer events inside excluded window controls', () => {
+        mountWindowDom();
+        const win = document.getElementById('testWindow');
+        const titlebar = win.querySelector('.mac-titlebar');
+        const controls = win.querySelector('.mac-window-controls');
+        titlebar.appendChild(controls);
+        const closeBtn = win.querySelector('.mac-window-btn--close');
+        const onDragStart = vi.fn();
+
+        const drag = new WindowDragController({
+            window: win,
+            handle: titlebar,
+            onDragStart
+        });
+
+        dispatchPointer(closeBtn, 'pointerdown', { clientX: 10, clientY: 10 });
+        dispatchPointer(titlebar, 'pointermove', { clientX: 80, clientY: 80 });
+        dispatchPointer(titlebar, 'pointerup', { clientX: 80, clientY: 80 });
+
+        expect(onDragStart).not.toHaveBeenCalled();
+        expect(win.style.getPropertyValue('--mac-window-drag-x')).toBe('0px');
+        expect(win.style.getPropertyValue('--mac-window-drag-y')).toBe('0px');
+
+        drag.destroy();
+    });
+
+    it('detaches listeners on destroy so subsequent pointer events do nothing', () => {
+        mountWindowDom();
+        const win = document.getElementById('testWindow');
+        const titlebar = win.querySelector('.mac-titlebar');
+        const onDragStart = vi.fn();
+
+        const drag = new WindowDragController({
+            window: win,
+            handle: titlebar,
+            onDragStart
+        });
+        drag.destroy();
+
+        dispatchPointer(titlebar, 'pointerdown', { clientX: 10, clientY: 10 });
+        dispatchPointer(titlebar, 'pointermove', { clientX: 80, clientY: 80 });
+        dispatchPointer(titlebar, 'pointerup', { clientX: 80, clientY: 80 });
+
+        expect(onDragStart).not.toHaveBeenCalled();
+        expect(win.classList.contains('is-user-dragging')).toBe(false);
     });
 });
