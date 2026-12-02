@@ -1,6 +1,7 @@
 import { store } from './store.js';
 import { t } from '../../platform/i18n.js';
 import { modalLayer } from '../../platform/modal-layer.js';
+import { blurActiveElementWithin, restoreFocus } from '../../shared/focus-restoration.js';
 
 const MODAL_ID = 'context-menu';
 
@@ -13,6 +14,10 @@ class ContextMenu {
 
         this._initialized = false;
         this._destroyed = false;
+        /** @type {HTMLElement | null} */
+        this._previousActiveElement = null;
+        /** @type {number | null} */
+        this._focusRafId = null;
 
         this._boundHandleItemClick = this._handleItemClick.bind(this);
         this._boundHandleWheel = this._handleWheel.bind(this);
@@ -71,7 +76,14 @@ class ContextMenu {
     show(event, item, callbacks = {}, source = 'launchpad') {
         if (!this.element || this._destroyed) return;
 
+        const activeEl = document.activeElement;
+        const prevOpener =
+            activeEl instanceof HTMLElement && !this.element.contains(activeEl)
+                ? activeEl
+                : this._previousActiveElement;
+
         this.close();
+        this._previousActiveElement = prevOpener;
 
         if (typeof callbacks === 'string') {
             source = callbacks;
@@ -159,9 +171,15 @@ class ContextMenu {
             this.close()
         );
 
-        requestAnimationFrame(() => {
-            const firstItem = this.element?.querySelector('.context-menu-item:not(.disabled)');
-            if (firstItem) {
+        if (this._focusRafId !== null) {
+            cancelAnimationFrame(this._focusRafId);
+            this._focusRafId = null;
+        }
+        this._focusRafId = requestAnimationFrame(() => {
+            this._focusRafId = null;
+            if (!this.isOpen || this._destroyed || !this.element) return;
+            const firstItem = this.element.querySelector('.context-menu-item:not(.disabled)');
+            if (firstItem instanceof HTMLElement) {
                 firstItem.focus({ preventScroll: true });
             }
         });
@@ -172,10 +190,29 @@ class ContextMenu {
     close() {
         if (!this.element) return;
 
+        if (this._focusRafId !== null) {
+            cancelAnimationFrame(this._focusRafId);
+            this._focusRafId = null;
+        }
+
+        const prevFocus = this._previousActiveElement;
+        this._previousActiveElement = null;
+
         const wasActive = this.element.classList.contains('active');
-        if (!wasActive) return; // Idempotency protection: don't re-execute if already closed
+        if (!wasActive) {
+            if (this.element.contains(document.activeElement)) {
+                restoreFocus(prevFocus, { excludeRoot: this.element });
+                blurActiveElementWithin(this.element);
+            }
+            return; // Idempotency protection: don't re-execute if already closed
+        }
 
         this.element.classList.remove('active');
+        // Move focus out before setting aria-hidden="true" so Chromium does not warn on retained focus.
+        if (this.element.contains(document.activeElement)) {
+            restoreFocus(prevFocus, { excludeRoot: this.element });
+            blurActiveElementWithin(this.element);
+        }
         this.element.setAttribute('aria-hidden', 'true');
 
         this.element.style.transformOrigin = '';

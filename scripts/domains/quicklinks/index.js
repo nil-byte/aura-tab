@@ -14,6 +14,7 @@ import { modalLayer } from '../../platform/modal-layer.js';
 import { iconCache } from '../../platform/icon-cache.js';
 import { DisposableComponent, createDebounce } from '../../platform/lifecycle.js';
 import { browserServices } from '../../platform/browser-services.js';
+import { blurActiveElementWithin, restoreFocus } from '../../shared/focus-restoration.js';
 import { getInitial, isValidQuicklinkUrl, normalizeUrlForNavigation } from '../../shared/text.js';
 import {
     ICON_PALETTE,
@@ -42,6 +43,8 @@ class QuickLinksApp extends DisposableComponent {
 
         this.dialogOverlay = null;
         this.refs = {};
+        /** @type {HTMLElement | null} */
+        this._previousActiveElement = null;
         this.editState = {
             isEditing: false,
             editingId: null,
@@ -193,6 +196,11 @@ class QuickLinksApp extends DisposableComponent {
     openDialog(link = null, source = null) {
         if (!this.dialogOverlay || this.isDestroyed) return;
 
+        const activeEl = document.activeElement;
+        if (activeEl instanceof HTMLElement && !this.dialogOverlay.contains(activeEl)) {
+            this._previousActiveElement = activeEl;
+        }
+
         const { titleInput, urlInput, iconInput, dockCheckbox, dialogTitle, refreshIconRow } =
             this.refs;
 
@@ -272,10 +280,24 @@ class QuickLinksApp extends DisposableComponent {
     closeDialog() {
         if (!this.dialogOverlay) return;
 
+        this._timers.clearTimeout('focusTitle');
+        const prevFocus = this._previousActiveElement;
+        this._previousActiveElement = null;
+
         const wasActive = this.dialogOverlay.classList.contains('active');
-        if (!wasActive) return;
+        if (!wasActive) {
+            if (this.dialogOverlay.contains(document.activeElement)) {
+                restoreFocus(prevFocus, { excludeRoot: this.dialogOverlay });
+                blurActiveElementWithin(this.dialogOverlay);
+            }
+            return;
+        }
 
         this.dialogOverlay.classList.remove('active');
+        if (this.dialogOverlay.contains(document.activeElement)) {
+            restoreFocus(prevFocus, { excludeRoot: this.dialogOverlay });
+            blurActiveElementWithin(this.dialogOverlay);
+        }
         this.dialogOverlay.setAttribute('aria-hidden', 'true');
         modalLayer.unregister(MODAL_ID);
 

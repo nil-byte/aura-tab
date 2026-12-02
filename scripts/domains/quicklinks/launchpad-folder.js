@@ -1,5 +1,6 @@
 import { store } from './store.js';
 import { modalLayer } from '../../platform/modal-layer.js';
+import { blurActiveElementWithin, restoreFocus } from '../../shared/focus-restoration.js';
 import { LAUNCHPAD_FOLDER_DOM_METHODS } from './launchpad-folder-dom.js';
 import { LAUNCHPAD_FOLDER_DRAG_METHODS } from './launchpad-folder-drag.js';
 
@@ -170,15 +171,11 @@ const launchpadFolderLifecycleMethods = {
         const prevFocus = this._folderOverlayPreviousActive;
         this._folderOverlayPreviousActive = null;
 
-        overlay.setAttribute('aria-hidden', 'true');
         if (overlay.contains(document.activeElement)) {
-            /** @type {HTMLElement} */ (document.activeElement).blur();
+            restoreFocus(prevFocus, { excludeRoot: overlay });
+            blurActiveElementWithin(overlay);
         }
-        if (prevFocus && typeof prevFocus.focus === 'function' && prevFocus.isConnected) {
-            try {
-                prevFocus.focus({ preventScroll: true });
-            } catch {}
-        }
+        overlay.setAttribute('aria-hidden', 'true');
 
         this._resetFolderDragSession();
         this._destroyFolderOverlaySortable(overlay);
