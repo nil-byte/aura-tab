@@ -1,4 +1,11 @@
-import { strToU8, Zip, ZipDeflate, ZipPassThrough, Unzip, UnzipInflate } from 'fflate';
+import {
+    strToU8,
+    Zip,
+    ZipDeflate,
+    ZipPassThrough,
+    Unzip,
+    UnzipInflate
+} from '../../node_modules/fflate/esm/browser.js';
 import { deleteIdb, idbCursorAll, idbRequest, openIdb } from '../shared/storage.js';
 import { browserServices } from './browser-services.js';
 

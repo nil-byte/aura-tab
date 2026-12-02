@@ -4,7 +4,7 @@ let sortablePromise = null;
 export function getSortable() {
     if (sortablePromise) return sortablePromise;
 
-    sortablePromise = import('sortablejs')
+    sortablePromise = import('../../node_modules/sortablejs/modular/sortable.esm.js')
         .then((mod) => {
             const Sortable = mod?.default ?? mod;
             if (!Sortable) {

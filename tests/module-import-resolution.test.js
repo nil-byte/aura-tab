@@ -12,7 +12,7 @@ function collectJavaScriptFiles(directory) {
     return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
         const path = join(directory, entry.name);
         if (entry.isDirectory()) {
-            return entry.name === 'libs' ? [] : collectJavaScriptFiles(path);
+            return collectJavaScriptFiles(path);
         }
         return extname(entry.name) === '.js' ? [path] : [];
     });
@@ -22,6 +22,10 @@ const IMPORT_EXPORT_FROM_PATTERN =
     /\b(?:import|export)\s*(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\}))?)\s*from\s*['"](\.[^'"]+)['"]/g;
 const SIDE_EFFECT_IMPORT_PATTERN = /(?:^|[;\n}])\s*import\s*['"](\.[^'"]+)['"]/g;
 const DYNAMIC_IMPORT_PATTERN = /\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+const BARE_IMPORT_EXPORT_FROM_PATTERN =
+    /\b(?:import|export)\s*(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\}))?)\s*from\s*['"]([^./][^'"]*)['"]/g;
+const BARE_SIDE_EFFECT_IMPORT_PATTERN = /(?:^|[;\n}])\s*import\s*['"]([^./][^'"]*)['"]/g;
+const BARE_DYNAMIC_IMPORT_PATTERN = /\bimport\(\s*['"]([^./][^'"]*)['"]\s*\)/g;
 
 function getOutputJavaScriptFiles(rootDir) {
     return [
@@ -49,6 +53,22 @@ function findMissingRelativeImports(rootDir, patterns) {
     return missing;
 }
 
+function findBareModuleSpecifiers(rootDir, patterns) {
+    const files = getOutputJavaScriptFiles(rootDir);
+    const bare = [];
+
+    for (const file of files) {
+        const source = readFileSync(file, 'utf8');
+        for (const pattern of patterns) {
+            for (const match of source.matchAll(pattern)) {
+                bare.push(`${file.slice(rootDir.length + 1)} -> ${match[1]}`);
+            }
+        }
+    }
+
+    return bare;
+}
+
 function readAllBundleJs(rootDir) {
     return getOutputJavaScriptFiles(rootDir)
         .map((file) => readFileSync(file, 'utf8'))
@@ -63,6 +83,15 @@ describe('runtime module graph', () => {
             DYNAMIC_IMPORT_PATTERN
         ]);
         expect(missing).toEqual([]);
+    });
+
+    it('contains no bare npm module specifiers in source runtime scripts', () => {
+        const bare = findBareModuleSpecifiers(projectRoot, [
+            BARE_IMPORT_EXPORT_FROM_PATTERN,
+            BARE_SIDE_EFFECT_IMPORT_PATTERN,
+            BARE_DYNAMIC_IMPORT_PATTERN
+        ]);
+        expect(bare).toEqual([]);
     });
 
     it('bundles chrome and safari extensions with target pruning and valid chunk graphs', async () => {
@@ -107,6 +136,7 @@ describe('runtime module graph', () => {
                 expect(bundledCss).toContain('--launchpad-page-transition-duration');
                 expect(existsSync(join(outDir, 'scripts/libs/interact.min.js'))).toBe(false);
                 expect(existsSync(join(outDir, 'scripts/libs/fflate.esm.js'))).toBe(false);
+                expect(readAllBundleJs(outDir)).not.toContain('node_modules');
             }
 
             expect(existsSync(join(chromeOut, 'favicon-offscreen.html'))).toBe(true);
