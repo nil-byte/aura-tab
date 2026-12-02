@@ -27,7 +27,8 @@ export default [
             'tests/**',
             'dist/**',
             'build/**',
-            'safari/**'
+            'safari/**',
+            '.agents/**'
         ]
     }
 ];

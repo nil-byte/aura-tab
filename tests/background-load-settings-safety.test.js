@@ -107,4 +107,29 @@ describe('Background loadSettings safety', () => {
 
         backgroundSystem.destroy();
     });
+
+    it('re-resolves default background URLs for legacy lowercase paths and file markers', async () => {
+        const backgroundSystem = await freshBackgroundSystem();
+        const expectedUrl = 'chrome-extension://mock-extension-id/assets/backgrounds/Background1.jpg';
+
+        const fromLegacyUrl = await backgroundSystem._hydrateStoredBackground({
+            id: 'default',
+            format: 'image',
+            urls: {
+                full: 'safari-web-extension://legacy-id/assets/backgrounds/background1.jpg',
+                small: 'safari-web-extension://legacy-id/assets/backgrounds/background1.jpg'
+            }
+        });
+        expect(fromLegacyUrl.urls.full).toBe(expectedUrl);
+        expect(fromLegacyUrl.urls.small).toBe(expectedUrl);
+
+        const fromLegacyFile = await backgroundSystem._hydrateStoredBackground({
+            id: 'default',
+            file: { name: 'System Default' }
+        });
+        expect(fromLegacyFile.urls.full).toBe(expectedUrl);
+        expect(fromLegacyFile.urls.small).toBe(expectedUrl);
+
+        backgroundSystem.destroy();
+    });
 });

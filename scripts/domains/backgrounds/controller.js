@@ -362,6 +362,19 @@ class BackgroundSystem {
   async _hydrateStoredBackground(stored) {
     if (!stored || typeof stored !== "object") return null;
 
+    if (stored.id === "default") {
+      const defaultUrl = browserServices.runtime.getUrl(this.localDefaultPath);
+      return {
+        ...stored,
+        format: stored.format || "image",
+        id: "default",
+        urls: {
+          full: defaultUrl,
+          small: defaultUrl,
+        },
+      };
+    }
+
     const scope = `hydrate-${stored.id || Date.now()}`;
 
     if (stored.file && stored.id) {
