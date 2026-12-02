@@ -131,6 +131,35 @@ describe('Dock & Launchpad polish', () => {
             dock.destroy?.();
         });
 
+        it('caches magnifier style metrics across pointer moves and invalidates on settings change', async () => {
+            mountDockDom();
+            const { dock } = await freshDockWithMocks({
+                magnifyScale: 50,
+                silenceConsole: true
+            });
+            dock.init();
+
+            const itemEl = dock.list.querySelector('.quicklink-item');
+            expect(itemEl).toBeTruthy();
+
+            const styleSpy = vi.spyOn(globalThis, 'getComputedStyle');
+            dock._hoverX = 224;
+            dock._updateMagnifierTargets();
+            const callsAfterFirst = styleSpy.mock.calls.length;
+            expect(callsAfterFirst).toBeGreaterThan(0);
+            expect(dock._magnifierParams).toBeTruthy();
+
+            dock._hoverX = 248;
+            dock._updateMagnifierTargets();
+            expect(styleSpy.mock.calls.length).toBe(callsAfterFirst);
+
+            dock._applySettings();
+            expect(dock._magnifierParams).toBeNull();
+            expect(dock._magnifierWidthInterpolator).toBeNull();
+
+            dock.destroy?.();
+        });
+
         it('builds closed seamless tooltip silhouette paths and caches live glass layers cleanly', async () => {
             const { buildTooltipBubblePath, syncDockTooltipBubble } = await import(
                 '../scripts/domains/quicklinks/dock-tooltip-shape.js'
@@ -140,10 +169,10 @@ describe('Dock & Launchpad polish', () => {
             );
 
             const downPath = buildTooltipBubblePath({
-                width: 96,
-                height: 38,
-                tailWidth: 28,
-                tailHeight: 9,
+                width: 78,
+                height: 28,
+                tailWidth: 20,
+                tailHeight: 6,
                 direction: 'down'
             });
             expect(downPath).toMatch(/^M .+ Z$/);
@@ -151,10 +180,10 @@ describe('Dock & Launchpad polish', () => {
             expect(downPath).toContain('C ');
 
             const upPath = buildTooltipBubblePath({
-                width: 96,
-                height: 38,
-                tailWidth: 28,
-                tailHeight: 9,
+                width: 78,
+                height: 28,
+                tailWidth: 20,
+                tailHeight: 6,
                 direction: 'up'
             });
             expect(upPath).toMatch(/^M .+ Z$/);
@@ -163,9 +192,9 @@ describe('Dock & Launchpad polish', () => {
             // Narrow width clamps shoulder cleanly to flat bottom without throwing or breaking path
             const narrowPath = buildTooltipBubblePath({
                 width: 44,
-                height: 38,
-                tailWidth: 28,
-                tailHeight: 9,
+                height: 28,
+                tailWidth: 20,
+                tailHeight: 6,
                 direction: 'down'
             });
             expect(narrowPath).toMatch(/^M .+ Z$/);
@@ -178,17 +207,17 @@ describe('Dock & Launchpad polish', () => {
             itemEl.appendChild(titleEl);
             document.body.appendChild(itemEl);
 
-            Object.defineProperty(titleEl, 'offsetWidth', { configurable: true, value: 92 });
-            Object.defineProperty(titleEl, 'offsetHeight', { configurable: true, value: 38 });
-
-            const synced = syncDockTooltipBubble(titleEl, {
-                direction: 'down',
-                tailWidth: 28,
-                tailHeight: 9
+            let mockedWidth = 78;
+            Object.defineProperty(titleEl, 'offsetWidth', {
+                configurable: true,
+                get: () => mockedWidth
             });
+            Object.defineProperty(titleEl, 'offsetHeight', { configurable: true, value: 28 });
+
+            const synced = syncDockTooltipBubble(titleEl, { direction: 'down' });
             expect(synced).toBe(true);
             expect(titleEl.dataset.bubbleReady).toBe('true');
-            expect(titleEl.dataset.bubbleKey).toBe('92x38|28x9|down');
+            expect(titleEl.dataset.bubbleKey).toBe('78x28|20x6|down');
             expect(titleEl.textContent).toBe('Devin');
 
             const shadowSvg = titleEl.querySelector(':scope > .quicklink-title-shadow');
@@ -204,15 +233,7 @@ describe('Dock & Launchpad polish', () => {
             expect(shadowMask?.getAttribute('id')).toMatch(/^dock-tip-cutout-\d+$/);
             expect(shadowMaskBg?.getAttribute('fill')).toBe('white');
             expect(shadowHole?.getAttribute('fill')).toBe('black');
-            expect(shadowHole?.getAttribute('d')).toBe(
-                buildTooltipBubblePath({
-                    width: 92,
-                    height: 38,
-                    tailWidth: 28,
-                    tailHeight: 9,
-                    direction: 'down'
-                })
-            );
+            expect(shadowHole?.getAttribute('d')).toBe(downPath);
             expect(shadowMaskedGroup?.getAttribute('mask')).toBe(
                 `url(#${shadowMask?.getAttribute('id')})`
             );
@@ -223,9 +244,15 @@ describe('Dock & Launchpad polish', () => {
             expect(backdropEl.style.getPropertyValue('--ql-tooltip-mask')).toContain('data:image/svg+xml,');
 
             // Repeating sync with unchanged geometry should preserve exact child instances
-            expect(syncDockTooltipBubble(titleEl, { direction: 'down', tailWidth: 28, tailHeight: 9 })).toBe(true);
+            expect(syncDockTooltipBubble(titleEl, { direction: 'down' })).toBe(true);
             expect(titleEl.querySelector(':scope > .quicklink-title-rim')).toBe(rimSvg);
             expect(titleEl.querySelector(':scope > .quicklink-title-shadow .quicklink-title-shadow-caster')).toBe(shadowCaster);
+
+            // Re-syncing after geometry changes updates bubbleKey while preserving layers
+            mockedWidth = 112;
+            expect(syncDockTooltipBubble(titleEl, { direction: 'down' })).toBe(true);
+            expect(titleEl.dataset.bubbleKey).toBe('112x28|20x6|down');
+            expect(titleEl.querySelector(':scope > .quicklink-title-rim')).toBe(rimSvg);
 
             // updateItemTitle updates inner label text and invalidates bubbleKey without wiping layers
             updateItemTitle(itemEl, { title: 'Raycast', url: 'https://raycast.com' }, 'quicklink');
@@ -464,9 +491,13 @@ describe('Dock & Launchpad polish', () => {
             expect(contextMenuCss).toContain('prefers-reduced-transparency: reduce');
 
             const dockCss = fs.readFileSync(`${process.cwd()}/styles/domains/dock.css`, 'utf8');
-            expect(dockCss).toContain('--ql-tooltip-caret-w: 28px;');
-            expect(dockCss).toContain('--ql-tooltip-caret-h: 9px;');
-            expect(dockCss).toContain('--ql-font-size: 15px;');
+            expect(dockCss).toContain('--ql-tooltip-caret-w: 20px;');
+            expect(dockCss).toContain('--ql-tooltip-caret-h: 6px;');
+            expect(dockCss).toContain('--ql-font-size: 13px;');
+            expect(dockCss).toContain('--ql-tooltip-max-w: 196px;');
+            const titleTextRule = dockCss.match(/\.quicklink-title-text\s*\{([^}]*)\}/);
+            expect(titleTextRule).not.toBeNull();
+            expect(titleTextRule[1]).toContain('text-overflow: ellipsis;');
             expect(dockCss).toContain('.quicklink-title-shadow-caster');
             expect(dockCss).toContain('.quicklink-title-backdrop');
             expect(dockCss).toContain('rgba(255, 255, 255, 0.10) 0%');
@@ -479,7 +510,7 @@ describe('Dock & Launchpad polish', () => {
             expect(dockCss).toContain('.launchpad-btn:focus-visible');
             expect(dockCss).toContain('.quicklinks-add-btn:focus-visible');
             expect(dockCss).toContain('prefers-reduced-transparency: reduce');
-            expect(dockCss).toContain('data-tooltip-instant="true"');
+            expect(dockCss).toContain('data-tooltip-instant="true"]:hover');
 
             const launchpadCss = fs.readFileSync(
                 `${process.cwd()}/styles/domains/launchpad.css`,

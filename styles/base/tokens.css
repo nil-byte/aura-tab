@@ -187,8 +187,8 @@
     --duration-pulse: 1000ms;
     --duration-sortable: 200ms;
     --duration-press: 90ms;
-    --duration-tooltip-in: 140ms;
-    --duration-tooltip-out: 90ms;
+    --duration-tooltip-in: 130ms;
+    --duration-tooltip-out: 85ms;
     --duration-overlay-in: 240ms;
     --duration-overlay-out: 170ms;
     --duration-menu-in: 160ms;
@@ -208,6 +208,7 @@
 
     /* Strong ease-out for interactive UI (design-engineering convention) */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
     --ease-gravity-up: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-gravity-down: cubic-bezier(0.55, 0, 1, 0.45);
 

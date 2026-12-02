@@ -19,8 +19,8 @@ function createSvgElement(tag, attrs = {}) {
  * @param {object} params
  * @param {number} params.width
  * @param {number} params.height
- * @param {number} [params.tailWidth=28]
- * @param {number} [params.tailHeight=9]
+ * @param {number} [params.tailWidth=20]
+ * @param {number} [params.tailHeight=6]
  * @param {'down' | 'up'} [params.direction='down']
  * @param {number} [params.inset=0]
  * @returns {string}
@@ -28,15 +28,15 @@ function createSvgElement(tag, attrs = {}) {
 export function buildTooltipBubblePath({
     width,
     height,
-    tailWidth = 28,
-    tailHeight = 9,
+    tailWidth = 20,
+    tailHeight = 6,
     direction = 'down',
     inset = 0
 }) {
     const w = Math.max(24, Number(width) || 0);
     const h = Math.max(16, Number(height) || 0);
-    const tw = Math.max(12, Number(tailWidth) || 28);
-    const th = Math.max(4, Number(tailHeight) || 9);
+    const tw = Math.max(12, Number(tailWidth) || 20);
+    const th = Math.max(4, Number(tailHeight) || 6);
     const totalH = h + th;
     const isUp = direction === 'up';
     const y = (rawY) => (isUp ? fmt(totalH - rawY) : fmt(rawY));
@@ -53,8 +53,8 @@ export function buildTooltipBubblePath({
     const flatHalf = Math.max(0, innerW / 2 - r);
     const halfTail = Math.min(tw / 2, Math.max(Math.min(6, flatHalf), flatHalf));
     const tipY = totalH - inset;
-    const c1 = halfTail * 0.48;
-    const c2 = halfTail * 0.22;
+    const c1 = halfTail * 0.54;
+    const c2 = halfTail * 0.24;
 
     return [
         `M ${fmt(x0 + r)} ${y(py0)}`,
@@ -75,13 +75,13 @@ export function buildTooltipBubblePath({
 export function buildTooltipMaskDataUrl({
     width,
     height,
-    tailWidth = 28,
-    tailHeight = 9,
+    tailWidth = 20,
+    tailHeight = 6,
     direction = 'down'
 }) {
     const w = Math.max(24, Number(width) || 0);
     const h = Math.max(16, Number(height) || 0);
-    const th = Math.max(4, Number(tailHeight) || 9);
+    const th = Math.max(4, Number(tailHeight) || 6);
     const totalH = h + th;
     const d = buildTooltipBubblePath({
         width: w,
@@ -269,6 +269,11 @@ function ensureBubbleLayers(titleEl) {
 export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, tailHeight } = {}) {
     if (!(titleEl instanceof HTMLElement)) return false;
 
+    if (Math.round(titleEl.offsetWidth) <= 0 || Math.round(titleEl.offsetHeight) <= 0) {
+        return false;
+    }
+
+    const layers = ensureBubbleLayers(titleEl);
     const width = Math.round(titleEl.offsetWidth);
     const height = Math.round(titleEl.offsetHeight);
     if (width <= 0 || height <= 0) return false;
@@ -276,10 +281,10 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(titleEl) : null;
     const tw = Number.isFinite(tailWidth)
         ? tailWidth
-        : readCssPx(style, '--ql-tooltip-caret-w', 28);
+        : readCssPx(style, '--ql-tooltip-caret-w', 20);
     const th = Number.isFinite(tailHeight)
         ? tailHeight
-        : readCssPx(style, '--ql-tooltip-caret-h', 9);
+        : readCssPx(style, '--ql-tooltip-caret-h', 6);
     const dir = direction === 'up' ? 'up' : 'down';
     const key = `${width}x${height}|${tw}x${th}|${dir}`;
 
@@ -332,7 +337,7 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
         outerHairline,
         innerSheen,
         specularStroke
-    } = ensureBubbleLayers(titleEl);
+    } = layers;
 
     const shadowPad = 64;
     const maskX = String(-shadowPad);

@@ -130,6 +130,11 @@ class Dock extends DisposableComponent {
         }
         const showBackdrop = store.settings.showBackdrop !== false;
         this.container.classList.toggle('no-backdrop', !showBackdrop);
+        this._magnifierParams = null;
+        this._magnifierWidthInterpolator = null;
+        this._timers.requestAnimationFrame('tooltipBubbleWarm', () =>
+            this._syncAllTooltipBubbles()
+        );
         this._timers.requestAnimationFrame('glassSync', () => this._syncGlass());
     }
     _bindEvents() {
@@ -225,6 +230,9 @@ class Dock extends DisposableComponent {
         }
         this._renderedState = newState;
         this._scheduleMagnifierAnchorRefresh();
+        this._timers.requestAnimationFrame('tooltipBubbleWarm', () =>
+            this._syncAllTooltipBubbles()
+        );
         this._timers.requestAnimationFrame('glassSync', () => this._syncGlass());
     }
     _computeChanges(newState) {

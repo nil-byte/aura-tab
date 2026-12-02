@@ -215,11 +215,14 @@ describe('Launchpad native scroll-snap paging, alignment & visual stage contract
         const containerMatch = css.match(/(?:^|\n)\.launchpad-container\s*\{([^}]*)\}/);
         expect(containerMatch).not.toBeNull();
         expect(containerMatch[1]).toContain('container-type: inline-size;');
+        expect(containerMatch[1]).toContain('transform: scale(1.045);');
 
         const wrapperMatch = css.match(/(?:^|\n)\.launchpad-pages-wrapper\s*\{([^}]*)\}/);
         expect(wrapperMatch).not.toBeNull();
         expect(wrapperMatch[1]).toContain('--lp-stage-width: min(100cqi, var(--lp-max-width, 900px));');
+        expect(wrapperMatch[1]).toContain('--lp-edge-feather: min(32px, var(--lp-stage-inset));');
         expect(wrapperMatch[1]).toContain('mask-image: linear-gradient(');
+        expect(wrapperMatch[1]).toContain('rgb(0 0 0 / 0.32)');
 
         const pagesMatch = css.match(/(?:^|\n)\.launchpad-pages\s*\{([^}]*)\}/);
         expect(pagesMatch).not.toBeNull();
@@ -255,6 +258,8 @@ describe('Launchpad native scroll-snap paging, alignment & visual stage contract
         expect(folderIconMatch).not.toBeNull();
         expect(folderIconMatch[1]).not.toContain('backdrop-filter');
 
+        expect(css).toContain('--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);');
+        expect(css).toContain('transform 280ms var(--ease-out-expo)');
         expect(css).toContain('--launchpad-page-transition-duration: 320ms;');
     });
 });

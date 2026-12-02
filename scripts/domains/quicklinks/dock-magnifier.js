@@ -173,6 +173,8 @@ export const DOCK_MAGNIFIER_METHODS = {
             window,
             'resize',
             () => {
+                this._magnifierParams = null;
+                this._magnifierWidthInterpolator = null;
                 this._scheduleMagnifierAnchorRefresh();
                 this._timers.requestAnimationFrame('glassSync', () => this._syncGlass());
             },
@@ -197,38 +199,41 @@ export const DOCK_MAGNIFIER_METHODS = {
         }
         const elements = this._collectMagnifierElements();
         if (elements.length === 0) return;
-        const style = getComputedStyle(this.container);
-        const baseIconSize = readPx(style, '--ql-icon-size', 48);
-        const baseRadius = readPx(style, '--ql-icon-radius', baseIconSize * 0.22);
-        const baseWidth = baseIconSize * 1.2;
-        const baseRadiusRatio = baseIconSize > 0 ? baseRadius / baseIconSize : 0.22;
-        const influenceDistance = readPx(
-            style,
-            '--ql-magnify-influence',
-            baseWidth * MAGNIFIER_DEFAULTS.influenceRatioFallback
-        );
-        const cssMaxScale = readNumber(
-            style,
-            '--ql-magnify-scale-max',
-            MAGNIFIER_DEFAULTS.maxScale
-        );
-        const maxScale = Math.min(2.5, Math.max(1, cssMaxScale));
+        if (!this._magnifierParams || !this._magnifierWidthInterpolator) {
+            const style = getComputedStyle(this.container);
+            const baseIconSize = readPx(style, '--ql-icon-size', 48);
+            const baseRadius = readPx(style, '--ql-icon-radius', baseIconSize * 0.22);
+            const baseWidth = baseIconSize * 1.2;
+            const baseRadiusRatio = baseIconSize > 0 ? baseRadius / baseIconSize : 0.22;
+            const influenceDistance = readPx(
+                style,
+                '--ql-magnify-influence',
+                baseWidth * MAGNIFIER_DEFAULTS.influenceRatioFallback
+            );
+            const cssMaxScale = readNumber(
+                style,
+                '--ql-magnify-scale-max',
+                MAGNIFIER_DEFAULTS.maxScale
+            );
+            const maxScale = Math.min(2.5, Math.max(1, cssMaxScale));
+            this._magnifierParams = {
+                baseIconSize,
+                baseWidth,
+                baseRadiusRatio,
+                maxScale
+            };
+            this._magnifierWidthInterpolator = this._createMacOsWidthInterpolator(
+                baseWidth,
+                maxScale,
+                influenceDistance
+            );
+        }
+        const { baseWidth, maxScale } = this._magnifierParams;
         if (maxScale <= 1.001) {
             this._magnifierCleanupAfterSettle = true;
         } else if (this._hoverX !== null) {
             this._magnifierCleanupAfterSettle = false;
         }
-        this._magnifierParams = {
-            baseIconSize,
-            baseWidth,
-            baseRadiusRatio,
-            maxScale
-        };
-        this._magnifierWidthInterpolator = this._createMacOsWidthInterpolator(
-            baseWidth,
-            maxScale,
-            influenceDistance
-        );
         const hoverX = this._hoverX;
         for (const el of elements) {
             if (!el.isConnected) continue;
@@ -419,6 +424,8 @@ export const DOCK_MAGNIFIER_METHODS = {
                 this.container.classList.remove('magnifying');
             }
             this._clearMagnifierInlineOverrides();
+            this._magnifierParams = null;
+            this._magnifierWidthInterpolator = null;
         }
         this._syncGlass();
     },

@@ -55,11 +55,11 @@
 }
 
 .launchpad-overlay.active.folder-open .launchpad-container {
-    transform: scale(0.965);
-    opacity: 0.52;
+    transform: scale(0.96);
+    opacity: 0.48;
     pointer-events: none;
     transition:
-        transform 240ms var(--ease-out-strong),
+        transform 260ms var(--ease-out-expo),
         opacity 220ms var(--ease-out-strong);
 }
 
@@ -90,7 +90,7 @@
     overscroll-behavior-x: contain;
     padding: var(--space-6) 0 var(--space-4);
     container-type: inline-size;
-    transform: scale(0.965);
+    transform: scale(1.045);
     opacity: 0;
 
     transition:
@@ -106,7 +106,7 @@
     opacity: 1;
     will-change: transform, opacity;
     transition:
-        transform 260ms var(--ease-out-strong),
+        transform 280ms var(--ease-out-expo),
         opacity var(--duration-overlay-in) var(--ease-out-strong);
 }
 
@@ -246,7 +246,7 @@
 .launchpad-pages-wrapper {
     --lp-stage-width: min(100cqi, var(--lp-max-width, 900px));
     --lp-stage-inset: max(0px, calc((100cqi - var(--lp-stage-width)) / 2));
-    --lp-edge-feather: min(24px, var(--lp-stage-inset));
+    --lp-edge-feather: min(32px, var(--lp-stage-inset));
 
     width: 100%;
     flex: 1;
@@ -259,8 +259,12 @@
         to right,
         transparent 0px,
         transparent var(--lp-stage-inset),
+        rgb(0 0 0 / 0.32) calc(var(--lp-stage-inset) + var(--lp-edge-feather) * 0.35),
+        rgb(0 0 0 / 0.78) calc(var(--lp-stage-inset) + var(--lp-edge-feather) * 0.7),
         black calc(var(--lp-stage-inset) + var(--lp-edge-feather)),
         black calc(100cqi - var(--lp-stage-inset) - var(--lp-edge-feather)),
+        rgb(0 0 0 / 0.78) calc(100cqi - var(--lp-stage-inset) - var(--lp-edge-feather) * 0.7),
+        rgb(0 0 0 / 0.32) calc(100cqi - var(--lp-stage-inset) - var(--lp-edge-feather) * 0.35),
         transparent calc(100cqi - var(--lp-stage-inset)),
         transparent 100cqi
     );
@@ -441,6 +445,10 @@ body.launchpad-dragging .launchpad-pages.paginated .launchpad-page {
             rgba(255, 255, 255, 0.18) 100%
         );
     }
+
+    .launchpad-item:hover .launchpad-title {
+        color: var(--text-primary);
+    }
 }
 
 .launchpad-item:active .launchpad-icon {
@@ -454,13 +462,14 @@ body.launchpad-dragging .launchpad-pages.paginated .launchpad-page {
     line-height: 1.3;
     letter-spacing: 0.005em;
     font-weight: var(--font-medium);
-    color: var(--text-primary);
+    color: rgba(255, 255, 255, 0.92);
     text-align: center;
     max-width: 88px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    transition: color 140ms var(--ease-out-strong);
 }
 
 :root[data-launchpad-show-names="0"] .launchpad-overlay .launchpad-title,
@@ -483,9 +492,19 @@ body.launchpad-dragging .launchpad-pages.paginated .launchpad-page {
     box-shadow:
         0 2px 10px rgba(0, 0, 0, 0.18),
         inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+    transition:
+        background-color 160ms var(--ease-out-strong),
+        border-color 160ms var(--ease-out-strong);
 
     position: relative;
     z-index: var(--z-layer-1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .launchpad-indicator:hover {
+        background: rgba(255, 255, 255, 0.10);
+        border-color: rgba(255, 255, 255, 0.16);
+    }
 }
 
 .launchpad-indicator .page-dot {
@@ -509,8 +528,9 @@ body.launchpad-dragging .launchpad-pages.paginated .launchpad-page {
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.36);
     transition:
-        background-color 160ms var(--ease-out-strong),
-        transform 180ms var(--ease-out-strong);
+        background-color 200ms var(--ease-out-strong),
+        transform 200ms var(--ease-out-strong),
+        box-shadow 200ms var(--ease-out-strong);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -531,7 +551,8 @@ body.launchpad-dragging .launchpad-pages.paginated .launchpad-page {
 
 .launchpad-indicator .page-dot.active::after {
     background: rgba(255, 255, 255, 0.96);
-    transform: scale(1.18);
+    transform: scale(1.22);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.36);
 }
 
 .launchpad-indicator:empty,
@@ -851,7 +872,7 @@ body.launchpad-dragging .launchpad-pages.paginated .launchpad-page {
     transform: scale(1);
     opacity: 1;
     transition:
-        transform 260ms var(--ease-out-strong),
+        transform 280ms var(--ease-out-expo),
         opacity 180ms var(--ease-out-strong);
 }
 
@@ -966,8 +987,9 @@ body.launchpad-folder-dragging .launchpad-folder-pages {
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.34);
     transition:
-        background-color 160ms var(--ease-out-strong),
-        transform 180ms var(--ease-out-strong);
+        background-color 200ms var(--ease-out-strong),
+        transform 200ms var(--ease-out-strong),
+        box-shadow 200ms var(--ease-out-strong);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -988,7 +1010,8 @@ body.launchpad-folder-dragging .launchpad-folder-pages {
 
 .launchpad-folder-dot.active::after {
     background: rgba(255, 255, 255, 0.94);
-    transform: scale(1.16);
+    transform: scale(1.2);
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.32);
 }
 
 /* ─── Drag merge visual feedback ──────────────────────── */

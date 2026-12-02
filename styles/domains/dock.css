@@ -1,12 +1,14 @@
 .quicklinks-container {
 
     --ql-icon-size: var(--ql-base-size-medium);
-    --ql-font-size: 15px;
-    --ql-tooltip-pad-y: 9px;
-    --ql-tooltip-pad-x: 21px;
-    --ql-tooltip-caret-w: 28px;
-    --ql-tooltip-caret-h: 9px;
-    --ql-tooltip-offset: 16px;
+    --ql-font-size: 13px;
+    --ql-tooltip-pad-y: 6px;
+    --ql-tooltip-pad-x: 14px;
+    --ql-tooltip-caret-w: 20px;
+    --ql-tooltip-caret-h: 6px;
+    --ql-tooltip-offset: 13px;
+    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 32px);
+    --ql-tooltip-max-w: 196px;
 
     --ql-gap: calc(var(--ql-icon-size) * var(--ql-gap-ratio));
     --ql-icon-radius: calc(var(--ql-icon-size) * var(--ql-radius-ratio));
@@ -81,7 +83,7 @@
 .quicklinks-container[data-position="top"] .quicklink-title {
     top: calc(100% + var(--ql-tooltip-offset));
     bottom: auto;
-    transform: translateX(-50%) translateY(-4px) scale(0.96);
+    transform: translate3d(-50%, -3px, 0) scale(0.96);
     transform-origin: top center;
 }
 
@@ -101,12 +103,12 @@
 
 @media (hover: hover) and (pointer: fine) {
     .quicklinks-container[data-position="top"] .quicklink-item:hover .quicklink-title {
-        transform: translateX(-50%) translateY(0) scale(1);
+        transform: translate3d(-50%, 0, 0) scale(1);
     }
 }
 
 .quicklinks-container[data-position="top"] .quicklink-item:focus-visible .quicklink-title {
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translate3d(-50%, 0, 0) scale(1);
 }
 
 @media (max-width: 899px) {
@@ -259,22 +261,26 @@
 
 .quicklinks-container[data-style="large"] {
     --ql-icon-size: var(--ql-base-size-large);
-    --ql-font-size: 16px;
-    --ql-tooltip-pad-y: 10px;
-    --ql-tooltip-pad-x: 24px;
-    --ql-tooltip-caret-w: 32px;
-    --ql-tooltip-caret-h: 10px;
-    --ql-tooltip-offset: 18px;
+    --ql-font-size: 13.5px;
+    --ql-tooltip-pad-y: 6.5px;
+    --ql-tooltip-pad-x: 15px;
+    --ql-tooltip-caret-w: 22px;
+    --ql-tooltip-caret-h: 6px;
+    --ql-tooltip-offset: 14px;
+    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 34px);
+    --ql-tooltip-max-w: 212px;
 }
 
 .quicklinks-container[data-style="small"] {
     --ql-icon-size: var(--ql-base-size-small);
-    --ql-font-size: 13px;
-    --ql-tooltip-pad-y: 7px;
-    --ql-tooltip-pad-x: 16px;
-    --ql-tooltip-caret-w: 24px;
-    --ql-tooltip-caret-h: 8px;
-    --ql-tooltip-offset: 14px;
+    --ql-font-size: 12px;
+    --ql-tooltip-pad-y: 5px;
+    --ql-tooltip-pad-x: 12px;
+    --ql-tooltip-caret-w: 18px;
+    --ql-tooltip-caret-h: 5px;
+    --ql-tooltip-offset: 11px;
+    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 28px);
+    --ql-tooltip-max-w: 176px;
 }
 
 .quicklinks-list {
@@ -380,14 +386,17 @@
     position: absolute;
     bottom: calc(100% + var(--ql-tooltip-offset));
     left: 50%;
-    transform: translateX(-50%) translateY(4px) scale(0.96);
+    transform: translate3d(-50%, 3px, 0) scale(0.96);
     transform-origin: bottom center;
-    min-width: calc(var(--ql-tooltip-caret-w) + 28px);
+    box-sizing: border-box;
+    width: max-content;
+    min-width: var(--ql-tooltip-min-w, calc(var(--ql-tooltip-caret-w) + 32px));
+    max-width: var(--ql-tooltip-max-w, 196px);
     padding: var(--ql-tooltip-pad-y) var(--ql-tooltip-pad-x);
-    font-size: var(--ql-font-size, 15px);
+    font-size: var(--ql-font-size, 13px);
     font-weight: var(--font-medium);
-    line-height: 1.3;
-    letter-spacing: 0.005em;
+    line-height: 1.25;
+    letter-spacing: 0.01em;
     text-align: center;
     color: var(--text-primary);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
@@ -427,7 +436,11 @@
 .quicklink-title-text {
     position: relative;
     z-index: 3;
-    display: inline-block;
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .quicklink-title-shadow,
@@ -623,7 +636,7 @@
 .quicklink-item:focus-visible .quicklink-title {
     opacity: 1;
     visibility: visible;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translate3d(-50%, 0, 0) scale(1);
     transition:
         opacity var(--duration-tooltip-in) var(--ease-out-strong),
         transform var(--duration-tooltip-in) var(--ease-out-strong),
@@ -676,15 +689,15 @@
     .quicklink-item:hover .quicklink-title {
         opacity: 1;
         visibility: visible;
-        transform: translateX(-50%) translateY(0) scale(1);
+        transform: translate3d(-50%, 0, 0) scale(1);
         transition:
             opacity var(--duration-tooltip-in) var(--ease-out-strong) 55ms,
             transform var(--duration-tooltip-in) var(--ease-out-strong) 55ms,
             visibility 0s linear 55ms;
     }
 
-    .quicklinks-container[data-tooltip-instant="true"] .quicklink-title,
-    .quicklinks-container[data-tooltip-instant="true"] .quicklink-item:hover .quicklink-title,
+    .quicklinks-container[data-tooltip-instant="true"]:hover .quicklink-title,
+    .quicklinks-container[data-tooltip-instant="true"]:hover .quicklink-item:hover .quicklink-title,
     .quicklinks-container[data-tooltip-instant="true"] .quicklink-item:focus-visible .quicklink-title {
         transition-duration: 0ms;
         transition-delay: 0ms;
