@@ -72,7 +72,7 @@
     flex-direction: column;
     align-items: center;
     overscroll-behavior-x: contain;
-    padding: var(--space-6) var(--space-6) var(--space-4);
+    padding: var(--space-6) 0 var(--space-4);
     transform: scale(var(--scale-overlay-initial));
     opacity: 0;
 
@@ -95,7 +95,7 @@
 }
 
 .launchpad-search-bar {
-    width: 100%;
+    width: calc(100% - var(--space-6) * 2);
     max-width: 400px;
     margin-bottom: var(--space-6);
     position: relative;
@@ -155,67 +155,55 @@
 
 .launchpad-pages-wrapper {
     width: 100%;
-    max-width: var(--lp-max-width, 900px);
-
-    overflow-x: hidden;
-    overflow-y: visible;
-    overscroll-behavior-x: contain;
     flex: 1;
+    min-height: 0;
     display: flex;
-    align-items: center;
+    align-items: stretch;
+    overflow: hidden;
+    overscroll-behavior-x: contain;
 }
 
 .launchpad-pages {
     display: flex;
     flex-direction: row;
+    align-items: center;
     width: 100%;
-    transform: translate3d(0, 0, 0);
-    transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);
-    backface-visibility: hidden;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
 }
 
-.launchpad-pages.animating,
-.launchpad-pages.looping,
-.launchpad-pages.jumping {
-    will-change: transform;
-}
-
-.launchpad-pages.animating .launchpad-page,
-.launchpad-pages.looping .launchpad-page {
-    will-change: transform, opacity;
-}
-
-.launchpad-pages.jumping,
-.launchpad-pages.jumping .launchpad-page,
-.launchpad-pages.swiping,
-.launchpad-pages.swiping .launchpad-page {
-    transition: none !important;
-}
-
-.launchpad-pages.swiping {
-    will-change: transform;
+.launchpad-pages::-webkit-scrollbar {
+    display: none;
 }
 
 body.launchpad-dragging .launchpad-pages {
-    will-change: transform;
+    scroll-snap-type: none;
 }
 
 .launchpad-page {
     flex: 0 0 100%;
     width: 100%;
+    box-sizing: border-box;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
     display: grid;
     grid-template-columns: repeat(var(--lp-grid-columns, 6), 1fr);
     gap: var(--space-6);
     justify-items: center;
     align-content: center;
-    padding: var(--space-4);
-    min-height: 400px;
+    padding-block: var(--space-4);
+    padding-inline: max(
+        calc(var(--space-6) + var(--space-4)),
+        calc((100% - var(--lp-max-width, 900px)) / 2 + var(--space-4))
+    );
+    min-height: min(400px, 100%);
 
     contain: layout style;
-}
-
-.launchpad-page.wrap-clone {
-    pointer-events: none;
 }
 
 .launchpad-pages.paginated .launchpad-page {
@@ -394,7 +382,7 @@ body.launchpad-dragging .launchpad-pages {
 }
 
 .launchpad-search-results {
-    width: 100%;
+    width: calc(100% - var(--space-6) * 2);
     max-width: 900px;
     flex: 1;
     display: none;
@@ -738,17 +726,28 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-folder-pages {
     display: flex;
-    transition: transform var(--duration-normal) var(--ease-spring);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
 }
 
-.launchpad-folder-pages.swiping {
-    transition: none !important;
-    will-change: transform;
+.launchpad-folder-pages::-webkit-scrollbar {
+    display: none;
+}
+
+body.launchpad-folder-dragging .launchpad-folder-pages {
+    scroll-snap-type: none;
 }
 
 .launchpad-folder-pages > .launchpad-folder-content {
     flex: 0 0 100%;
     min-height: 0;
+    box-sizing: border-box;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
 }
 
 .launchpad-folder-indicator {

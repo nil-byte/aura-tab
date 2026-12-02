@@ -56,6 +56,7 @@ const launchpadDragMethods = {
             swapThreshold: this._config.SORTABLE.swapThreshold,
             invertSwap: false,
             preventOnFilter: true,
+            scroll: false,
             emptyInsertThreshold: this._config.SORTABLE.emptyInsertThreshold,
 
             onChoose: (evt) => this._prepareFallbackDragStyles(evt),

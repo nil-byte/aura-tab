@@ -103,9 +103,6 @@ export const CONFIG = {
     AUTO_PAGE_DELAY: 500,
     GHOST_PAGE_DELAY: 500,
     GHOST_PAGE_RETRY_DELAY: 100,
-    WHEEL_THRESHOLD: 80,
-    TRACKPAD_SWIPE_THRESHOLD: 15,
-    GESTURE_END_TIMEOUT: 150,
     SWIPE: {
         threshold: 50,
         maxDeltaY: 100
@@ -192,7 +189,6 @@ class Launchpad {
         this._suppressFolderStoreRerender = false;
 
         this._keydownRemover = null;
-        this._wheelRemover = null;
         this._resizeRemover = null;
 
         this._needsRerenderAfterSearch = false;
@@ -206,12 +202,10 @@ class Launchpad {
             pending: false
         };
 
-        this._gestureState = {
-            hasTriggered: false
-        };
-        this._trackpadPager = null;
-        this._folderTrackpadPager = null;
-        this._folderTrackpadPagerOverlay = null;
+        this._scrollSnapPager = null;
+        this._scrollSnapPagerEl = null;
+        this._folderScrollSnapPager = null;
+        this._folderScrollSnapPagerOverlay = null;
 
         this._swipeState = { startX: 0, startY: 0 };
         this._lastPointerPosition = { x: 0, y: 0 };
@@ -227,7 +221,6 @@ class Launchpad {
 
         this._boundHandlers = {
             keydown: this._handleKeydown.bind(this),
-            wheel: this._handleWheel.bind(this),
             overlayClick: this._handleOverlayClick.bind(this),
             containerClick: this._handleContainerClick.bind(this),
             containerContextMenu: this._handleContainerContextMenu.bind(this),
@@ -312,11 +305,12 @@ class Launchpad {
         this._dragState.destroy();
         this._gridSortableManager.destroy();
         this._folderSortableManager.destroy();
-        this._trackpadPager?.destroy();
-        this._trackpadPager = null;
-        this._folderTrackpadPager?.destroy();
-        this._folderTrackpadPager = null;
-        this._folderTrackpadPagerOverlay = null;
+        this._scrollSnapPager?.destroy();
+        this._scrollSnapPager = null;
+        this._scrollSnapPagerEl = null;
+        this._folderScrollSnapPager?.destroy();
+        this._folderScrollSnapPager = null;
+        this._folderScrollSnapPagerOverlay = null;
 
         this._timers.destroy();
         this._events.destroy();
@@ -499,6 +493,7 @@ class Launchpad {
         this._renderPages();
         this._renderIndicator();
         this._goToPage(0, { force: true, animate: false });
+        this._ensureScrollSnapPager();
 
         document.body.classList.add('launchpad-open');
 
@@ -521,15 +516,6 @@ class Launchpad {
         this._resizeRemover = this._events.add(window, 'resize', this._boundHandlers.resize, {
             passive: true
         });
-
-        if (this._dom.container) {
-            this._wheelRemover = this._events.add(
-                this._dom.container,
-                'wheel',
-                this._boundHandlers.wheel,
-                { passive: false }
-            );
-        }
 
         this._timers.setTimeout(
             'settled',
@@ -581,11 +567,12 @@ class Launchpad {
 
         this._gridSortableManager.destroyAll();
         this._folderSortableManager.destroyAll();
-        this._trackpadPager?.destroy();
-        this._trackpadPager = null;
-        this._folderTrackpadPager?.destroy();
-        this._folderTrackpadPager = null;
-        this._folderTrackpadPagerOverlay = null;
+        this._scrollSnapPager?.destroy();
+        this._scrollSnapPager = null;
+        this._scrollSnapPagerEl = null;
+        this._folderScrollSnapPager?.destroy();
+        this._folderScrollSnapPager = null;
+        this._folderScrollSnapPagerOverlay = null;
         this._resetVisualState();
 
         // Remove any open folder overlay DOM
@@ -602,10 +589,6 @@ class Launchpad {
         if (this._keydownRemover) {
             this._keydownRemover();
             this._keydownRemover = null;
-        }
-        if (this._wheelRemover) {
-            this._wheelRemover();
-            this._wheelRemover = null;
         }
         if (this._resizeRemover) {
             this._resizeRemover();
@@ -624,11 +607,7 @@ class Launchpad {
         this._timers.clearTimeout('folderGhostPage');
         this._timers.clearTimeout('folderGhostPageRetry');
         this._timers.clearTimeout('folderDragFinalize');
-        this._timers.clearTimeout('wheelCooldown');
-        this._timers.clearTimeout('gestureEnd');
-        this._timers.clearTimeout('folderGestureEnd');
         this._timers.clearTimeout('settled');
-        this._timers.clearTimeout('pageAnimation');
         this._timers.clearTimeout('cleanupGhost');
         this._timers.clearTimeout('folderOverlayRemove');
         this._timers.clearTimeoutsWithPrefix('deleteItem_');
@@ -637,8 +616,6 @@ class Launchpad {
         this._timers.cancelAnimationFrame('dragEndPhase2');
         this._timers.cancelAnimationFrame('folderDragStart');
         this._timers.cancelAnimationFrame('folderDragFinalize');
-        this._timers.cancelAnimationFrame('pageTransitionRestore');
-        this._timers.cancelAnimationFrame('pageWrapStart');
         this._deferredRerenderExecutor?.cancel();
     }
 
@@ -657,7 +634,8 @@ class Launchpad {
     _resetVisualState() {
         this._state.currentPage = 0;
         if (this._dom.pagesContainer) {
-            this._dom.pagesContainer.style.transform = 'translate3d(0%, 0, 0)';
+            this._dom.pagesContainer.scrollLeft = 0;
+            this._dom.pagesContainer.style.removeProperty('transform');
             this._dom.pagesContainer.classList.remove('animating', 'jumping', 'looping', 'swiping');
             this._dom.pagesContainer.replaceChildren();
         }

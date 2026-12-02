@@ -20,7 +20,6 @@ const launchpadFolderLifecycleMethods = {
 
         this._state.openFolderId = folderId;
         this._state.folderCurrentPage = 0;
-        this._folderWheelState = { hasTriggered: false };
         this._resetFolderDragSession();
 
         // Capture folder icon position for transform-origin
@@ -32,6 +31,7 @@ const launchpadFolderLifecycleMethods = {
 
         const overlay = this._createFolderOverlayDom(folder);
         document.body.appendChild(overlay);
+        this._ensureFolderScrollSnapPager(overlay);
 
         this._folderOverlayPreviousActive = document.activeElement;
         overlay.setAttribute('aria-hidden', 'false');
@@ -121,9 +121,9 @@ const launchpadFolderLifecycleMethods = {
         }
 
         this._destroyFolderOverlaySortable(overlay);
-        this._folderTrackpadPager?.destroy?.();
-        this._folderTrackpadPager = null;
-        this._folderTrackpadPagerOverlay = null;
+        this._folderScrollSnapPager?.destroy?.();
+        this._folderScrollSnapPager = null;
+        this._folderScrollSnapPagerOverlay = null;
 
         const children = Array.isArray(folder.children) ? folder.children : [];
         const { cols, pageSize, totalPages } = this._buildFolderPaginationMeta(children.length);
@@ -136,7 +136,7 @@ const launchpadFolderLifecycleMethods = {
         if (!pagesContainer) return;
 
         pagesContainer.replaceChildren();
-        pagesContainer.style.transform = '';
+        pagesContainer.style.removeProperty('transform');
 
         for (let p = 0; p < totalPages; p++) {
             const pageChildren = children.slice(p * pageSize, (p + 1) * pageSize);
@@ -146,11 +146,10 @@ const launchpadFolderLifecycleMethods = {
 
         const currentPage = Math.min(this._state.folderCurrentPage || 0, totalPages - 1);
         this._state.folderCurrentPage = currentPage;
-        if (currentPage > 0) {
-            pagesContainer.style.transform = `translateX(-${currentPage * 100}%)`;
-        }
         this._renderFolderIndicator(overlay, totalPages, currentPage);
         this._updateFolderPageDataAttributes(overlay);
+        this._ensureFolderScrollSnapPager(overlay);
+        this._goToFolderPage(overlay, currentPage, { force: true, animate: false });
 
         this._initFolderOverlaySortable(overlay, folderId);
         this._getFolderSortableManager()
@@ -182,9 +181,9 @@ const launchpadFolderLifecycleMethods = {
 
         this._resetFolderDragSession();
         this._destroyFolderOverlaySortable(overlay);
-        this._folderTrackpadPager?.destroy?.();
-        this._folderTrackpadPager = null;
-        this._folderTrackpadPagerOverlay = null;
+        this._folderScrollSnapPager?.destroy?.();
+        this._folderScrollSnapPager = null;
+        this._folderScrollSnapPagerOverlay = null;
 
         // Recalculate transform-origin for close animation
         const folderId = this._state.openFolderId;
@@ -207,8 +206,6 @@ const launchpadFolderLifecycleMethods = {
         overlay.classList.remove('active');
         modalLayer.unregister(FOLDER_OVERLAY_MODAL_ID);
 
-        this._timers.clearTimeout('folderGestureEnd');
-
         this._timers.setTimeout(
             'folderOverlayRemove',
             () => {
@@ -219,7 +216,6 @@ const launchpadFolderLifecycleMethods = {
 
         this._state.openFolderId = null;
         this._state.folderCurrentPage = 0;
-        this._folderWheelState = null;
 
         if (folderId) {
             this._flushDeferredFolderGridUpdates(folderId);

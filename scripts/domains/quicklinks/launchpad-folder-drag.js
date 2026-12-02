@@ -264,11 +264,10 @@ export const LAUNCHPAD_FOLDER_DRAG_METHODS = {
             Math.min(this._state.folderCurrentPage || 0, remainingPages - 1)
         );
 
-        const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
-        if (pagesContainer) {
-            pagesContainer.style.transform = `translateX(-${(this._state.folderCurrentPage || 0) * 100}%)`;
-        }
-
+        this._goToFolderPage(overlay, this._state.folderCurrentPage || 0, {
+            force: true,
+            animate: false
+        });
         this._renderFolderIndicator(overlay, remainingPages, this._state.folderCurrentPage || 0);
     },
 
@@ -442,6 +441,7 @@ export const LAUNCHPAD_FOLDER_DRAG_METHODS = {
             forceFallback: true,
             fallbackOnBody: true,
             fallbackClass: 'sortable-fallback',
+            scroll: false,
             onChoose: (evt) => this._prepareFallbackDragStyles(evt),
             onStart: (evt) => this._handleFolderDragStart(evt, folderId),
             onMove: () => this._handleFolderDragMove(),
