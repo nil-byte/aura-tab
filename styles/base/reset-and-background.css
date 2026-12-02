@@ -59,7 +59,6 @@
     transform: translate3d(0, 0, 0);
     will-change: transform;
     backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
     isolation: isolate;
     contain: layout style;
 

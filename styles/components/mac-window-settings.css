@@ -110,7 +110,6 @@
     justify-content: center;
     background: transparent;
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.25s ease, visibility 0.25s ease;
@@ -162,7 +161,6 @@
 .mac-window.is-user-dragging .immersive-toolbar,
 .mac-window.is-resizing .immersive-toolbar {
     backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
 }
 
 .mac-window-overlay.visible .mac-window {
@@ -315,7 +313,6 @@
     height: 100%;
     background: var(--mac-sidebar-bg);
     backdrop-filter: var(--mac-sidebar-blur);
-    -webkit-backdrop-filter: var(--mac-sidebar-blur);
     border-right: 0.5px solid var(--mac-border-color);
     display: flex;
     flex-direction: column;
@@ -334,9 +331,6 @@
     width: 6px;
 }
 
-.mac-sidebar-menu::-webkit-scrollbar-track {
-    background: transparent;
-}
 
 .mac-sidebar-menu::-webkit-scrollbar-thumb {
     background: rgba(0, 0, 0, 0.15);
@@ -457,9 +451,6 @@
     width: 8px;
 }
 
-.mac-content-body::-webkit-scrollbar-track {
-    background: transparent;
-}
 
 .mac-content-body::-webkit-scrollbar-thumb {
     background: rgba(0, 0, 0, 0.12);
@@ -902,7 +893,6 @@
 }
 
 .mac-slider-input {
-    -webkit-appearance: none;
     appearance: none;
     width: 100%;
     height: var(--mac-slider-track-height);
@@ -922,11 +912,9 @@
             var(--mac-slider-fill-bg) 0 var(--mac-slider-percent),
             var(--mac-slider-track-bg) var(--mac-slider-percent) 100%);
     backdrop-filter: var(--mac-slider-track-blur);
-    -webkit-backdrop-filter: var(--mac-slider-track-blur);
 }
 
 .mac-slider-input::-webkit-slider-thumb {
-    -webkit-appearance: none;
     appearance: none;
     width: var(--mac-slider-thumb-width);
     height: var(--mac-slider-thumb-height);
@@ -974,7 +962,6 @@
 }
 
 .mac-select-input {
-    -webkit-appearance: none;
     appearance: none;
     width: 100%;
     height: var(--mac-select-height);

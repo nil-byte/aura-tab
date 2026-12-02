@@ -106,7 +106,6 @@
     background: var(--dock-glass-bg);
     border-radius: var(--dock-panel-effective-radius);
     corner-shape: superellipse(1.5);
-    -webkit-backdrop-filter: var(--quicklinks-dock-filter);
     backdrop-filter: var(--quicklinks-dock-filter);
     /* Lift off the wallpaper, a catch-light along the top edge, and light travelling through
        the glass glowing at the inner rim. */
@@ -277,7 +276,6 @@
     padding: 0;
     margin: 0;
     user-select: none;
-    -webkit-user-select: none;
 
     --fisheye-scale: 1;
 
@@ -315,13 +313,9 @@
     justify-content: center;
     background: transparent;
 
-    -webkit-mask-image: var(--ql-squircle-mask);
     mask-image: var(--ql-squircle-mask);
-    -webkit-mask-size: contain;
     mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
-    -webkit-mask-position: center;
     mask-position: center;
 
     border-radius: var(--ql-icon-radius);
@@ -386,7 +380,6 @@
 
     background: var(--glass-tier-1-bg);
     border: 0.5px solid var(--glass-tier-1-border);
-    -webkit-backdrop-filter: var(--glass-filter-quicklink-title);
     backdrop-filter: var(--glass-filter-quicklink-title);
     border-radius: 64px;
     white-space: nowrap;
@@ -445,13 +438,9 @@
             var(--surface-glass) 100%);
     border: 0.5px solid var(--overlay-highlight);
 
-    -webkit-mask-image: var(--ql-squircle-mask);
     mask-image: var(--ql-squircle-mask);
-    -webkit-mask-size: contain;
     mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
-    -webkit-mask-position: center;
     mask-position: center;
     border-radius: var(--ql-icon-radius);
 
@@ -526,13 +515,9 @@
             rgba(255, 255, 255, 0.05) 100%);
     border: 1px dashed rgba(255, 255, 255, 0.25);
 
-    -webkit-mask-image: var(--ql-squircle-mask);
     mask-image: var(--ql-squircle-mask);
-    -webkit-mask-size: contain;
     mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
-    -webkit-mask-position: center;
     mask-position: center;
     border-radius: var(--ql-icon-radius);
 
@@ -626,7 +611,6 @@
 
 .quicklinks-list.in-drag {
     user-select: none;
-    -webkit-user-select: none;
 }
 
 .quicklink-item.sortable-fallback {
@@ -648,8 +632,6 @@
 
     will-change: transform;
     backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-    -webkit-mask-position: center;
     mask-position: center;
     transform-origin: center;
 }

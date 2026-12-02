@@ -42,7 +42,6 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
             rgba(255, 255, 255, 0.04) 100%),
         rgba(28, 28, 32, 0.92);
     backdrop-filter: blur(32px) saturate(180%);
-    -webkit-backdrop-filter: blur(32px) saturate(180%);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: var(--radius-2xl);
     box-shadow:
@@ -145,7 +144,6 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 }
 
 .quicklink-dialog-content::-webkit-scrollbar { width: 5px; }
-.quicklink-dialog-content::-webkit-scrollbar-track { background: transparent; }
 .quicklink-dialog-content::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.1);
     border-radius: 999px;
@@ -545,7 +543,6 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     border-radius: var(--radius-md);
     cursor: pointer;
     user-select: none;
-    -webkit-user-select: none;
     margin: 0;
     background: transparent;
 }
@@ -732,7 +729,6 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
             rgba(45, 45, 50, 0.96) 0%,
             rgba(35, 35, 40, 0.98) 100%);
     backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: var(--radius-lg);
     box-shadow:
@@ -755,7 +751,6 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 }
 
 .quicklink-tags-suggestions::-webkit-scrollbar { width: 4px; }
-.quicklink-tags-suggestions::-webkit-scrollbar-track { background: transparent; }
 .quicklink-tags-suggestions::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.12);
     border-radius: var(--radius-2xs);
@@ -769,7 +764,6 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 
 .quicklink-tag-suggestion {
     appearance: none;
-    -webkit-appearance: none;
     font-family: inherit;
     outline: none;
     padding: 5px var(--space-3);

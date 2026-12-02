@@ -11,13 +11,16 @@ import { fileURLToPath } from 'node:url';
 import { build as esbuild } from 'esbuild';
 import { bundleAsync as bundleCss } from 'lightningcss';
 
-const CSS_TARGETS = { chrome: 120 << 16, safari: 17 << 16 };
+const CSS_TARGETS_BY_PLATFORM = Object.freeze({
+    chrome: { chrome: 109 << 16 },
+    safari: { safari: 17 << 16 }
+});
 
-async function buildCssEntry(srcRel, outDir) {
+async function buildCssEntry(srcRel, outDir, target) {
     const { code } = await bundleCss({
         filename: join(ROOT, srcRel),
         minify: true,
-        targets: CSS_TARGETS
+        targets: CSS_TARGETS_BY_PLATFORM[target]
     });
     const outPath = join(outDir, srcRel);
     mkdirSync(dirname(outPath), { recursive: true });
@@ -246,8 +249,8 @@ export async function build(target, { outDir = join(ROOT, 'dist', target) } = {}
             minify: true,
             logLevel: 'silent'
         }),
-        buildCssEntry('styles/bundle.css', outDir),
-        buildCssEntry('styles/photos.css', outDir)
+        buildCssEntry('styles/bundle.css', outDir, target),
+        buildCssEntry('styles/photos.css', outDir, target)
     ]);
 
     return outDir;

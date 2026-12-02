@@ -106,7 +106,6 @@
     padding: 0 var(--space-4) 0 44px;
 
     background: var(--launchpad-search-bg-rest);
-    -webkit-backdrop-filter: var(--glass-filter-launchpad-search);
     backdrop-filter: var(--glass-filter-launchpad-search);
     border: 1px solid var(--launchpad-search-border-rest);
     border-radius: var(--radius-xl);
@@ -170,7 +169,6 @@
     transform: translate3d(0, 0, 0);
     transition: transform var(--launchpad-page-transition-duration) var(--launchpad-page-transition-ease);
     backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
 }
 
 .launchpad-pages.animating,
@@ -240,7 +238,6 @@ body.launchpad-dragging .launchpad-pages {
 
     transition: transform var(--duration-fast) var(--ease-spring);
     user-select: none;
-    -webkit-user-select: none;
 
     contain: layout style paint;
 }
@@ -267,13 +264,9 @@ body.launchpad-dragging .launchpad-pages {
     justify-content: center;
     background: transparent;
 
-    -webkit-mask-image: var(--ql-squircle-mask);
     mask-image: var(--ql-squircle-mask);
-    -webkit-mask-size: contain;
     mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
-    -webkit-mask-position: center;
     mask-position: center;
 
     border-radius: calc(72px * var(--ql-radius-ratio));
@@ -298,13 +291,9 @@ body.launchpad-dragging .launchpad-pages {
     object-fit: cover;
     pointer-events: none;
 
-    -webkit-mask-image: var(--ql-squircle-mask);
     mask-image: var(--ql-squircle-mask);
-    -webkit-mask-size: contain;
     mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
-    -webkit-mask-position: center;
     mask-position: center;
     border-radius: calc(64px * var(--ql-radius-ratio));
     display: block;
@@ -412,9 +401,6 @@ body.launchpad-dragging .launchpad-pages {
     width: 8px;
 }
 
-.launchpad-search-results::-webkit-scrollbar-track {
-    background: transparent;
-}
 
 .launchpad-search-results::-webkit-scrollbar-thumb {
     background: var(--overlay-medium);
@@ -454,7 +440,6 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-page.in-drag {
     user-select: none;
-    -webkit-user-select: none;
 
     will-change: contents;
 
@@ -482,13 +467,9 @@ body.launchpad-dragging .launchpad-pages {
     border: none !important;
     box-shadow: none !important;
 
-    -webkit-mask-image: var(--ql-squircle-mask);
     mask-image: var(--ql-squircle-mask);
-    -webkit-mask-size: contain;
     mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
-    -webkit-mask-position: center;
     mask-position: center;
 
     transform-origin: center;
@@ -504,13 +485,9 @@ body.launchpad-dragging .launchpad-pages {
 
     image-rendering: -webkit-optimize-contrast;
 
-    -webkit-mask-image: var(--ql-squircle-mask);
     mask-image: var(--ql-squircle-mask);
-    -webkit-mask-size: contain;
     mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
-    -webkit-mask-position: center;
     mask-position: center;
     transform-origin: center;
     border-radius: calc(64px * var(--ql-radius-ratio));
@@ -528,11 +505,8 @@ body.launchpad-dragging .launchpad-pages {
     flex-shrink: 0 !important;
     box-sizing: border-box !important;
     background: rgba(255, 255, 255, 0.15) !important;
-    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-    -webkit-mask-image: none !important;
     mask-image: none !important;
-    -webkit-mask-size: unset !important;
     mask-size: unset !important;
     border-radius: calc(72px * var(--ql-radius-ratio)) !important;
     overflow: hidden !important;
@@ -594,7 +568,6 @@ body.launchpad-dragging .launchpad-pages {
 
 .launchpad-folder-icon {
     background: rgba(255, 255, 255, 0.12);
-    -webkit-backdrop-filter: blur(20px) saturate(1.4);
     backdrop-filter: blur(20px) saturate(1.4);
     border-radius: calc(72px * var(--ql-radius-ratio));
     overflow: hidden;
@@ -661,7 +634,6 @@ body.launchpad-dragging .launchpad-pages {
     align-items: center;
     justify-content: center;
     background: rgba(0, 0, 0, 0.25);
-    -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
 
     opacity: 0;
@@ -685,7 +657,6 @@ body.launchpad-dragging .launchpad-pages {
     padding: 28px 28px 24px;
     border-radius: 28px;
     background: rgba(30, 30, 30, 0.55);
-    -webkit-backdrop-filter: blur(50px) saturate(1.8);
     backdrop-filter: blur(50px) saturate(1.8);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
     border: 0.5px solid rgba(255, 255, 255, 0.1);
@@ -840,7 +811,6 @@ body.app-dragging {
     cursor: grabbing !important;
 
     user-select: none !important;
-    -webkit-user-select: none !important;
 }
 
 body.app-dragging .quicklink-item,

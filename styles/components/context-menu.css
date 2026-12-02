@@ -6,67 +6,54 @@
     max-width: 280px;
     min-width: min(100%, 136px);
     padding: var(--space-1) var(--space-2);
-
     background: linear-gradient(135deg,
             rgba(50, 50, 55, 0.78) 0%,
             rgba(38, 38, 42, 0.82) 100%);
-    -webkit-backdrop-filter: var(--glass-filter-quicklink-menu);
     backdrop-filter: var(--glass-filter-quicklink-menu);
-
     border: none;
     box-shadow:
-
         0 24px 80px -12px rgba(0, 0, 0, 0.5),
         0 12px 32px -8px rgba(0, 0, 0, 0.35),
         0 4px 12px -4px rgba(0, 0, 0, 0.2),
-
         inset 0 0.5px 0 0 rgba(255, 255, 255, 0.12),
-
         0 0 0 0.5px rgba(0, 0, 0, 0.3),
-
         inset 0 0 20px rgba(255, 255, 255, 0.02);
-
     border-radius: var(--radius-md);
     z-index: var(--z-context-menu);
-
     opacity: 0;
     visibility: hidden;
     transform: scale(0.96);
     transform-origin: top left;
-
     transition:
         opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
         visibility 180ms cubic-bezier(0.23, 1, 0.32, 1),
         transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
-
     overflow: hidden;
-}
 
-.context-menu::before,
-.quicklink-context-menu::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 12%;
-    right: 12%;
-    height: 1px;
-    background: linear-gradient(90deg,
-            transparent 0%,
-            rgba(255, 255, 255, 0.25) 20%,
-            rgba(255, 255, 255, 0.35) 50%,
-            rgba(255, 255, 255, 0.25) 80%,
-            transparent 100%);
-    border-radius: 1px;
-    pointer-events: none;
-    z-index: var(--z-layer-1);
-}
+    &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 12%;
+        right: 12%;
+        height: 1px;
+        background: linear-gradient(90deg,
+                transparent 0%,
+                rgba(255, 255, 255, 0.25) 20%,
+                rgba(255, 255, 255, 0.35) 50%,
+                rgba(255, 255, 255, 0.25) 80%,
+                transparent 100%);
+        border-radius: 1px;
+        pointer-events: none;
+        z-index: var(--z-layer-1);
+    }
 
-.context-menu.active,
-.quicklink-context-menu.active {
-    opacity: 1;
-    visibility: visible;
-    transform: scale(1);
-    animation: context-menu-appear 200ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    &.active {
+        opacity: 1;
+        visibility: visible;
+        transform: scale(1);
+        animation: context-menu-appear 200ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
 }
 
 .context-menu-content {
@@ -87,13 +74,10 @@
     min-height: 26px;
     padding: 5px var(--space-2);
     margin: 0;
-
     background: transparent;
     border: none;
     outline: none;
-
     border-radius: var(--radius-sm);
-
     color: rgba(255, 255, 255, 0.92);
     font-size: var(--text-sm);
     font-weight: 400;
@@ -101,91 +85,78 @@
     letter-spacing: -0.01em;
     line-height: 1.3;
     text-align: left;
-
     cursor: default;
     user-select: none;
-    -webkit-user-select: none;
-
     transition:
         background-color 100ms ease-out,
         transform 100ms ease-out;
-}
 
-.context-menu-item:focus,
-.quicklink-context-menu-item:focus,
-.context-menu-item:focus-visible,
-.quicklink-context-menu-item:focus-visible,
-.context-menu-item:active,
-.quicklink-context-menu-item:active {
+    &:focus,
+    &:focus-visible,
+    &:hover {
+        background: var(--surface-glass-hover);
+        outline: none;
+        box-shadow: none;
+        border: none;
+    }
 
-    background: var(--surface-glass-hover);
+    &:active {
+        background: rgba(255, 255, 255, 0.16);
+        outline: none;
+        box-shadow: none;
+        border: none;
+        transform: scale(0.98);
+    }
 
-    outline: none;
-    box-shadow: none;
-    border: none;
-}
+    & svg {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+        opacity: 0.75;
+        transform: translateY(0.5px);
+        transition: opacity 100ms ease-out;
+    }
 
-.context-menu-item:hover,
-.quicklink-context-menu-item:hover {
+    &:hover svg {
+        opacity: 0.9;
+    }
 
-    background: var(--surface-glass-hover);
+    & span {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 
-    outline: none;
-    box-shadow: none;
-    border: none;
-}
+    &.danger {
+        color: var(--color-red);
 
+        &:hover {
+            background: rgba(255, 105, 97, 0.12);
+        }
 
-.context-menu-item:active,
-.quicklink-context-menu-item:active {
-    background: rgba(255, 255, 255, 0.16);
-    transform: scale(0.98);
-}
+        &:active {
+            background: rgba(255, 105, 97, 0.18);
+        }
 
-.context-menu-item.danger,
-.quicklink-context-menu-item.danger {
-    color: var(--color-red);
-}
+        & svg {
+            opacity: 0.85;
+        }
+    }
 
-.context-menu-item.danger:hover,
-.quicklink-context-menu-item.danger:hover {
-    background: rgba(255, 105, 97, 0.12);
-}
+    &.disabled {
+        color: var(--text-quaternary);
+        cursor: not-allowed;
+        pointer-events: none;
 
+        & svg {
+            opacity: 0.3;
+        }
 
-.context-menu-item.danger:active,
-.quicklink-context-menu-item.danger:active {
-    background: rgba(255, 105, 97, 0.18);
-}
-
-.context-menu-item svg,
-.quicklink-context-menu-item svg {
-    width: 15px;
-    height: 15px;
-    flex-shrink: 0;
-    opacity: 0.75;
-
-    transform: translateY(0.5px);
-    transition: opacity 100ms ease-out;
-}
-
-.context-menu-item:hover svg,
-.quicklink-context-menu-item:hover svg {
-    opacity: 0.9;
-}
-
-
-.context-menu-item.danger svg,
-.quicklink-context-menu-item.danger svg {
-    opacity: 0.85;
-}
-
-.context-menu-item span,
-.quicklink-context-menu-item span {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+        &:hover {
+            background: transparent;
+        }
+    }
 }
 
 .context-menu-separator {
@@ -196,23 +167,6 @@
             var(--surface-glass) 15%,
             var(--surface-glass) 85%,
             transparent 100%);
-}
-
-.context-menu-item.disabled,
-.quicklink-context-menu-item.disabled {
-    color: var(--text-quaternary);
-    cursor: not-allowed;
-    pointer-events: none;
-}
-
-.context-menu-item.disabled svg,
-.quicklink-context-menu-item.disabled svg {
-    opacity: 0.3;
-}
-
-.context-menu-item.disabled:hover,
-.quicklink-context-menu-item.disabled:hover {
-    background: transparent;
 }
 
 @keyframes context-menu-appear {

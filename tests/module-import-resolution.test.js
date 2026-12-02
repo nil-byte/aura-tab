@@ -105,13 +105,14 @@ describe('runtime module graph', () => {
                 const bundledCss = readFileSync(join(outDir, 'styles/bundle.css'), 'utf8');
                 expect(bundledCss).not.toContain('@import');
                 expect(bundledCss).toContain('--launchpad-page-transition-duration');
-                expect(bundledCss).toContain('-webkit-backdrop-filter');
                 expect(existsSync(join(outDir, 'scripts/libs/interact.min.js'))).toBe(false);
                 expect(existsSync(join(outDir, 'scripts/libs/fflate.esm.js'))).toBe(false);
             }
 
             expect(existsSync(join(chromeOut, 'favicon-offscreen.html'))).toBe(true);
             expect(existsSync(join(chromeOut, 'scripts/platform/favicon-offscreen.js'))).toBe(true);
+            const chromeCss = readFileSync(join(chromeOut, 'styles/bundle.css'), 'utf8');
+            expect(chromeCss).toContain('-webkit-mask-image');
             const chromeJs = readAllBundleJs(chromeOut);
             expect(chromeJs).toContain('bookmark-import-modal');
             expect(chromeJs).toContain('idb/icon-cache');
@@ -123,6 +124,9 @@ describe('runtime module graph', () => {
             expect(existsSync(join(safariOut, 'scripts/platform/favicon-offscreen.js'))).toBe(
                 false
             );
+            const safariCss = readFileSync(join(safariOut, 'styles/bundle.css'), 'utf8');
+            expect(safariCss).toContain('-webkit-backdrop-filter');
+            expect(safariCss).toContain('-webkit-user-select');
             const safariJs = readAllBundleJs(safariOut);
             expect(safariJs).not.toContain('favicon-offscreen.html');
             expect(safariJs).not.toContain('faviconOffscreenParsePage');

@@ -221,7 +221,6 @@
     border: none;
     background: transparent;
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     color: white;
     border-radius: var(--mac-menu-item-radius);
     cursor: pointer;
@@ -400,13 +399,11 @@
     background: rgba(0, 0, 0, 0.92);
     /* Performance optimization: disable backdrop-filter by default to avoid GPU compositing when hidden */
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
 }
 
 /* Only enable backdrop-filter when viewer is visible */
 .photos-immersive-viewer.is-visible .immersive-backdrop {
     backdrop-filter: blur(var(--blur-xl));
-    -webkit-backdrop-filter: blur(var(--blur-xl));
 }
 
 /* Top-right close button (shown on hover over button area) */
@@ -509,7 +506,6 @@
     background: var(--viewer-toolbar-bg);
     /* Performance optimization: disable backdrop-filter by default */
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     border-radius: var(--viewer-toolbar-radius);
     box-shadow: var(--viewer-toolbar-shadow);
     opacity: 0;
@@ -523,7 +519,6 @@
     transform: translateX(-50%) translateY(0);
     /* Only enable backdrop-filter when visible */
     backdrop-filter: var(--viewer-toolbar-blur);
-    -webkit-backdrop-filter: var(--viewer-toolbar-blur);
 }
 
 /* Toolbar auto-hide */
@@ -648,7 +643,6 @@
     background: var(--viewer-toolbar-bg);
     /* Performance optimization: disable backdrop-filter by default */
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     border-radius: 12px;
     box-shadow: var(--viewer-toolbar-shadow);
     opacity: 0;
@@ -667,7 +661,6 @@
     transform: translateX(-50%) translateY(0);
     /* Only enable backdrop-filter when visible */
     backdrop-filter: var(--viewer-toolbar-blur);
-    -webkit-backdrop-filter: var(--viewer-toolbar-blur);
 }
 
 /* Info panel content */

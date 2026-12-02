@@ -20,7 +20,6 @@
     inset: 0;
     background: rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(var(--blur-2xs));
-    -webkit-backdrop-filter: blur(var(--blur-2xs));
 }
 
 .bookmark-import-sheet {
@@ -30,7 +29,6 @@
     max-height: 80vh;
     background: var(--glass-tier-5-bg);
     backdrop-filter: blur(var(--glass-tier-5-blur)) saturate(var(--glass-saturate));
-    -webkit-backdrop-filter: blur(var(--glass-tier-5-blur)) saturate(var(--glass-saturate));
     border: 1px solid var(--glass-tier-5-border);
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-panel);
@@ -102,9 +100,6 @@
     width: 6px;
 }
 
-.bookmark-import-content::-webkit-scrollbar-track {
-    background: transparent;
-}
 
 .bookmark-import-content::-webkit-scrollbar-thumb {
     background: var(--overlay-medium);
