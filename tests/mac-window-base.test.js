@@ -110,7 +110,7 @@ describe('mac-window-base', () => {
 
         const testWindow = new TestWindow();
         testWindow.open();
-        await flushAsync();
+        await vi.waitFor(() => expect(testWindow._dismissOnOutsideClick).toBe(true));
 
         expect(testWindow.isOpen).toBe(true);
 
@@ -124,7 +124,7 @@ describe('mac-window-base', () => {
 
         const testWindow = new TestWindow();
         testWindow.open();
-        await flushAsync();
+        await vi.waitFor(() => expect(testWindow._dismissOnOutsideClick).toBe(true));
 
         const overlay = document.getElementById('testOverlay');
         dispatchMousedown(overlay);

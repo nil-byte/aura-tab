@@ -15,6 +15,7 @@ vi.mock('../../scripts/platform/icon-cache.js', () => ({
 
 vi.mock('../../scripts/platform/browser-services.js', () => ({
     browserServices: {
+        capabilities: { offscreenFavicon: false },
         favicon: { fetchPage, fetchManifest }
     }
 }));

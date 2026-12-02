@@ -1,6 +1,6 @@
 import { SYNC_BUDGET } from './storage-model.js';
 
-export class SyncBudgetError extends Error {
+class SyncBudgetError extends Error {
     constructor(code, message, details = {}) {
         super(message);
         this.name = 'SyncBudgetError';
@@ -9,7 +9,7 @@ export class SyncBudgetError extends Error {
     }
 }
 
-export function measureSerializedBytes(value) {
+function measureSerializedBytes(value) {
     const json = JSON.stringify(value);
     if (typeof Blob !== 'undefined') {
         try {
@@ -21,7 +21,7 @@ export function measureSerializedBytes(value) {
     return json.length * 2;
 }
 
-export function assertPerKeyBudget(updates = {}) {
+function assertPerKeyBudget(updates = {}) {
     for (const [key, value] of Object.entries(updates)) {
         const size = measureSerializedBytes(value);
         if (size > SYNC_BUDGET.maxBytesPerKey) {

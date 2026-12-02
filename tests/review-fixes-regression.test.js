@@ -42,7 +42,7 @@ describe('review regression guards', () => {
         };
         setStorageData({ webdavConfig: legacyConfig }, 'sync');
 
-        const { registerDataContent } = await import('../../scripts/domains/settings/content-data.js');
+        const { registerDataContent } = await import('../scripts/domains/settings/content-data.js');
         const win = createWindowStub();
         const firstDeviceContainer = document.createElement('div');
         const secondDeviceContainer = document.createElement('div');
@@ -75,7 +75,7 @@ describe('review regression guards', () => {
         chrome.storage.sync.get.mockRejectedValueOnce(new Error('sync unavailable'));
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-        const { registerDataContent } = await import('../../scripts/domains/settings/content-data.js');
+        const { registerDataContent } = await import('../scripts/domains/settings/content-data.js');
         const win = createWindowStub();
         const container = document.createElement('div');
 
@@ -92,7 +92,7 @@ describe('review regression guards', () => {
         mountSearchDom();
         setStorageData({ preferredSearchEngine: 'default', searchOpenInNewTab: false });
 
-        const { initSearch } = await import('../../scripts/domains/search.js');
+        const { initSearch } = await import('../scripts/domains/search.js');
         const search = initSearch();
         await vi.waitFor(() => expect(search.engineBtns.length).toBeGreaterThan(1));
 
@@ -120,7 +120,7 @@ describe('review regression guards', () => {
         setStorageData({ preferredSearchEngine: 'default', searchOpenInNewTab: false });
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-        const { initSearch } = await import('../../scripts/domains/search.js');
+        const { initSearch } = await import('../scripts/domains/search.js');
         const search = initSearch();
         await vi.waitFor(() => expect(search.engineBtns.length).toBeGreaterThan(1));
 
@@ -146,7 +146,7 @@ describe('review regression guards', () => {
             resolveHydration = resolve;
         }));
 
-        vi.doMock('../../scripts/domains/backgrounds/image-pipeline.js', () => ({
+        vi.doMock('../scripts/domains/backgrounds/image-pipeline.js', () => ({
             runBackgroundTransition: vi.fn(async (system, options) => {
                 appliedIds.push(options.background.id);
                 system.currentBackground = options.background;
@@ -169,7 +169,7 @@ describe('review regression guards', () => {
             needsBackgroundChange: vi.fn(() => true),
             showNotification: vi.fn()
         }));
-        vi.doMock('../../scripts/domains/backgrounds/source-local.js', () => ({
+        vi.doMock('../scripts/domains/backgrounds/source-local.js', () => ({
             localFilesManager: {
                 getFile,
                 selectFile: vi.fn(async () => {}),
@@ -178,11 +178,11 @@ describe('review regression guards', () => {
                 getRandomFile: vi.fn(async () => null)
             }
         }));
-        vi.doMock('../../scripts/domains/backgrounds/source-remote.js', () => ({
+        vi.doMock('../scripts/domains/backgrounds/source-remote.js', () => ({
             getProvider: vi.fn(() => null)
         }));
 
-        const { backgroundSystem } = await import('../../scripts/domains/backgrounds/controller.js');
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
         const staleStorageApply = backgroundSystem._handleLocalStorageChange({
             currentBackground: {
                 newValue: { id: 'stale-storage', file: { name: 'old' } }

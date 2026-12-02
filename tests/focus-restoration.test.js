@@ -3,7 +3,7 @@ import {
     blurActiveElementWithin,
     findFocusableFallback,
     restoreFocus
-} from '../../scripts/shared/focus-restoration.js';
+} from '../scripts/shared/focus-restoration.js';
 
 describe('focus-restoration', () => {
     beforeEach(() => {

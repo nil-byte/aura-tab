@@ -31,16 +31,11 @@ import {
   getBackgroundRefreshRequestId,
 } from "./refresh-request.js";
 import { browserServices } from "../../platform/browser-services.js";
-import {
-  SYNC_DOC_KEYS,
-  composeBackgroundSettings,
-  getDefaultSyncDocs,
-} from "../../platform/storage-model.js";
 import { IS_SAFARI } from "../../platform/target.js";
 
 const REFRESH_BACKGROUND_MESSAGE = "refreshBackground";
 
-export const RUNTIME_KEYS = {
+const RUNTIME_KEYS = {
   overlay: "bgRuntimeOverlay",
   blur: "bgRuntimeBlur",
   brightness: "bgRuntimeBrightness",
@@ -276,39 +271,10 @@ class BackgroundSystem {
       let syncReadFailed = false;
 
       try {
-        // Safari reads the sharded documents directly; Chrome stores backgroundSettings as a flat key.
-        const rawSyncStorage = IS_SAFARI
-          ? browserServices.api.storage?.sync
-          : null;
-        if (rawSyncStorage) {
-          const defaults = getDefaultSyncDocs();
-          const syncData = await rawSyncStorage.get({
-            [SYNC_DOC_KEYS.appSettings]: undefined,
-            [SYNC_DOC_KEYS.cloudConfig]: defaults[SYNC_DOC_KEYS.cloudConfig],
-          });
-          const appSettings = syncData?.[SYNC_DOC_KEYS.appSettings];
-          const cloudConfig =
-            syncData?.[SYNC_DOC_KEYS.cloudConfig] ??
-            defaults[SYNC_DOC_KEYS.cloudConfig];
-          hasBackgroundSettings = Boolean(
-            appSettings &&
-              typeof appSettings === "object" &&
-              appSettings.backgroundSettings &&
-              typeof appSettings.backgroundSettings === "object" &&
-              !Array.isArray(appSettings.backgroundSettings),
-          );
-          if (hasBackgroundSettings) {
-            backgroundSettings = composeBackgroundSettings(
-              appSettings,
-              cloudConfig,
-            );
-          }
-        } else {
-          const syncData =
-            await browserServices.storage.sync.get("backgroundSettings");
-          backgroundSettings = syncData?.backgroundSettings;
-          hasBackgroundSettings = backgroundSettings !== undefined;
-        }
+        const rawResult =
+          await browserServices.storage.readRawBackgroundSettings();
+        backgroundSettings = rawResult.value;
+        hasBackgroundSettings = rawResult.exists;
       } catch (syncError) {
         syncReadFailed = true;
         console.error(

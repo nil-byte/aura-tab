@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getStorageData, setStorageData } from './setup.js';
+import { getStorageData, setStorageData } from '../setup.js';
 import { DEFAULT_SETTINGS } from '../../scripts/domains/backgrounds/types.js';
 import { SYNC_DOC_KEYS } from '../../scripts/platform/storage-model.js';
 

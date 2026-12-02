@@ -15,7 +15,7 @@ const storageMocks = vi.hoisted(() => ({
   idbCursorEach: vi.fn(async () => {}),
 }));
 
-vi.mock("../../scripts/shared/storage.js", () => ({
+vi.mock("../scripts/shared/storage.js", () => ({
   idbRequest: storageMocks.idbRequest,
   idbBatch: storageMocks.idbBatch,
   idbCursorAll: storageMocks.idbCursorAll,
@@ -64,7 +64,7 @@ describe("icon-cache store cleanup", () => {
     vi.useFakeTimers();
 
     try {
-      const { IconCacheManager } = await import("../../scripts/platform/icon-cache.js");
+      const { IconCacheManager } = await import("../scripts/platform/icon-cache.js");
       const manager = new IconCacheManager();
       const deleteSpy = vi.spyOn(manager, "delete").mockResolvedValue(true);
 
@@ -101,8 +101,8 @@ describe("icon-cache store cleanup", () => {
   });
 
   it("should prune orphaned cache entries that are no longer referenced by any quicklink", async () => {
-    const { buildIconCacheKey } = await import("../../scripts/shared/text.js");
-    const { IconCacheManager } = await import("../../scripts/platform/icon-cache.js");
+    const { buildIconCacheKey } = await import("../scripts/shared/text.js");
+    const { IconCacheManager } = await import("../scripts/platform/icon-cache.js");
     const manager = new IconCacheManager();
     const keepKey = buildIconCacheKey("https://keep.example.com", "");
     storageMocks.idbRequest.mockResolvedValue([keepKey, "orphan-key"]);

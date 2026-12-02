@@ -11,7 +11,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setStorageData } from './setup.js';
 
-// ---- Dependency mocks (keep Launchpad deterministic in JSDOM) ----
 vi.mock('../scripts/libs/sortable-loader.js', () => {
     class FakeSortable {
         constructor() { }

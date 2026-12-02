@@ -50,7 +50,7 @@ function readNumber(style, prop, fallback) {
     return Number.isFinite(val) ? val : fallback;
 }
 /** Relative luminance (0–1) of a #rgb/#rrggbb/rgb() color, or null if it cannot be read. */
-export function colorLuminance(value) {
+function colorLuminance(value) {
     const text = String(value || '').trim();
     let rgb = null;
     const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);

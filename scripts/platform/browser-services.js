@@ -6,8 +6,10 @@ import {
     SYNC_DOC_KEYS,
     applyLegacyLocalPatch,
     applyLegacySyncPatch,
+    buildFavoritesRemoteShardDocs,
     buildVirtualLocalSnapshot,
     buildVirtualSyncSnapshot,
+    composeBackgroundSettings,
     createBackgroundSettingsDefaults,
     getDefaultLocalDocs,
     getDefaultSyncDocs,
@@ -19,6 +21,7 @@ import {
     normalizeTransientQueues,
     pickRequestedValues,
     readFavoritesRemoteItems,
+    splitLibraryItemsByKind,
     SYNC_SHARDS,
     translateLocalDocChange,
     translateSyncDocChange
@@ -26,7 +29,6 @@ import {
 import { assertSyncBudget } from './sync-budget.js';
 import { fetchWithTimeout } from '../shared/net.js';
 import { IS_SAFARI, PLATFORM } from './target.js';
-import { fetchIconBlobViaBackground } from './icon-fetch-bridge.js';
 
 // Safari stores settings as sharded documents behind a legacy-key facade.
 // Chrome keeps its original flat key layout, so its storage areas pass through untouched.
@@ -547,6 +549,60 @@ export const browserServices = Object.freeze({
         remove(areaName, keys) {
             return requireStorageArea(areaName).remove(keys);
         },
+        async readRawBackgroundSettings() {
+            if (!IS_SAFARI) {
+                const syncData = await requireStorageArea('sync').get('backgroundSettings');
+                const value = syncData?.backgroundSettings;
+                return { exists: value !== undefined, value };
+            }
+
+            const rawSync = api.storage?.sync;
+            if (!rawSync) {
+                return { exists: false, value: undefined };
+            }
+
+            const defaults = getDefaultSyncDocs();
+            const syncData = await rawSync.get({
+                [SYNC_DOC_KEYS.appSettings]: undefined,
+                [SYNC_DOC_KEYS.cloudConfig]: defaults[SYNC_DOC_KEYS.cloudConfig]
+            });
+            const appSettings = syncData?.[SYNC_DOC_KEYS.appSettings];
+            const cloudConfig =
+                syncData?.[SYNC_DOC_KEYS.cloudConfig] ??
+                defaults[SYNC_DOC_KEYS.cloudConfig];
+            const exists = Boolean(
+                appSettings &&
+                typeof appSettings === 'object' &&
+                appSettings.backgroundSettings &&
+                typeof appSettings.backgroundSettings === 'object' &&
+                !Array.isArray(appSettings.backgroundSettings)
+            );
+            return {
+                exists,
+                value: exists ? composeBackgroundSettings(appSettings, cloudConfig) : undefined
+            };
+        },
+        async writeLibraryItems(data, writeId) {
+            if (!IS_SAFARI) {
+                await requireStorageArea('local').set({
+                    libraryItems: data,
+                    libraryItemsWriteId: writeId
+                });
+                return;
+            }
+
+            const { remoteItems, localItems } = splitLibraryItemsByKind(data);
+            const rawSync = api.storage?.sync;
+            if (rawSync) {
+                const remoteDocs = buildFavoritesRemoteShardDocs(remoteItems);
+                await assertSyncBudget(rawSync, remoteDocs);
+                await rawSync.set(remoteDocs);
+            }
+            await requireStorageArea('local').set({
+                libraryItems: localItems,
+                libraryItemsWriteId: writeId
+            });
+        },
         addChangeListener(listener) {
             if (typeof listener !== 'function') {
                 return () => {};
@@ -790,8 +846,9 @@ export const browserServices = Object.freeze({
             };
         },
         async fetchImage(url) {
-            if (!IS_SAFARI) {
+            if (capabilities.offscreenFavicon) {
                 // Chrome routes image fetches through the service worker proxy (allows chrome://favicon URLs).
+                const { fetchIconBlobViaBackground } = await import('./icon-fetch-bridge.js');
                 return fetchIconBlobViaBackground(url);
             }
             const resource = await fetchFaviconResource(url, {

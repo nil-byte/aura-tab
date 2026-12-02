@@ -29,7 +29,7 @@ export const QUICKLINKS_SYNC_KEYS = Object.freeze({
   gridRows: "launchpadGridRows",
 });
 
-export const QUICKLINKS_ALLOWED_STYLES = Object.freeze([
+const QUICKLINKS_ALLOWED_STYLES = Object.freeze([
   "large",
   "medium",
   "small",
@@ -43,7 +43,7 @@ export const QUICKLINKS_BOUNDS = Object.freeze({
   gridRows: Object.freeze({ min: 2, max: 6, default: 4 }),
 });
 
-export const QUICKLINKS_STORE_DEFAULTS = Object.freeze({
+const QUICKLINKS_STORE_DEFAULTS = Object.freeze({
   enabled: true,
   style: "medium",
   newTab: true,
@@ -75,7 +75,7 @@ export function normalizeQuicklinksStyle(value) {
     : QUICKLINKS_STORE_DEFAULTS.style;
 }
 
-export function clampQuicklinksDockCount(value) {
+function clampQuicklinksDockCount(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return QUICKLINKS_BOUNDS.dockCount.default;
   return clamp(
@@ -99,7 +99,7 @@ export function normalizeQuicklinksDockPosition(value) {
   return value === "top" ? "top" : "bottom";
 }
 
-export function clampLaunchpadGridColumns(value) {
+function clampLaunchpadGridColumns(value) {
   const n = Number.parseInt(String(value), 10);
   if (!Number.isFinite(n)) return QUICKLINKS_BOUNDS.gridColumns.default;
   return clamp(
@@ -109,7 +109,7 @@ export function clampLaunchpadGridColumns(value) {
   );
 }
 
-export function clampLaunchpadGridRows(value) {
+function clampLaunchpadGridRows(value) {
   const n = Number.parseInt(String(value), 10);
   if (!Number.isFinite(n)) return QUICKLINKS_BOUNDS.gridRows.default;
   return clamp(

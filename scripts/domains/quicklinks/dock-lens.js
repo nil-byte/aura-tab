@@ -13,7 +13,7 @@
  */
 import { IS_SAFARI } from '../../platform/target.js';
 
-export const LENS_FILTER_ID = 'aura-dock-lens';
+const LENS_FILTER_ID = 'aura-dock-lens';
 
 const LENS = Object.freeze({
     bezelRatio: 0.75,     // bezel width relative to the corner radius

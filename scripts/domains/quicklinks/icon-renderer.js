@@ -9,17 +9,8 @@ import { buildIconCacheKey, getFaviconUrlCandidates, setImageSrcWithFallback } f
 import { getInitial } from '../../shared/text.js';
 import { createTextIconContent, normalizeIconAppearance } from './icon-appearance.js';
 
-/**
- * Default icon size for favicon candidates
- * @type {number}
- */
 const DEFAULT_ICON_SIZE = 64;
 
-/**
- * Get display title from URL when title is not available
- * @param {string} url
- * @returns {string}
- */
 export function getTitleFromUrl(url) {
     try {
         const urlObj = new URL(url);
@@ -30,23 +21,8 @@ export function getTitleFromUrl(url) {
     }
 }
 
-/**
- * Get initial character for fallback icon
- * @param {string} text
- * @returns {string}
- */
 export function getIconInitial(text) {
     return getInitial(text);
-}
-
-/**
- * Build cache key for one quicklink icon
- * @param {string} url
- * @param {string} [customIconUrl]
- * @returns {string}
- */
-export function getCacheKeyForItem(url, customIconUrl = '') {
-    return buildIconCacheKey(url, customIconUrl);
 }
 
 function createImageIconContent(item, classPrefix, iconContainer) {
@@ -66,7 +42,7 @@ function createImageIconContent(item, classPrefix, iconContainer) {
         iconContainer.appendChild(fallbackNode);
     };
     setImageSrcWithFallback(img, urls, showFallback, {
-        cacheKey: getCacheKeyForItem(itemUrl, customIconUrl),
+        cacheKey: buildIconCacheKey(itemUrl, customIconUrl),
         customIconUrl: customIconUrl || undefined,
         pageUrl: customIconUrl ? undefined : itemUrl,
         onPending: customIconUrl ? undefined : showFallback,
@@ -114,7 +90,7 @@ export function createIconElement(item, classPrefix) {
  * @param {string} classPrefix - CSS class prefix ('quicklink' | 'launchpad')
  * @returns {HTMLElement} The title element
  */
-export function createTitleElement(item, classPrefix) {
+function createTitleElement(item, classPrefix) {
     const title = document.createElement('span');
     title.className = `${classPrefix}-title`;
     title.textContent = item.title || getTitleFromUrl(item.url);
@@ -163,7 +139,6 @@ export function updateItemIcon(el, item, classPrefix) {
     const iconDiv = el.querySelector(`.${classPrefix}-icon`);
     if (!iconDiv) return;
 
-    // Clear existing content
     iconDiv.innerHTML = '';
 
     const textAppearance = !item.icon ? normalizeIconAppearance(item.iconAppearance) : null;

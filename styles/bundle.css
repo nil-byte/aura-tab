@@ -7348,9 +7348,7 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     font-style: italic;
 }
 
-/* ================================================
-   Reduced Motion — accessibility for vestibular-sensitive users
-   ================================================ */
+/* Reduced Motion — accessibility for vestibular-sensitive users */
 @media (prefers-reduced-motion: reduce) {
 
     *,

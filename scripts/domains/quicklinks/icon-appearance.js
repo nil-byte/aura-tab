@@ -53,7 +53,7 @@ export function truncateIconText(value, max = 2) {
     return Array.from(text).slice(0, max).join('');
 }
 
-export function getAutomaticIconText(item = {}) {
+function getAutomaticIconText(item = {}) {
     return truncateIconText(getInitial(item.title || item.url || '?'), 2) || '?';
 }
 

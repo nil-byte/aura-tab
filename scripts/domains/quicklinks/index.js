@@ -16,8 +16,7 @@ import {
   DisposableComponent,
   createDebounce,
 } from "../../platform/lifecycle.js";
-import { discoverIconViaBackground } from "../../platform/icon-fetch-bridge.js";
-import { IS_SAFARI } from "../../platform/target.js";
+import { browserServices } from "../../platform/browser-services.js";
 import {
   getInitial,
   isValidQuicklinkUrl,
@@ -836,9 +835,9 @@ class QuickLinksApp extends DisposableComponent {
   }
 
   async _discoverAndCacheIcon(cacheKey, pageUrl) {
-    return IS_SAFARI
-      ? this._discoverAndCacheIconInPage(cacheKey, pageUrl)
-      : this._discoverAndCacheIconViaWorker(cacheKey, pageUrl);
+    return browserServices.capabilities.offscreenFavicon
+      ? this._discoverAndCacheIconViaWorker(cacheKey, pageUrl)
+      : this._discoverAndCacheIconInPage(cacheKey, pageUrl);
   }
 
   async _discoverAndCacheIconInPage(cacheKey, pageUrl) {
@@ -849,6 +848,9 @@ class QuickLinksApp extends DisposableComponent {
   }
 
   async _discoverAndCacheIconViaWorker(cacheKey, pageUrl) {
+    const { discoverIconViaBackground } = await import(
+      "../../platform/icon-fetch-bridge.js"
+    );
     const discovered = await discoverIconViaBackground(pageUrl);
     if (!discovered?.blob) return false;
     return iconCache.set(

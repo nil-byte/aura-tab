@@ -83,7 +83,7 @@ function safePlatformString(platform) {
     return '';
 }
 
-export function isMacPlatform(platform) {
+function isMacPlatform(platform) {
     return safePlatformString(platform).toLowerCase().includes('mac');
 }
 

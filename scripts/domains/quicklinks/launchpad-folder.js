@@ -250,7 +250,6 @@ const launchpadFolderMethods = {
         const panel = document.createElement('div');
         panel.className = 'launchpad-folder-panel';
 
-        // Editable title
         const titleInput = document.createElement('input');
         titleInput.type = 'text';
         titleInput.className = 'launchpad-folder-title-input';
@@ -286,7 +285,6 @@ const launchpadFolderMethods = {
         overlay.dataset.pageSize = String(pageSize);
         overlay.style.setProperty('--folder-cols', String(cols));
 
-        // Pages wrapper
         const pagesWrapper = document.createElement('div');
         pagesWrapper.className = 'launchpad-folder-pages-wrapper';
 
@@ -306,14 +304,12 @@ const launchpadFolderMethods = {
         overlay.appendChild(panel);
         this._renderFolderIndicator(overlay, totalPages, 0);
 
-        // Click outside panel → close
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) {
                 this._closeFolderOverlay();
             }
         });
 
-        // Keyboard navigation
         overlay.addEventListener('keydown', (e) => {
             if (e.key === 'ArrowLeft') {
                 e.preventDefault();
@@ -348,7 +344,6 @@ const launchpadFolderMethods = {
             content.appendChild(itemEl);
         }
 
-        // Delegate click
         content.addEventListener('click', (e) => {
             const itemEl = e.target.closest('.launchpad-item');
             if (!itemEl) return;
@@ -363,7 +358,6 @@ const launchpadFolderMethods = {
             }
         });
 
-        // Delegate context menu
         content.addEventListener('contextmenu', (e) => {
             const itemEl = e.target.closest('.launchpad-item');
             if (!itemEl) return;
@@ -440,13 +434,11 @@ const launchpadFolderMethods = {
 
         this._state.folderCurrentPage = clamped;
 
-        // Slide to new page
         const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
         if (pagesContainer) {
             pagesContainer.style.transform = `translateX(-${clamped * 100}%)`;
         }
 
-        // Update dots
         const dots = overlay.querySelectorAll('.launchpad-folder-dot');
         for (const dot of dots) {
             dot.classList.toggle('active', Number(dot.dataset.page) === clamped);

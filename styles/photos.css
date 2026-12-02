@@ -1,13 +1,4 @@
-/* ============================================================
-   PHOTOS WINDOW (Extends Base)
-   Photo Album Window - Inherits base styles and adds specific features
-   ============================================================ */
-
-/* ========== Window Container (Extends Base) ========== */
-
 .photos-window {
-    /* Inherit .mac-window base styles, keep only specific overrides */
-    /* Photos window size override */
     max-width: min(1400px, 95vw);
     max-height: min(900px, 90vh);
     min-width: 600px;
@@ -88,8 +79,6 @@
     scroll-padding-bottom: var(--photos-scroll-bottom-safe-gap);
 }
 
-/* ========== Photos Gallery Grid ========== */
-
 .photos-gallery {
     position: relative;
     display: grid;
@@ -103,8 +92,6 @@
     padding-bottom: 6px;
     box-sizing: border-box;
 }
-
-/* ========== Photos Card ========== */
 
 .photos-card {
     position: relative;
@@ -160,8 +147,6 @@
         transform var(--duration-slow) var(--ease-out-strong);
 }
 
-/* ========== Skeleton Screen Loading Animation (Apple-style) ========== */
-/* Skeleton screen: elegant pulse animation placeholder before image loads */
 .photos-card-skeleton {
     position: absolute;
     inset: 0;
@@ -195,8 +180,6 @@
     pointer-events: none;
 }
 
-/* ========== Progressive Image Loading Effect ========== */
-/* Default transparent state before image loads */
 .photos-card-img:not([src]),
 .photos-card-img[src=""] {
     opacity: 0;
@@ -279,8 +262,6 @@
     filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
 }
 
-/* ========== Loading & Empty States ========== */
-
 .photos-loading {
     display: flex;
     align-items: center;
@@ -342,8 +323,6 @@
     line-height: 1.4;
 }
 
-/* ========== Resize Handles ========== */
-
 .photos-resize-handle {
     position: absolute;
     background: transparent;
@@ -375,8 +354,6 @@
     cursor: nwse-resize;
 }
 
-/* ========== Photos Window Responsive ========== */
-
 @media (max-width: 768px) {
     .photos-gallery {
         grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -384,12 +361,7 @@
     }
 }
 
-/* ============================================================
-   Photos Immersive Viewer
-   Reference Phiewer/Pixea/Apple Photos Zen-Style design
-   ============================================================ */
-
-/* CSS Variables */
+/* Photos Immersive Viewer */
 .photos-immersive-viewer {
     --viewer-toolbar-bg: rgba(0, 0, 0, 0.65);
     --viewer-toolbar-blur: blur(var(--blur-md)) saturate(var(--glass-saturate));
@@ -437,7 +409,7 @@
     -webkit-backdrop-filter: blur(var(--blur-xl));
 }
 
-/* ========== Top-right Close Button (shown on hover over button area) ========== */
+/* Top-right close button (shown on hover over button area) */
 .immersive-close-corner {
     position: absolute;
     top: var(--space-4);
@@ -501,8 +473,6 @@
     opacity: 1;
 }
 
-/* Image transition animation */
-/* ========== Immersive Viewer Optimized Loading Effect ========== */
 /* Double buffering: switch after new image is ready, achieve flicker-free transition */
 .immersive-image.is-transitioning {
     opacity: 0;
@@ -524,7 +494,6 @@
 }
 
 
-/* ========== Floating Toolbar (Three-Area Layout) ========== */
 .immersive-toolbar {
     position: absolute;
     bottom: var(--space-7);

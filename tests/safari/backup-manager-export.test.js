@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BackupManager } from '../../scripts/platform/backup-manager.js';
 import { getFavoritesRemoteShardKey } from '../../scripts/platform/storage-model.js';
-import { resetMocks, setStorageData } from './setup.js';
+import { resetMocks, setStorageData } from '../setup.js';
 
 describe('backup-manager export', () => {
     it('exports only local favorites into storage/local.json', async () => {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const setImageSrcWithFallbackMock = vi.fn();
 
-vi.mock('../../scripts/shared/favicon.js', () => ({
+vi.mock('../scripts/shared/favicon.js', () => ({
     buildIconCacheKey: (url, customIconUrl = '') => `${url}|${customIconUrl}`,
     getFaviconUrlCandidates: (url) => [`${new URL(url).origin}/favicon.ico`],
     setImageSrcWithFallback: setImageSrcWithFallbackMock
@@ -15,7 +15,7 @@ describe('quicklink icon renderer', () => {
     });
 
     it('starts one favicon load when creating an image icon', async () => {
-        const { createIconElement } = await import('../../scripts/domains/quicklinks/icon-renderer.js');
+        const { createIconElement } = await import('../scripts/domains/quicklinks/icon-renderer.js');
         const icon = createIconElement({ title: 'Example', url: 'https://example.com/page' }, 'quicklink');
 
         expect(setImageSrcWithFallbackMock).toHaveBeenCalledTimes(1);
@@ -23,7 +23,7 @@ describe('quicklink icon renderer', () => {
     });
 
     it('starts one favicon load when updating an image icon', async () => {
-        const { updateItemIcon } = await import('../../scripts/domains/quicklinks/icon-renderer.js');
+        const { updateItemIcon } = await import('../scripts/domains/quicklinks/icon-renderer.js');
         const itemElement = document.createElement('div');
         itemElement.innerHTML = '<div class="quicklink-icon"></div>';
 

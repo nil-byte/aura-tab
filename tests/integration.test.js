@@ -17,8 +17,6 @@ import {
     createDebounce
 } from '../scripts/platform/lifecycle.js';
 
-// ========== Complete Drag-and-Drop Workflow Tests ==========
-
 describe('Complete Drag Flow Integration', () => {
 
     /**
@@ -248,8 +246,6 @@ describe('Complete Drag Flow Integration', () => {
     });
 });
 
-// ========== Search Integration Tests ==========
-
 describe('Search Integration', () => {
 
     function createSearchContext() {
@@ -356,8 +352,6 @@ describe('Search Integration', () => {
         ctx.destroy();
     });
 });
-
-// ========== Multi-Page Operation Integration Tests ==========
 
 describe('Multi-Page Operations Integration', () => {
 
@@ -485,8 +479,6 @@ describe('Multi-Page Operations Integration', () => {
     });
 });
 
-// ========== State Recovery Tests ==========
-
 describe('State Recovery Integration', () => {
 
     function createRecoveryContext() {
@@ -582,8 +574,6 @@ describe('State Recovery Integration', () => {
         expect(recovered.pages).toEqual([[]]);
     });
 });
-
-// ========== Concurrent Scenario Tests ==========
 
 describe('Concurrent Scenarios', () => {
 

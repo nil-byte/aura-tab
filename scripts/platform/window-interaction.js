@@ -181,12 +181,6 @@ export class WindowDragController {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
 
-        // Goal: ensure window keeps at least MIN_VISIBLE_AREA within screen
-        // and title bar doesn't go too far beyond top
-
-        // The logic here is slightly complex because rect is current visual position, including transform.
-        // We need to adjust transform (current.x/y) to correct position.
-
         const current = Number.isFinite(this._x) && Number.isFinite(this._y)
             ? { x: this._x, y: this._y }
             : parseDragVars(this._window);
@@ -194,34 +188,24 @@ export class WindowDragController {
         let newX = current.x;
         let newY = current.y;
 
-        // Left boundary: rect.right must be > MIN
-        // rect.right = rect.left + width
-        // If rect.right < MIN, it means too far left
+        // Keep at least MIN_VISIBLE_AREA inside the viewport horizontally and the title bar reachable vertically.
         if (rect.right < MIN_VISIBLE_AREA) {
-            // Need to move right
-            // diff = MIN - rect.right
             newX += (MIN_VISIBLE_AREA - rect.right);
         }
 
-        // Right boundary: rect.left must be < vw - MIN
         if (rect.left > vw - MIN_VISIBLE_AREA) {
-            // Need to move left
             newX -= (rect.left - (vw - MIN_VISIBLE_AREA));
         }
 
-        // Top boundary: rect.top cannot be less than 0 (or allow a little)
         if (rect.top < 0) {
             newY += (0 - rect.top);
         }
 
-        // Bottom boundary: rect.top cannot be greater than vh - MIN (ensure title bar visible)
         if (rect.top > vh - MIN_VISIBLE_AREA) {
             newY -= (rect.top - (vh - MIN_VISIBLE_AREA));
         }
 
-        // Apply correction
         if (newX !== current.x || newY !== current.y) {
-            // Using animation to transition back to valid position would be better, but set directly here
             setDragVars(this._window, newX, newY);
             this._x = newX;
             this._y = newY;
@@ -234,8 +218,6 @@ export class WindowDragController {
             this._window.style.translate = '';
             this._x = 0;
             this._y = 0;
-            // interact.js internal state may also need reset?
-            // interact.js usually reads from DOM, so this step is safe.
         }
     }
 
@@ -250,10 +232,6 @@ export class WindowDragController {
         this._handle = null;
     }
 }
-
-// ========== WindowResizeController (high-performance manual implementation) ==========
-// Since interact.js requires complex configuration for scattered DOM handles,
-// keep the original high-performance manual implementation, it works well and is optimized.
 
 export class WindowResizeController {
     constructor(options) {

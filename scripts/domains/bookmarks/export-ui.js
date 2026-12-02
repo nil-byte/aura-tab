@@ -16,8 +16,6 @@ import { t } from '../../platform/i18n.js';
 
 const MODAL_ID = 'link-export-modal';
 
-// ========== SVG Icon Definitions (SF Symbols Style) ==========
-
 const ICONS = {
     close: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
         <path d="M4.28 3.22a.75.75 0 00-1.06 1.06L6.94 8l-3.72 3.72a.75.75 0 101.06 1.06L8 9.06l3.72 3.72a.75.75 0 101.06-1.06L9.06 8l3.72-3.72a.75.75 0 00-1.06-1.06L8 6.94 4.28 3.22z"/>
@@ -48,8 +46,6 @@ const ICONS = {
     </svg>`
 };
 
-// ========== Export UI Class ==========
-
 class LinkExportUI {
     constructor() {
         /** @type {HTMLElement|null} */
@@ -59,11 +55,6 @@ class LinkExportUI {
         this._boundKeydownHandler = null;
     }
 
-    // ========== Public API ==========
-
-    /**
-     * Open export dialog
-     */
     open() {
         if (this._modalEl) {
             this.close();
@@ -72,7 +63,6 @@ class LinkExportUI {
         this._createModal();
         document.body.appendChild(this._modalEl);
 
-        // Register with modal layer manager
         modalLayer.register(
             MODAL_ID,
             modalLayer.constructor.LEVEL.OVERLAY,
@@ -80,24 +70,18 @@ class LinkExportUI {
             () => this.close()
         );
 
-        // Check if there's data to export
         if (!linkExporter.hasData()) {
             this._showEmptyState();
         } else {
             this._showFormatSelection();
         }
 
-        // Trigger entrance animation
         requestAnimationFrame(() => {
             this._modalEl?.classList.add('active');
         });
     }
 
-    /**
-     * Close export dialog
-     */
     close() {
-        // Remove ESC key listener
         if (this._boundKeydownHandler) {
             document.removeEventListener('keydown', this._boundKeydownHandler);
             this._boundKeydownHandler = null;
@@ -110,11 +94,8 @@ class LinkExportUI {
         modalLayer.unregister(MODAL_ID);
     }
 
-    // ========== Modal Creation ==========
-
     _createModal() {
         this._modalEl = document.createElement('div');
-        // Reuse bookmark-import-modal styles
         this._modalEl.className = 'bookmark-import-modal';
         this._modalEl.innerHTML = `
             <div class="bookmark-import-backdrop"></div>
@@ -125,24 +106,17 @@ class LinkExportUI {
                     </button>
                     <h2 id="export-title" class="bookmark-import-title">${t('linkExportTitle')}</h2>
                 </header>
-                <div class="bookmark-import-content">
-                    <!-- Dynamic content -->
-                </div>
-                <footer class="bookmark-import-footer">
-                    <!-- Dynamic buttons -->
-                </footer>
+                <div class="bookmark-import-content"></div>
+                <footer class="bookmark-import-footer"></footer>
             </div>
         `;
 
-        // Bind close button
         const closeBtn = this._modalEl.querySelector('.bookmark-import-close');
         closeBtn?.addEventListener('click', () => this.close());
 
-        // Close on backdrop click
         const backdrop = this._modalEl.querySelector('.bookmark-import-backdrop');
         backdrop?.addEventListener('click', () => this.close());
 
-        // ESC key to close (Apple HIG standard)
         this._boundKeydownHandler = (e) => {
             if (e.key === 'Escape') {
                 e.preventDefault();
@@ -152,11 +126,6 @@ class LinkExportUI {
         document.addEventListener('keydown', this._boundKeydownHandler);
     }
 
-    // ========== State Rendering ==========
-
-    /**
-     * Show empty data state
-     */
     _showEmptyState() {
         const content = this._modalEl?.querySelector('.bookmark-import-content');
         const footer = this._modalEl?.querySelector('.bookmark-import-footer');
@@ -177,9 +146,6 @@ class LinkExportUI {
         footer.querySelector('[data-action="close"]')?.addEventListener('click', () => this.close());
     }
 
-    /**
-     * Show format selection interface
-     */
     _showFormatSelection() {
         const content = this._modalEl?.querySelector('.bookmark-import-content');
         const footer = this._modalEl?.querySelector('.bookmark-import-footer');
@@ -228,9 +194,6 @@ class LinkExportUI {
         footer.querySelector('[data-action="export"]')?.addEventListener('click', () => this._startExport());
     }
 
-    /**
-     * Execute export
-     */
     _startExport() {
         const formatInput = this._modalEl?.querySelector('input[name="export-format"]:checked');
         const format = formatInput?.value || 'json';
@@ -259,8 +222,6 @@ class LinkExportUI {
         this.close();
     }
 }
-
-// ========== Singleton Export ==========
 
 export const linkExportUI = new LinkExportUI();
 

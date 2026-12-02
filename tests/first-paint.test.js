@@ -294,4 +294,34 @@ describe('newtab first paint markup', () => {
 
         expect(bodyTag).not.toMatch(/\bstyle\s*=\s*["'][^"']*\bbackground(?:-color)?\s*:/i);
     });
+
+    it('declares packaged favicon links for Safari tab sidebar rendering', async () => {
+        const filePath = path.join(process.cwd(), 'newtab.html');
+        const html = await fs.readFile(filePath, 'utf8');
+
+        expect(html).toMatch(/<link[^>]+rel=["']icon["'][^>]+href=["']assets\/icons\/icon16\.png["']/i);
+        expect(html).toMatch(/<link[^>]+rel=["']icon["'][^>]+href=["']assets\/icons\/icon48\.png["']/i);
+        expect(html).toMatch(/<link[^>]+rel=["']apple-touch-icon["'][^>]+href=["']assets\/icons\/icon128\.png["']/i);
+    });
+
+    it('references icon assets that exist in the packaged extension bundle', async () => {
+        const filePath = path.join(process.cwd(), 'newtab.html');
+        const html = await fs.readFile(filePath, 'utf8');
+        const hrefs = Array.from(
+            html.matchAll(/<link[^>]+href=["']([^"']+)["'][^>]*>/gi),
+            (match) => match[1]
+        ).filter((href) => href.startsWith('assets/icons/'));
+
+        expect(hrefs).toEqual(expect.arrayContaining([
+            'assets/icons/icon16.png',
+            'assets/icons/icon48.png',
+            'assets/icons/icon128.png'
+        ]));
+
+        await Promise.all(
+            hrefs.map(async (href) => {
+                await expect(fs.access(path.join(process.cwd(), href))).resolves.toBeUndefined();
+            })
+        );
+    });
 });

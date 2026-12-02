@@ -104,7 +104,7 @@ describe('Local files metadata/blob consistency', () => {
         await Promise.all([firstSave, latestSave]);
 
         expect(chrome.storage.local.set).toHaveBeenCalledTimes(2);
-        const latestMetadata = chrome.storage.local.set.mock.calls.at(-1)[0].backgroundFiles;
+        const latestMetadata = getStorageData('local').backgroundFiles;
         expect(Object.keys(latestMetadata)).toEqual(['first', 'latest']);
     });
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_DOC_KEYS, getFavoritesRemoteShardKey } from '../../scripts/platform/storage-model.js';
-import { resetMocks, setStorageData } from './setup.js';
+import { resetMocks, setStorageData } from '../setup.js';
 
 async function freshLibraryStore() {
     vi.resetModules();

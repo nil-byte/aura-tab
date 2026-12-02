@@ -13,7 +13,7 @@ function _getOwnFaviconApiPrefixes() {
     }
 }
 
-export function isAllowedIconFetchUrl(url) {
+function isAllowedIconFetchUrl(url) {
     if (typeof url !== 'string') return false;
     const value = url.trim();
     if (!value) return false;

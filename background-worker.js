@@ -19,18 +19,15 @@ let autoRefreshSyncChain = Promise.resolve();
 
 browserServices.runtime.addInstalledListener(async (details) => {
   try {
-    // Clear old timers, resync
     await browserServices.alarms.clear(ALARM_NAME);
     await syncAutoRefresh();
 
-    // Initialize default settings on first install
     if (details.reason === "install" && !(await hasStoredBackgroundSettings())) {
       await browserServices.storage.sync.set({
         backgroundSettings: createBackgroundSettingsDefaults(),
       });
     }
 
-    // Trigger changelog notification broadcast after update
     if (details.reason === "update") {
       try {
         const version = browserServices.runtime.getManifest()?.version || "";
@@ -183,10 +180,8 @@ async function syncAutoRefresh() {
 async function applyAutoRefresh(interval, backgroundType) {
   const effectiveInterval = resolveEffectiveFrequency(backgroundType, interval);
 
-  // First clear existing timers
   await browserServices.alarms.clear(ALARM_NAME);
 
-  // These cases do not need background timers
   if (
     effectiveInterval === "never" ||
     effectiveInterval === "tabs" ||

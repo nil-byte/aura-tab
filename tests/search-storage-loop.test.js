@@ -35,7 +35,7 @@ describe('search storage state flow', () => {
         mountSearchDom();
         setStorageData({ preferredSearchEngine: 'duckduckgo' }, 'sync');
 
-        const { initSearch } = await import('../../scripts/domains/search.js');
+        const { initSearch } = await import('../scripts/domains/search.js');
         search = initSearch();
         await nextTick();
 
@@ -47,7 +47,7 @@ describe('search storage state flow', () => {
         mountSearchDom();
         setStorageData({ preferredSearchEngine: 'google' }, 'sync');
 
-        const { initSearch } = await import('../../scripts/domains/search.js');
+        const { initSearch } = await import('../scripts/domains/search.js');
         search = initSearch();
         await nextTick();
         vi.mocked(chrome.storage.sync.set).mockClear();
@@ -77,7 +77,7 @@ describe('search storage state flow', () => {
             return rawGet(keys);
         });
 
-        const { initSearch } = await import('../../scripts/domains/search.js');
+        const { initSearch } = await import('../scripts/domains/search.js');
         search = initSearch();
 
         triggerStorageChange({
@@ -107,7 +107,7 @@ describe('search storage state flow', () => {
             return rawGet(keys);
         });
 
-        const { browserServices } = await import('../../scripts/platform/browser-services.js');
+        const { browserServices } = await import('../scripts/platform/browser-services.js');
         const services = {
             ...browserServices,
             storage: {
@@ -119,7 +119,7 @@ describe('search storage state flow', () => {
             }
         };
 
-        const { initSearch } = await import('../../scripts/domains/search.js');
+        const { initSearch } = await import('../scripts/domains/search.js');
         search = initSearch(services);
         const bingIndex = search.engineBtns.findIndex((button) => button.dataset.engine === 'bing');
 

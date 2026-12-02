@@ -11,8 +11,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-// ========== Data Normalization Logic Tests ==========
-
 describe('Store Data Normalization', () => {
     /**
      * Simulate _normalizePagesIds logic
@@ -104,8 +102,6 @@ describe('Store Data Normalization', () => {
     });
 });
 
-// ========== Pagination Logic Tests ==========
-
 describe('Store Pagination', () => {
     const ITEMS_PER_PAGE = 24;
 
@@ -175,8 +171,6 @@ describe('Store Pagination', () => {
         expect(result[1]).toEqual(['c', 'a', 'd']);
     });
 });
-
-// ========== reorderFromDom Logic Tests ==========
 
 describe('Store reorderFromDom', () => {
     /**
@@ -270,8 +264,6 @@ describe('Store reorderFromDom', () => {
     });
 });
 
-// ========== Dock Operation Tests ==========
-
 describe('Store Dock Operations', () => {
     /**
      * Simulate getDockItems cleanup logic
@@ -348,8 +340,6 @@ describe('Store Dock Operations', () => {
         expect(hasInvalidPins).toBe(false);
     });
 });
-
-// ========== URL Security Validation Tests ==========
 
 describe('URL Safety Validation', () => {
     const ALLOWED_URL_PROTOCOLS = new Set([
@@ -477,8 +467,6 @@ describe('URL Safety Validation', () => {
         });
     });
 });
-
-// ========== Search Function Tests ==========
 
 describe('Store Search', () => {
     /**

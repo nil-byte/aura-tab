@@ -17,7 +17,6 @@ class Search extends DisposableComponent {
     this.searchEngineBtn = document.getElementById("searchEngineBtn");
     this.searchContainer = document.querySelector(".search-container");
 
-    // Engine Switcher Elements
     this.overlay = document.getElementById("engineSwitcherOverlay");
     this.switcher = document.getElementById("engineSwitcher");
     this.engineButtonsContainer = document.getElementById(
@@ -25,18 +24,15 @@ class Search extends DisposableComponent {
     );
     this.engineBtns = [];
 
-    // State
     this.currentEngine = "default";
     this.openInNewTab = false;
     this.selectedIndex = 0;
     this.isOpen = false;
     this._preferenceVersion = 0;
 
-    // Storage listener manager
     this._storageManager = null;
 
-    // Search engine configurations
-    // Note: 'default' label uses i18n, others are brand names
+    // 'default' label comes from i18n; other engine labels are proper brand names
     this.searchEngines = {
       default: { labelKey: "searchEngineDefault", searchUrl: "" },
       google: {
@@ -116,7 +112,6 @@ class Search extends DisposableComponent {
       },
     );
 
-    // Restore current selection
     this.engineBtns.forEach((btn, index) => {
       const on = btn.dataset.engine === this.currentEngine;
       btn.classList.toggle("selected", on);
@@ -126,7 +121,6 @@ class Search extends DisposableComponent {
   }
 
   _bindEvents() {
-    // Search input events - all managed via _events
     this._events.add(this.searchInput, "keydown", (e) => this.handleSearch(e));
     this._events.add(this.searchInput, "focus", () => {
       this.searchContainer.classList.add("focused");
@@ -135,20 +129,17 @@ class Search extends DisposableComponent {
       this.searchContainer.classList.remove("focused");
     });
 
-    // Click search container to focus input (intuitive: click "search box area" = enter input)
     this._events.add(this.searchContainer, "click", (e) => {
       if (!e.target.closest(".search-engine-wrapper")) {
         this.searchInput.focus();
       }
     });
 
-    // Open switcher on button click
     this._events.add(this.searchEngineBtn, "click", (e) => {
       e.stopPropagation();
       this.openSwitcher();
     });
 
-    // Engine button events (Delegated)
     if (this.engineButtonsContainer) {
       this._events.add(this.engineButtonsContainer, "click", async (e) => {
         const btn = e.target.closest(".engine-btn");
@@ -172,7 +163,6 @@ class Search extends DisposableComponent {
       });
     }
 
-    // Global keyboard navigation - properly managed now
     this._events.add(document, "keydown", (e) => this.handleKeyNavigation(e));
   }
 
@@ -391,16 +381,13 @@ class Search extends DisposableComponent {
     });
   }
 
-  // Inherited from DisposableComponent - handles all cleanup automatically
   destroy() {
     if (this.isDestroyed) return;
 
-    // Close switcher if open
     if (this.isOpen) {
       this.closeSwitcher(false);
     }
 
-    // Clear DOM references
     this.searchInput = null;
     this.searchEngineBtn = null;
     this.searchContainer = null;
@@ -409,7 +396,6 @@ class Search extends DisposableComponent {
     this.engineButtonsContainer = null;
     this.engineBtns = [];
 
-    // Parent handles: _timers, _events, _tasks, _storage
     super.destroy();
   }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getStorageData, setStorageData } from './setup.js';
+import { getStorageData, setStorageData } from '../setup.js';
 
 async function freshStore() {
     vi.resetModules();

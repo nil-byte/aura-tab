@@ -11,16 +11,10 @@
 import { store } from '../quicklinks/store.js';
 import { escapeHtml } from '../../shared/text.js';
 
-// ========== Configuration Constants ==========
-
 const CONFIG = {
-    /** Export version number */
     EXPORT_VERSION: 1,
-    /** Source identifier */
     SOURCE_NAME: 'Aura Tab'
 };
-
-// ========== Exporter Class ==========
 
 class LinkExporter {
     /**
@@ -153,13 +147,6 @@ class LinkExporter {
         return store.getAllItems().length > 0;
     }
 
-    // ========== Filename Generation ==========
-
-    /**
-     * Build export filename
-     * @param {string} format - File extension
-     * @returns {string}
-     */
     buildFilename(format) {
         const pad = (n) => String(n).padStart(2, '0');
         const d = new Date();
@@ -167,16 +154,8 @@ class LinkExporter {
         return `aura-tab-export-${stamp}.${format}`;
     }
 
-    // ========== Utility Methods ==========
-
-    /**
-     * CSV field escaping
-     * @param {string} str
-     * @returns {string}
-     */
     _escapeCsv(str) {
         if (!str) return '""';
-        // Wrap in quotes if contains comma, quote, or newline
         const escaped = String(str).replace(/"/g, '""');
         if (escaped.includes(',') || escaped.includes('"') || escaped.includes('\n') || escaped.includes('\r')) {
             return `"${escaped}"`;
@@ -184,8 +163,6 @@ class LinkExporter {
         return escaped;
     }
 }
-
-// ========== Singleton Export ==========
 
 export const linkExporter = new LinkExporter();
 

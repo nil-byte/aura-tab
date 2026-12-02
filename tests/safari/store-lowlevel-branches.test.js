@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getStorageData, setStorageData, triggerStorageChange } from './setup.js';
+import { getStorageData, setStorageData, triggerStorageChange } from '../setup.js';
 
 async function freshStore() {
     vi.resetModules();

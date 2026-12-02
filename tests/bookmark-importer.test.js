@@ -19,8 +19,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resetMocks } from './setup.js';
 
-// ========== Mock Chrome Bookmarks API ==========
-
 function createMockBookmarksAPI() {
     let bookmarkTree = [];
 
@@ -35,8 +33,6 @@ beforeEach(() => {
     global.chrome.bookmarks = createMockBookmarksAPI();
 });
 
-// ========== BookmarkImporter Core Logic Test Implementation ==========
-
 // Re-implement core logic for testing (avoid module import issues)
 const CONFIG = {
     ITEMS_PER_PAGE: 24,
@@ -47,8 +43,6 @@ const CONFIG = {
     EXTREME_COUNT_THRESHOLD: 1000,
     UNCATEGORIZED_PAGE_NAME: 'uncategorized'
 };
-
-// ========== URL Normalization Tests ==========
 
 describe('URL Normalization', () => {
 
@@ -98,8 +92,6 @@ describe('URL Normalization', () => {
         expect(normalizeUrl('file:///path/to/file')).toBe('file:///path/to/file');
     });
 });
-
-// ========== Bookmark Tree Parsing Tests ==========
 
 describe('Bookmark Tree Parsing', () => {
 
@@ -327,8 +319,6 @@ describe('Bookmark Tree Parsing', () => {
     });
 });
 
-// ========== Pagination Strategy Tests ==========
-
 describe('Pagination Strategies', () => {
 
     function createPages(items, baseName, pages, maxPerPage = CONFIG.ITEMS_PER_PAGE) {
@@ -402,8 +392,6 @@ describe('Pagination Strategies', () => {
         expect(pages[4].items.length).toBe(4);
     });
 });
-
-// ========== Smart Compact Pagination Tests ==========
 
 describe('Smart Compact Paging', () => {
 
@@ -516,8 +504,6 @@ describe('Smart Compact Paging', () => {
     });
 });
 
-// ========== Strict Pagination Tests ==========
-
 describe('Strict Paging', () => {
 
     function applyStrictPaging(allItems, maxPerPage = CONFIG.ITEMS_PER_PAGE) {
@@ -564,8 +550,6 @@ describe('Strict Paging', () => {
         expect(pages[2].name).toBe('Large (3/3)');
     });
 });
-
-// ========== Import Quantity Limit Tests ==========
 
 describe('Import Count Limit', () => {
 
@@ -644,8 +628,6 @@ describe('Import Count Limit', () => {
     });
 });
 
-// ========== Edge Case Detection Tests ==========
-
 describe('Extreme Case Detection', () => {
 
     function isExtremeCase(totalBookmarks, threshold = CONFIG.EXTREME_COUNT_THRESHOLD) {
@@ -698,8 +680,6 @@ describe('Extreme Case Detection', () => {
         expect(isExtremeCase(1000)).toBe(true);
     });
 });
-
-// ========== Deduplication Logic Tests ==========
 
 describe('Deduplication Logic', () => {
 
@@ -776,8 +756,6 @@ describe('Deduplication Logic', () => {
     });
 });
 
-// ========== Batch Write Tests ==========
-
 describe('Batch Write Logic', () => {
 
     async function batchWrite(items, writeFn, batchSize = CONFIG.BATCH_SIZE, delay = 0) {
@@ -843,8 +821,6 @@ describe('Batch Write Logic', () => {
     });
 });
 
-// ========== Progress Callback Tests ==========
-
 describe('Progress Callback', () => {
 
     async function executeWithProgress(items, onProgress) {
@@ -883,8 +859,6 @@ describe('Progress Callback', () => {
         expect(percentages[99]).toBe(100);
     });
 });
-
-// ========== Preview Feature Tests ==========
 
 describe('Preview Import', () => {
 
@@ -1044,8 +1018,6 @@ describe('Preview Import', () => {
     });
 });
 
-// ========== Boundary Condition Tests ==========
-
 describe('Edge Cases', () => {
 
     it('should handle bookmark with empty title', () => {
@@ -1116,8 +1088,6 @@ describe('Edge Cases', () => {
     });
 });
 
-// ========== Configuration Constant Validation Tests ==========
-
 describe('Configuration Constants', () => {
 
     it('should have correct ITEMS_PER_PAGE', () => {
@@ -1140,8 +1110,6 @@ describe('Configuration Constants', () => {
         expect(CONFIG.MIN_PAGE_FILL_TARGET).toBeLessThanOrEqual(CONFIG.ITEMS_PER_PAGE / 2);
     });
 });
-
-// ========== Error Handling Tests ==========
 
 describe('Error Handling', () => {
 

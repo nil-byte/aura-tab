@@ -3,7 +3,7 @@ import {
     LOCAL_DOC_KEYS,
     getFavoritesRemoteShardKey
 } from '../../scripts/platform/storage-model.js';
-import { resetMocks, triggerStorageChange } from './setup.js';
+import { resetMocks, triggerStorageChange } from '../setup.js';
 
 describe('StorageListenerManager singleton bus', () => {
     beforeEach(() => {

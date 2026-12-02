@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getStorageData, setStorageData, resetMocks, triggerStorageChange } from './setup.js';
+import { getStorageData, setStorageData, resetMocks, triggerStorageChange } from '../setup.js';
 
 async function freshStore() {
     vi.resetModules();

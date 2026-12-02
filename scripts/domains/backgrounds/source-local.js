@@ -54,7 +54,7 @@ export async function saveLocalFileBlobs(id, { full, small }) {
   await idbRequest(db, STORE_NAME, "readwrite", (store) => store.put(entry));
 }
 
-export async function getLocalFileUrl(
+async function getLocalFileUrl(
   id,
   size = "full",
   scope = "local-files",
@@ -97,18 +97,18 @@ function releaseLocalFileUrls({ full, small }) {
   if (small) blobUrlManager.release(small, true);
 }
 
-export async function getLocalFileBlobs(id) {
+async function getLocalFileBlobs(id) {
   const entry = await _getEntry(id);
   if (!entry || !entry.fullBlob || !entry.smallBlob) return null;
   return { full: entry.fullBlob, small: entry.smallBlob, size: entry.size };
 }
 
-export async function getLocalFileSize(id) {
+async function getLocalFileSize(id) {
   const entry = await _getEntry(id);
   return entry?.size || 0;
 }
 
-export async function deleteLocalFileBlobs(id) {
+async function deleteLocalFileBlobs(id) {
   if (!id) return;
   const db = await _openDb();
   await idbRequest(db, STORE_NAME, "readwrite", (store) => store.delete(id));

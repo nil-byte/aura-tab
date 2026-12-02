@@ -43,15 +43,15 @@ A beautiful, customizable New Tab page for Chrome/Edge browsers with smart backg
 
 ### Settings Window
 
-![Settings](assets/other/setting.jpg)
+![Settings](docs/images/setting.jpg)
 
 ### Photo Viewer
 
-![Photo Viewer](assets/other/photo.jpg)
+![Photo Viewer](docs/images/photo.jpg)
 
 ### More Features
 
-![Features](assets/other/case.jpg)
+![Features](docs/images/case.jpg)
 
 ## Installation
 
@@ -195,7 +195,6 @@ Background image sources:
 - 🎬 **平滑过渡动画**：切换背景时淡入淡出，可配置切换间隔
 - 🌐 **国际化**：完整的中英文（简/繁）支持
 - ⚡ **性能优先**：首屏优化、背景缓存、TTL 管理、懒加载
-- 🎭 **工具栏图标定制**：上传并应用自定义图标，实时预览
 - 📱 **响应式设计**：适配不同屏幕尺寸、密度和方向
 - 🔒 **隐私保护**：支持 WebDAV 备份（坚果云、群晖等），不收集任何数据
 - 🖼️ **沉浸式照片查看器**：全屏浏览、键盘导航、EXIF 信息显示

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStorageData } from './setup.js';
-import { MacWindowBase } from '../../scripts/platform/mac-window-base.js';
-import { modalLayer } from '../../scripts/platform/modal-layer.js';
-import { toast } from '../../scripts/shared/toast.js';
+import { MacWindowBase } from '../scripts/platform/mac-window-base.js';
+import { modalLayer } from '../scripts/platform/modal-layer.js';
+import { toast } from '../scripts/shared/toast.js';
 
 function dispatchMouse(target, type) {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true });

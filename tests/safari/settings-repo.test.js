@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getStorageData, resetMocks, setStorageData } from './setup.js';
+import { getStorageData, resetMocks, setStorageData } from '../setup.js';
 import { SYNC_DOC_KEYS } from '../../scripts/platform/storage-model.js';
 
 function seedSyncDocs({

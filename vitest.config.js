@@ -1,19 +1,45 @@
 import { defineConfig } from 'vitest/config';
 
 const shared = {
-    // Test environment
     environment: 'jsdom',
-
-    // Global variables
     globals: true,
-
-    // Timeout configuration
     testTimeout: 10000
 };
 
+const SAFARI_EXCLUDES = [
+    'tests/bookmark-*.test.js',
+    'tests/favicon-offscreen.test.js',
+    'tests/icon-fetch-bridge.test.js',
+    'tests/backup-manager-iconcache-restore-compat.test.js',
+    'tests/background-destroy-runtime-teardown.test.js',
+    'tests/integration.test.js',
+    'tests/launchpad.test.js',
+    'tests/launchpad-layout-drag.test.js',
+    'tests/store.test.js',
+    'tests/store-advanced.test.js',
+    'tests/settings-about-changelog-ui.test.js',
+    'tests/escape-html.test.js',
+    'tests/text-quicklink-url.test.js',
+    'tests/shortcut-manager.test.js',
+    'tests/background-policy.test.js',
+    'tests/background-refresh-policy.test.js',
+    'tests/photos-mapper-bing-thumb.test.js',
+    'tests/i18n-keys.test.js',
+    'tests/module-import-resolution.test.js',
+    'tests/version-consistency.test.js',
+    'tests/background-defaults-consistency.test.js',
+    'tests/background-load-settings-safety.test.js',
+    'tests/clock.test.js',
+    'tests/quicklink-icon-appearance.test.js',
+    'tests/settings-repo.test.js',
+    'tests/storage-listener-manager.test.js',
+    'tests/store-lowlevel-branches.test.js',
+    'tests/store-resilience-enhanced.test.js',
+    'tests/store-sync-quota-guard.test.js'
+];
+
 export default defineConfig({
     test: {
-        // Coverage configuration
         coverage: {
             provider: 'v8',
             reporter: ['text', 'json', 'html'],
@@ -26,19 +52,15 @@ export default defineConfig({
             ]
         },
 
-        // Reporter configuration
         reporters: ['verbose'],
 
-        // Each platform keeps its own suite and storage mocks:
-        // Chrome stores flat keys, Safari stores sharded documents (see scripts/platform/storage-model.js).
         projects: [
             {
                 extends: true,
                 test: {
                     ...shared,
                     name: 'chrome',
-                    include: ['tests/**/*.test.js'],
-                    exclude: ['tests/safari/**'],
+                    include: ['tests/*.test.js'],
                     setupFiles: ['./tests/setup.js']
                 }
             },
@@ -47,10 +69,11 @@ export default defineConfig({
                 test: {
                     ...shared,
                     name: 'safari',
-                    include: ['tests/safari/**/*.test.js'],
-                    setupFiles: ['./tests/safari/target.js', './tests/safari/setup.js']
+                    include: ['tests/*.test.js', 'tests/safari/*.test.js'],
+                    exclude: SAFARI_EXCLUDES,
+                    setupFiles: ['./tests/safari/target.js', './tests/setup.js']
                 }
             }
         ]
-    },
+    }
 });

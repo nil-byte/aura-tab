@@ -13,8 +13,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DragStateMachine, TimerManager, EventListenerManager, AsyncTaskTracker } from '../scripts/platform/lifecycle.js';
 
-// ========== Test Helper Utilities ==========
-
 /**
  * Create mock Store
  */
@@ -103,8 +101,6 @@ function createPageElement(pageIndex, items = []) {
 
     return page;
 }
-
-// ========== DragStateMachine Tests ==========
 
 describe('DragStateMachine', () => {
     let stateMachine;
@@ -247,8 +243,6 @@ describe('DragStateMachine', () => {
     });
 });
 
-// ========== TimerManager Tests ==========
-
 describe('TimerManager', () => {
     let timerManager;
 
@@ -354,8 +348,6 @@ describe('TimerManager', () => {
     });
 });
 
-// ========== EventListenerManager Tests ==========
-
 describe('EventListenerManager', () => {
     let eventManager;
     let element;
@@ -406,8 +398,6 @@ describe('EventListenerManager', () => {
 
 });
 
-// ========== AsyncTaskTracker Tests ==========
-
 describe('AsyncTaskTracker', () => {
     let tracker;
 
@@ -455,8 +445,6 @@ describe('AsyncTaskTracker', () => {
     });
 });
 
-// ========== Page Navigation Logic Tests ==========
-
 describe('Page Navigation Logic', () => {
     /**
      * Simulate _goToPage normalization logic
@@ -496,8 +484,6 @@ describe('Page Navigation Logic', () => {
         });
     });
 });
-
-// ========== DOM Synchronization Logic Tests ==========
 
 describe('DOM Sync Logic', () => {
     /**
@@ -604,8 +590,6 @@ describe('DOM Sync Logic', () => {
     });
 });
 
-// ========== Ghost Page State Tests ==========
-
 describe('Ghost Page State', () => {
     describe('State Transitions', () => {
         it('should prevent duplicate ghost page creation', () => {
@@ -644,8 +628,6 @@ describe('Ghost Page State', () => {
         });
     });
 });
-
-// ========== Auto-Page-Turn Boundary Tests ==========
 
 describe('Auto Paging Edge Cases', () => {
     /**
@@ -712,8 +694,6 @@ describe('Auto Paging Edge Cases', () => {
     });
 });
 
-// ========== Page Capacity Limit Tests ==========
-
 describe('Page Capacity Limits', () => {
     const MAX_ITEMS_PER_PAGE = 24;
 
@@ -751,8 +731,6 @@ describe('Page Capacity Limits', () => {
         expect(result).toBe(true);
     });
 });
-
-// ========== Indicator Synchronization Tests ==========
 
 describe('Indicator Synchronization', () => {
     let dom;

@@ -1,7 +1,5 @@
 #!/bin/bash
-# ============================================================
 # Aura Tab — Safari Extension Build Script
-# ============================================================
 # This script:
 #   1. Builds the Safari web extension into dist/safari (tools/build.mjs)
 #   2. Reads the web extension version from manifest.safari.json
@@ -14,7 +12,6 @@
 #   ./tools/build_safari.sh --debug      # Debug build
 #   ./tools/build_safari.sh --no-sync    # Skip version sync
 #   ./tools/build_safari.sh --help       # Show help
-# ============================================================
 
 set -e
 

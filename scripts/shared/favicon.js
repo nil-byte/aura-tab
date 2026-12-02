@@ -1,7 +1,5 @@
 import { iconCache } from "../platform/icon-cache.js";
-import { discoverIconViaBackground } from "../platform/icon-fetch-bridge.js";
 import { browserServices } from "../platform/browser-services.js";
-import { IS_SAFARI } from "../platform/target.js";
 
 // Chrome discovers favicons in the service worker (offscreen parsing, chrome://favicon API);
 // Safari has neither, so it parses candidates from the page itself.
@@ -20,8 +18,8 @@ function hostnameFromUrl(url) {
     return "";
   }
 }
-export function getChromeFaviconApiUrl(pageUrl, { size = 64 } = {}) {
-  if (IS_SAFARI) return "";
+function getChromeFaviconApiUrl(pageUrl, { size = 64 } = {}) {
+  if (!browserServices.capabilities?.offscreenFavicon) return "";
   const normalizedUrl = safeUrl(pageUrl);
   if (!normalizedUrl) return "";
   if (typeof chrome === "undefined" || !chrome?.runtime?.getURL) return "";
@@ -230,8 +228,9 @@ async function _loadIconWithCache(
       return;
     }
     if (!isTokenValid()) return;
-    if (!IS_SAFARI && !customIconUrl && pageUrl) {
+    if (browserServices.capabilities?.offscreenFavicon && !customIconUrl && pageUrl) {
       onPending?.();
+      const { discoverIconViaBackground } = await import("../platform/icon-fetch-bridge.js");
       const discovered = await discoverIconViaBackground(pageUrl);
       if (!isTokenValid()) return;
       if (discovered?.blob && _setImageFromBlob(img, discovered.blob)) {
@@ -640,7 +639,7 @@ function _loadIconWithFallback(
       loadNext();
       return;
     }
-    if (IS_SAFARI && !discoveryStarted && pageUrl) {
+    if (!browserServices.capabilities?.offscreenFavicon && !discoveryStarted && pageUrl) {
       discoveryStarted = true;
       onPending?.();
       void discoverFaviconUrlCandidates(pageUrl).then((discovered) => {

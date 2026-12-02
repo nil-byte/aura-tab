@@ -5,7 +5,7 @@ import { SYNC_SETTINGS_DEFAULTS, getSyncSettings } from './settings-contract.js'
 let cachedLocale = null;
 const DICTS = {};
 
-export const SUPPORTED_LOCALES = ['auto', 'zh-CN', 'zh-TW', 'en'];
+const SUPPORTED_LOCALES = ['auto', 'zh-CN', 'zh-TW', 'en'];
 
 const LOCALE_FILE_MAP = {
     'zh-CN': 'zh_CN.json',

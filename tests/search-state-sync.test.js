@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { setStorageData, triggerStorageChange } from './setup.js';
+import { getStorageData, setStorageData, triggerStorageChange } from './setup.js';
+import { IS_SAFARI } from '../scripts/platform/target.js';
 
 function mountSearchDom() {
     document.body.innerHTML = `
@@ -53,7 +54,11 @@ describe('Search state synchronization', () => {
         await search.selectEngine(googleIndex);
 
         expect(chrome.storage.sync.set).toHaveBeenCalledTimes(1);
-        expect(chrome.storage.sync.set).toHaveBeenCalledWith({ preferredSearchEngine: 'google' });
+        if (IS_SAFARI) {
+            expect(getStorageData('sync').preferredSearchEngine).toBe('google');
+        } else {
+            expect(chrome.storage.sync.set).toHaveBeenCalledWith({ preferredSearchEngine: 'google' });
+        }
 
         search.destroy();
     });

@@ -311,8 +311,6 @@ class BlobUrlManager {
 
 export const blobUrlManager = new BlobUrlManager();
 
-// ============ Hash and ID Generation ============
-
 function hashCode(str) {
   let hash = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -328,8 +326,6 @@ export function generateFileId(file) {
   const base = `${file.size}-${file.name}-${file.lastModified}-${timestamp}-${random}`;
   return hashCode(base);
 }
-
-// ============ File Validation ============
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -352,8 +348,6 @@ export function detectBackgroundSize() {
   // as the final version, resulting in blurry backgrounds.
   return "full";
 }
-
-// ============ Image Processing ============
 
 function calculateSafeCanvasSize(width, height, maxHeight, maxWidth) {
   let w = width,
@@ -469,8 +463,6 @@ export function preloadImage(url, timeout = 45000) {
     img.src = url;
   });
 }
-
-// ============ Cache API Operations ============
 
 let _cachePromise = null;
 let _cacheCleanupScheduled = false;
@@ -717,19 +709,13 @@ export async function fetchAndCacheObjectUrl(url, scope = "cache") {
   return blobUrlManager.create(blob, scope);
 }
 
-// ============ Time and Frequency ============
-
 export function needsBackgroundChange(frequency, lastChange, type = "") {
   return shouldRefreshBackground(type, frequency, lastChange);
 }
 
-// ============ Notifications ============
-
 export function showNotification(message, type = "info", duration = 3000) {
   toast(message, { type, duration });
 }
-
-// ============ Color Extraction ============
 
 export function getAverageColor(img) {
   try {

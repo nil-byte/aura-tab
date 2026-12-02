@@ -21,6 +21,7 @@ build/
 
 # qoder
 .qoder/
+.claude/
 
 # Per-target extension builds (tools/build.mjs)
 dist/

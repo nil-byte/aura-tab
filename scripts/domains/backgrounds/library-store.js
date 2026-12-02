@@ -1,17 +1,9 @@
 import { clampNumber, isPlainObject } from "../../shared/text.js";
 import { browserServices } from "../../platform/browser-services.js";
-import {
-  buildFavoritesRemoteShardDocs,
-  splitLibraryItemsByKind,
-} from "../../platform/storage-model.js";
-import { assertSyncBudget } from "../../platform/sync-budget.js";
-import { IS_SAFARI } from "../../platform/target.js";
 
 const LIBRARY_ITEMS_KEY = "libraryItems";
 const LIBRARY_ITEMS_WRITE_ID_KEY = "libraryItemsWriteId";
 const LIBRARY_DOWNLOAD_QUEUE_KEY = "libraryDownloadQueueV1";
-// Safari syncs remote favorites through sharded sync documents; Chrome keeps the whole library in local storage.
-const rawSyncStorage = IS_SAFARI ? browserServices.api.storage?.sync : null;
 
 function safeString(value, fallback = "") {
   return typeof value === "string" ? value : fallback;
@@ -103,24 +95,13 @@ class LibraryStore {
     }
 
     const data = Object.fromEntries(map);
-    const { remoteItems, localItems } = IS_SAFARI
-      ? splitLibraryItemsByKind(data)
-      : { remoteItems: {}, localItems: data };
     const writeId =
       globalThis.crypto?.randomUUID?.() ??
       `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     this._lastWriteId = writeId;
     this._pendingSave = (async () => {
       try {
-        if (rawSyncStorage) {
-          const remoteDocs = buildFavoritesRemoteShardDocs(remoteItems);
-          await assertSyncBudget(rawSyncStorage, remoteDocs);
-          await rawSyncStorage.set(remoteDocs);
-        }
-        await browserServices.storage.local.set({
-          [LIBRARY_ITEMS_KEY]: localItems,
-          [LIBRARY_ITEMS_WRITE_ID_KEY]: writeId,
-        });
+        await browserServices.storage.writeLibraryItems(data, writeId);
       } finally {
         this._pendingSave = null;
       }

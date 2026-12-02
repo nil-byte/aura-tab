@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setStorageData } from './setup.js';
+import { getStorageData, setStorageData } from './setup.js';
+import { IS_SAFARI } from '../scripts/platform/target.js';
 
 const builderMocks = vi.hoisted(() => ({
     createSettingsBuilder: vi.fn()
@@ -43,7 +44,7 @@ async function flushAsync() {
     await Promise.resolve();
 }
 
-describe('settings UI Safari sync', () => {
+describe('settings UI sync', () => {
     beforeEach(() => {
         vi.resetModules();
         vi.clearAllMocks();
@@ -64,9 +65,13 @@ describe('settings UI Safari sync', () => {
         expect(typeof renderer).toBe('function');
 
         renderer(container);
-        await flushAsync();
+        await vi.waitFor(() => {
+            expect(container.querySelector('#macLocalUploadRow')?.classList.contains('hidden')).toBe(false);
+        });
 
         expect(container.querySelector('#macBgSource option[value="color"]')).toBeNull();
+        expect(container.querySelector('#macBgSourceRow')?.classList.contains('hidden')).toBe(false);
+        expect(container.querySelector('#macAutoRefreshRow')?.classList.contains('hidden')).toBe(false);
         expect(container.querySelector('#macColorSection')).toBeNull();
         expect(container.querySelector('#macBrightnessSlider')).toBeNull();
         expect(container.querySelector('#macBrightnessFill')).toBeNull();
@@ -100,7 +105,11 @@ describe('settings UI Safari sync', () => {
         registerAppearanceContent(win);
         const renderer = win.getRenderer('appearance');
         renderer(container);
-        await flushAsync();
+        await vi.waitFor(() => {
+            expect(container.querySelector('#macBgSource')?.closest('.mac-settings-row')?.classList.contains('hidden')).toBe(true);
+            expect(container.querySelector('#macAutoRefresh')?.closest('.mac-settings-row')?.classList.contains('hidden')).toBe(true);
+            expect(container.querySelector('#macLocalUploadRow')?.classList.contains('hidden')).toBe(true);
+        });
 
         expect(container.querySelector('#macThemeDark')?.closest('.mac-settings-row')?.classList.contains('hidden')).toBe(false);
         expect(container.querySelector('#macBgSource')?.closest('.mac-settings-row')?.classList.contains('hidden')).toBe(true);
@@ -143,7 +152,7 @@ describe('settings UI Safari sync', () => {
         expect(rows.some((row) => row.id === 'macIconCacheTTL')).toBe(false);
     });
 
-    it('data page should use Safari layout while preserving bookmark import/export as its own section', async () => {
+    it('data page should follow platform capabilities for bookmark import/export', async () => {
         const { registerDataContent } = await import('../scripts/domains/settings/content-data.js');
         const win = createWindowStub();
         const container = document.createElement('div');
@@ -157,13 +166,54 @@ describe('settings UI Safari sync', () => {
         expect(container.querySelector('.data-page-layout')).toBeTruthy();
         expect(container.querySelector('.data-settings-section--manager')).toBeTruthy();
         expect(container.querySelector('.data-settings-section--local')).toBeTruthy();
-        expect(container.querySelector('.data-settings-section--bookmarks')).toBeTruthy();
         expect(container.querySelector('.data-settings-section--cloud')).toBeTruthy();
-        expect(container.querySelector('#macExportLinks')).toBeTruthy();
-        expect(container.querySelector('#macImportBookmarks')).toBeTruthy();
-        expect(container.querySelectorAll('.mac-button-group--fixed')).toHaveLength(3);
+        if (IS_SAFARI) {
+            expect(container.querySelector('.data-settings-section--bookmarks')).toBeNull();
+            expect(container.querySelector('#macExportLinks')).toBeNull();
+            expect(container.querySelector('#macImportBookmarks')).toBeNull();
+            expect(container.querySelectorAll('.mac-button-group--fixed')).toHaveLength(2);
+        } else {
+            expect(container.querySelector('.data-settings-section--bookmarks')).toBeTruthy();
+            expect(container.querySelector('#macExportLinks')).toBeTruthy();
+            expect(container.querySelector('#macImportBookmarks')).toBeTruthy();
+            expect(container.querySelectorAll('.mac-button-group--fixed')).toHaveLength(3);
+        }
         expect(container.querySelector('[data-i18n="webdavCredentialsLocalHint"]')).toBeTruthy();
         expect(container.querySelector('[data-i18n="settingsPrivacySection"]')).toBeNull();
         expect(container.querySelector('[data-i18n="settingsPrivacyText"]')).toBeNull();
+    });
+
+    it('copies a legacy synced WebDAV config to local storage without deleting the synced value', async () => {
+        const legacyConfig = {
+            baseUrl: 'https://dav.example.com/',
+            remoteDir: 'AuraTabBackups',
+            username: 'alice',
+            password: 'secret'
+        };
+        setStorageData({ webdavConfig: legacyConfig }, 'sync');
+
+        const { registerDataContent } = await import('../scripts/domains/settings/content-data.js');
+        const win = createWindowStub();
+        const container = document.createElement('div');
+
+        registerDataContent(win);
+        await win.getRenderer('data')(container, { isCurrent: () => false });
+
+        await vi.waitFor(() => {
+            expect(container.querySelector('#webdavServerUrl')?.value).toBe(legacyConfig.baseUrl);
+        });
+        expect(getStorageData('local').webdavConfig).toEqual(legacyConfig);
+        expect(getStorageData('sync').webdavConfig).toEqual(legacyConfig);
+    });
+
+    it('does not create a local config from an empty synced default', async () => {
+        const { registerDataContent } = await import('../scripts/domains/settings/content-data.js');
+        const win = createWindowStub();
+        const container = document.createElement('div');
+
+        registerDataContent(win);
+        await win.getRenderer('data')(container, { isCurrent: () => false });
+
+        expect(getStorageData('local').webdavConfig).toBeUndefined();
     });
 });

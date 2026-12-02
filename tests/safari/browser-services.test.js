@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setStorageData, triggerStorageChange } from './setup.js';
+import { setStorageData, triggerStorageChange } from '../setup.js';
 import { SYNC_DOC_KEYS, getFavoritesRemoteShardKey } from '../../scripts/platform/storage-model.js';
 
 describe('browserServices.search.execute', () => {

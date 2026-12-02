@@ -101,7 +101,7 @@ export const CLOUD_CONFIG_DEFAULTS = Object.freeze({
   }),
 });
 
-export const QUICKLINKS_LAYOUT_DEFAULTS = Object.freeze({
+const QUICKLINKS_LAYOUT_DEFAULTS = Object.freeze({
   enabled: true,
   style: "medium",
   newTab: true,
@@ -115,20 +115,20 @@ export const QUICKLINKS_LAYOUT_DEFAULTS = Object.freeze({
   tags: [],
 });
 
-export const DEVICE_STATE_DEFAULTS = Object.freeze({
+const DEVICE_STATE_DEFAULTS = Object.freeze({
   lastBackgroundColor: null,
   currentBackground: null,
   lastBackgroundChange: null,
   assetsHealthCheckLastRun: null,
 });
 
-export const LOCAL_MEDIA_STATE_DEFAULTS = Object.freeze({
+const LOCAL_MEDIA_STATE_DEFAULTS = Object.freeze({
   backgroundFiles: {},
   libraryItems: {},
   libraryItemsWriteId: null,
 });
 
-export const TRANSIENT_QUEUES_DEFAULTS = Object.freeze({
+const TRANSIENT_QUEUES_DEFAULTS = Object.freeze({
   libraryDownloadQueueV1: {},
 });
 
@@ -260,7 +260,7 @@ export function normalizeCloudConfig(value) {
   };
 }
 
-export function normalizeQuicklinksLayout(value) {
+function normalizeQuicklinksLayout(value) {
   const next = isPlainObject(value) ? value : {};
   return {
     ...cloneJsonish(QUICKLINKS_LAYOUT_DEFAULTS),
@@ -277,7 +277,7 @@ export function normalizeQuicklinksLayout(value) {
   };
 }
 
-export function normalizeDeviceState(value) {
+function normalizeDeviceState(value) {
   const next = isPlainObject(value) ? value : {};
   const normalized = cloneJsonish(DEVICE_STATE_DEFAULTS);
   for (const key of Object.keys(DEVICE_STATE_DEFAULTS)) {

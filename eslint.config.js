@@ -24,7 +24,10 @@ export default [
             'scripts/libs/**',
             'node_modules/**',
             'coverage/**',
-            'tests/**'
+            'tests/**',
+            'dist/**',
+            'build/**',
+            'safari/**'
         ]
     }
 ];

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { IS_SAFARI } from '../scripts/platform/target.js';
+import { SYNC_DOC_KEYS } from '../scripts/platform/storage-model.js';
 
 const mocks = vi.hoisted(() => ({
     t: vi.fn((key) => `i18n:${key}`),
@@ -28,6 +30,26 @@ function mountContainer() {
 async function flushAsync() {
     await Promise.resolve();
     await Promise.resolve();
+}
+
+function mockSyncDocs(appSettings, passthrough = {}) {
+    if (!IS_SAFARI) {
+        mocks.syncGet.mockResolvedValue({ ...appSettings, ...passthrough });
+        return;
+    }
+    mocks.syncGet.mockImplementation(async (keys) => {
+        const isManaged =
+            keys &&
+            typeof keys === 'object' &&
+            !Array.isArray(keys) &&
+            Reflect.has(keys, SYNC_DOC_KEYS.appSettings);
+        if (!isManaged) return passthrough;
+        return {
+            [SYNC_DOC_KEYS.appSettings]: appSettings,
+            [SYNC_DOC_KEYS.cloudConfig]: {},
+            [SYNC_DOC_KEYS.quicklinksLayout]: {}
+        };
+    });
 }
 
 describe('settings-builder', () => {
@@ -106,11 +128,13 @@ describe('settings-builder', () => {
     });
 
     it('load should read values from sync/local storage and apply control state', async () => {
-        mocks.syncGet.mockResolvedValue({
-            showSeconds: false,
-            layoutMode: 'list',
-            magnifyScale: 40
-        });
+        mockSyncDocs(
+            { showSeconds: false },
+            {
+                layoutMode: 'list',
+                magnifyScale: 40
+            }
+        );
         mocks.localGet.mockResolvedValue({
             dismissOutside: true
         });
@@ -163,11 +187,15 @@ describe('settings-builder', () => {
 
         await builder.init();
 
-        expect(mocks.syncGet).toHaveBeenCalledWith({
-            showSeconds: true,
-            layoutMode: 'grid',
-            magnifyScale: 20
-        });
+        if (IS_SAFARI) {
+            expect(mocks.syncGet).toHaveBeenCalledTimes(2);
+        } else {
+            expect(mocks.syncGet).toHaveBeenCalledWith({
+                showSeconds: true,
+                layoutMode: 'grid',
+                magnifyScale: 20
+            });
+        }
         expect(mocks.localGet).toHaveBeenCalledWith({
             dismissOutside: false
         });
@@ -187,9 +215,7 @@ describe('settings-builder', () => {
     });
 
     it('change should persist sync/local values via settings-repo or chrome.storage', async () => {
-        mocks.syncGet.mockResolvedValue({
-            showSeconds: false
-        });
+        mockSyncDocs({ showSeconds: false });
         mocks.localGet.mockResolvedValue({
             localMode: 'grid'
         });

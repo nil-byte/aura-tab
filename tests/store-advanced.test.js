@@ -13,8 +13,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resetMocks, setStorageData, triggerStorageChange } from './setup.js';
 
-// ========== Concurrent Write Tests ==========
-
 describe('Concurrent Write Handling', () => {
 
     /**
@@ -105,8 +103,6 @@ describe('Concurrent Write Handling', () => {
         expect(counter).toBe(100);
     });
 });
-
-// ========== Data Integrity Tests ==========
 
 describe('Data Integrity', () => {
 
@@ -209,8 +205,6 @@ describe('Data Integrity', () => {
     });
 });
 
-// ========== Storage Quota Boundary Tests ==========
-
 describe('Storage Quota Boundaries', () => {
     const QUOTA_BYTES_PER_ITEM = 8192;
     const MAX_TITLE_LENGTH = 200;
@@ -284,8 +278,6 @@ describe('Storage Quota Boundaries', () => {
         expect(item.icon).toBe('');
     });
 });
-
-// ========== Cross-Tab Synchronization Tests ==========
 
 describe('Cross-Tab Synchronization', () => {
 
@@ -415,8 +407,6 @@ describe('Cross-Tab Synchronization', () => {
     });
 });
 
-// ========== Error Recovery Tests ==========
-
 describe('Error Recovery', () => {
 
     describe('Retry Logic', () => {
@@ -501,8 +491,6 @@ describe('Error Recovery', () => {
         });
     });
 });
-
-// ========== Dock Advanced Operation Tests ==========
 
 describe('Dock Advanced Operations', () => {
     const MAX_DOCK_COUNT = 20;
@@ -628,8 +616,6 @@ describe('Dock Advanced Operations', () => {
     });
 });
 
-// ========== Search Advanced Tests ==========
-
 describe('Search Advanced', () => {
 
     function search(items, query, options = {}) {
@@ -727,8 +713,6 @@ describe('Search Advanced', () => {
         expect(search(items, 'GitHub', { caseSensitive: true }).length).toBe(1);
     });
 });
-
-// ========== Pagination Boundary Tests ==========
 
 describe('Pagination Boundary Tests', () => {
     const ITEMS_PER_PAGE = 24;

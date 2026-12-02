@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { DragStateMachine, TimerManager, EventListenerManager, AsyncTaskTracker } from '../../scripts/platform/lifecycle.js';
+import { DragStateMachine, TimerManager, EventListenerManager, AsyncTaskTracker } from '../scripts/platform/lifecycle.js';
 
 describe('DragStateMachine', () => {
     let stateMachine;
