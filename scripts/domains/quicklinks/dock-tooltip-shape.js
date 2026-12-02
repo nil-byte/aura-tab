@@ -113,14 +113,48 @@ function ensureBubbleLayers(titleEl) {
     }
 
     let shadowSvg = titleEl.querySelector(':scope > .quicklink-title-shadow');
-    let shadowPath = shadowSvg?.querySelector('path') || null;
+    let shadowMask = shadowSvg?.querySelector('.quicklink-title-shadow-mask') || null;
+    let shadowMaskBg = shadowSvg?.querySelector('.quicklink-title-shadow-mask-bg') || null;
+    let shadowHole = shadowSvg?.querySelector('.quicklink-title-shadow-hole') || null;
+    let shadowCaster = shadowSvg?.querySelector('.quicklink-title-shadow-caster') || null;
     if (!shadowSvg) {
+        nextShapeId += 1;
+        const cutoutId = `dock-tip-cutout-${nextShapeId}`;
+
         shadowSvg = createSvgElement('svg', {
             class: 'quicklink-title-shadow',
             'aria-hidden': 'true'
         });
-        shadowPath = createSvgElement('path', { fill: 'rgba(0, 0, 0, 0.14)' });
-        shadowSvg.appendChild(shadowPath);
+
+        const defs = createSvgElement('defs');
+        shadowMask = createSvgElement('mask', {
+            id: cutoutId,
+            class: 'quicklink-title-shadow-mask',
+            maskUnits: 'userSpaceOnUse',
+            maskContentUnits: 'userSpaceOnUse'
+        });
+        shadowMaskBg = createSvgElement('rect', {
+            class: 'quicklink-title-shadow-mask-bg',
+            fill: 'white'
+        });
+        shadowHole = createSvgElement('path', {
+            class: 'quicklink-title-shadow-hole',
+            fill: 'black'
+        });
+        shadowMask.append(shadowMaskBg, shadowHole);
+        defs.appendChild(shadowMask);
+
+        const shadowMaskedGroup = createSvgElement('g', {
+            class: 'quicklink-title-shadow-masked',
+            mask: `url(#${cutoutId})`
+        });
+        shadowCaster = createSvgElement('path', {
+            class: 'quicklink-title-shadow-caster',
+            fill: '#000'
+        });
+        shadowMaskedGroup.appendChild(shadowCaster);
+
+        shadowSvg.append(defs, shadowMaskedGroup);
         titleEl.prepend(shadowSvg);
     }
 
@@ -156,7 +190,7 @@ function ensureBubbleLayers(titleEl) {
         sheenGrad.append(
             createSvgElement('stop', {
                 offset: '0%',
-                'stop-color': 'rgba(255, 255, 255, 0.14)'
+                'stop-color': 'rgba(255, 255, 255, 0.16)'
             }),
             createSvgElement('stop', {
                 offset: '52%',
@@ -178,15 +212,15 @@ function ensureBubbleLayers(titleEl) {
         rimGrad.append(
             createSvgElement('stop', {
                 offset: '0%',
-                'stop-color': 'rgba(255, 255, 255, 0.46)'
+                'stop-color': 'rgba(255, 255, 255, 0.56)'
             }),
             createSvgElement('stop', {
                 offset: '48%',
-                'stop-color': 'rgba(255, 255, 255, 0.17)'
+                'stop-color': 'rgba(255, 255, 255, 0.22)'
             }),
             createSvgElement('stop', {
                 offset: '100%',
-                'stop-color': 'rgba(255, 255, 255, 0.30)'
+                'stop-color': 'rgba(255, 255, 255, 0.36)'
             })
         );
 
@@ -195,7 +229,7 @@ function ensureBubbleLayers(titleEl) {
         const outerHairline = createSvgElement('path', {
             class: 'quicklink-title-rim-outer',
             fill: 'none',
-            stroke: 'rgba(0, 0, 0, 0.22)',
+            stroke: 'rgba(0, 0, 0, 0.12)',
             'stroke-width': '1'
         });
         const innerSheen = createSvgElement('path', {
@@ -216,7 +250,10 @@ function ensureBubbleLayers(titleEl) {
 
     return {
         shadowSvg,
-        shadowPath,
+        shadowMask,
+        shadowMaskBg,
+        shadowHole,
+        shadowCaster,
         backdropEl,
         rimSvg,
         outerHairline: rimSvg.querySelector('.quicklink-title-rim-outer'),
@@ -284,11 +321,40 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
         direction: dir
     });
 
-    const { shadowSvg, shadowPath, backdropEl, rimSvg, outerHairline, innerSheen, specularStroke } =
-        ensureBubbleLayers(titleEl);
+    const {
+        shadowSvg,
+        shadowMask,
+        shadowMaskBg,
+        shadowHole,
+        shadowCaster,
+        backdropEl,
+        rimSvg,
+        outerHairline,
+        innerSheen,
+        specularStroke
+    } = ensureBubbleLayers(titleEl);
+
+    const shadowPad = 64;
+    const maskX = String(-shadowPad);
+    const maskY = String(-shadowPad);
+    const maskWidth = String(width + shadowPad * 2);
+    const maskHeight = String(totalH + shadowPad * 2);
 
     shadowSvg.setAttribute('viewBox', viewBox);
-    shadowPath?.setAttribute('d', fullPath);
+    if (shadowMask) {
+        shadowMask.setAttribute('x', maskX);
+        shadowMask.setAttribute('y', maskY);
+        shadowMask.setAttribute('width', maskWidth);
+        shadowMask.setAttribute('height', maskHeight);
+    }
+    if (shadowMaskBg) {
+        shadowMaskBg.setAttribute('x', maskX);
+        shadowMaskBg.setAttribute('y', maskY);
+        shadowMaskBg.setAttribute('width', maskWidth);
+        shadowMaskBg.setAttribute('height', maskHeight);
+    }
+    shadowHole?.setAttribute('d', fullPath);
+    shadowCaster?.setAttribute('d', outerPath);
 
     backdropEl.style.setProperty('--ql-tooltip-mask', maskUrl);
 

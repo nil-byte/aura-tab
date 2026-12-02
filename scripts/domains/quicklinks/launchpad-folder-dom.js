@@ -1,6 +1,6 @@
 import { store } from './store.js';
 import { t } from '../../platform/i18n.js';
-import { createWheelPager } from './wheel-pager.js';
+import { createScrollSnapPager } from './scroll-snap-pager.js';
 import {
     createItemElement as createLaunchpadItem,
     createIconElement,
@@ -310,46 +310,49 @@ export const LAUNCHPAD_FOLDER_DOM_METHODS = {
         return content;
     },
 
-    _ensureFolderWheelPager(overlay) {
+    _ensureFolderScrollSnapPager(overlay) {
         if (!overlay) return null;
+        const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
+        if (!(pagesContainer instanceof HTMLElement)) return null;
 
-        if (this._folderWheelPager && this._folderWheelPagerOverlay === overlay) {
-            return this._folderWheelPager;
+        if (this._folderScrollSnapPager && this._folderScrollSnapPagerOverlay === overlay) {
+            return this._folderScrollSnapPager;
         }
 
-        this._folderWheelPager?.destroy?.();
-        this._folderWheelPagerOverlay = overlay;
-        this._folderWheelPager = createWheelPager({
+        this._folderScrollSnapPager?.destroy?.();
+        this._folderScrollSnapPagerOverlay = overlay;
+        this._folderScrollSnapPager = createScrollSnapPager({
+            scroller: pagesContainer,
             wheelTarget: overlay,
             getPageCount: () => overlay.querySelectorAll('.launchpad-folder-content').length,
             getCurrentPage: () => this._state.folderCurrentPage || 0,
-            getPageWidth: () =>
-                overlay.querySelector('.launchpad-folder-pages-wrapper')?.clientWidth || 420,
+            getPageWidth: () => {
+                const firstPage = pagesContainer.querySelector('.launchpad-folder-content');
+                const pageWidth = firstPage instanceof HTMLElement ? firstPage.offsetWidth : 0;
+                return pageWidth > 0 ? pageWidth : pagesContainer.clientWidth || 0;
+            },
             isEnabled: () =>
                 !this._state.isDestroyed &&
                 Boolean(overlay?.isConnected) &&
                 this._state.openFolderId === overlay.dataset.folderId &&
                 !(this._isFolderDragActive && this._isFolderDragActive(overlay.dataset.folderId)),
-            stopPropagation: true,
-            onPreviewOffset: (offsetPx, pageWidth, currentPage) => {
-                const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
-                if (!(pagesContainer instanceof HTMLElement)) return;
-                pagesContainer.classList.remove('jumping');
-                pagesContainer.classList.add('swiping');
-                const pct = -(currentPage * 100 + (offsetPx / Math.max(1, pageWidth)) * 100);
-                pagesContainer.style.transform = `translate3d(${pct.toFixed(4)}%, 0, 0)`;
-            },
-            onCommitPage: (targetPage) => {
-                this._goToFolderPage(overlay, targetPage, { force: true, animate: true });
-            },
-            onSnapBack: (page) => {
-                const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
-                if (!(pagesContainer instanceof HTMLElement)) return;
-                pagesContainer.classList.remove('jumping', 'swiping');
-                pagesContainer.style.transform = `translate3d(${-page * 100}%, 0, 0)`;
+            onPageChange: (pageIndex) => {
+                this._state.folderCurrentPage = pageIndex;
+                const dots = overlay.querySelectorAll('.launchpad-folder-dot');
+                for (const dot of dots) {
+                    if (dot instanceof HTMLElement) {
+                        const isActive = Number(dot.dataset.page) === pageIndex;
+                        dot.classList.toggle('active', isActive);
+                        if (isActive) {
+                            dot.setAttribute('aria-current', 'true');
+                        } else {
+                            dot.removeAttribute('aria-current');
+                        }
+                    }
+                }
             }
         });
-        return this._folderWheelPager;
+        return this._folderScrollSnapPager;
     },
 
     /**
@@ -363,7 +366,6 @@ export const LAUNCHPAD_FOLDER_DOM_METHODS = {
         if (totalPages <= 1) return;
 
         const clamped = Math.max(0, Math.min(pageIndex, totalPages - 1));
-        this._folderWheelPager?.syncToPage();
         if (!force && clamped === this._state.folderCurrentPage) return;
 
         this._state.folderCurrentPage = clamped;
@@ -381,28 +383,8 @@ export const LAUNCHPAD_FOLDER_DOM_METHODS = {
             }
         }
 
-        const pagesContainer = overlay.querySelector('.launchpad-folder-pages');
-        if (pagesContainer instanceof HTMLElement) {
-            pagesContainer.classList.remove('swiping');
-            const transform = `translate3d(${-clamped * 100}%, 0, 0)`;
-            if (!animate) {
-                pagesContainer.classList.add('jumping');
-                pagesContainer.style.transform = transform;
-                void pagesContainer.offsetWidth;
-                if (typeof requestAnimationFrame === 'function') {
-                    this._timers.requestAnimationFrame('folderPageTransitionRestore', () => {
-                        if (!this._state.isDestroyed && pagesContainer.isConnected) {
-                            pagesContainer.classList.remove('jumping');
-                        }
-                    });
-                } else {
-                    pagesContainer.classList.remove('jumping');
-                }
-            } else {
-                pagesContainer.classList.remove('jumping');
-                pagesContainer.style.transform = transform;
-            }
-        }
+        const pager = this._ensureFolderScrollSnapPager(overlay);
+        pager?.scrollToPage(clamped, { animate });
     },
 
     _updateFolderElementInGrid(folderId) {

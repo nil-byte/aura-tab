@@ -192,10 +192,31 @@ describe('Dock & Launchpad polish', () => {
             expect(titleEl.textContent).toBe('Devin');
 
             const shadowSvg = titleEl.querySelector(':scope > .quicklink-title-shadow');
+            const shadowMask = shadowSvg?.querySelector('mask');
+            const shadowMaskBg = shadowSvg?.querySelector('.quicklink-title-shadow-mask-bg');
+            const shadowHole = shadowSvg?.querySelector('.quicklink-title-shadow-hole');
+            const shadowMaskedGroup = shadowSvg?.querySelector('.quicklink-title-shadow-masked');
+            const shadowCaster = shadowSvg?.querySelector('.quicklink-title-shadow-caster');
             const backdropEl = titleEl.querySelector(':scope > .quicklink-title-backdrop');
             const rimSvg = titleEl.querySelector(':scope > .quicklink-title-rim');
             const textEl = titleEl.querySelector(':scope > .quicklink-title-text');
             expect(shadowSvg).toBeTruthy();
+            expect(shadowMask?.getAttribute('id')).toMatch(/^dock-tip-cutout-\d+$/);
+            expect(shadowMaskBg?.getAttribute('fill')).toBe('white');
+            expect(shadowHole?.getAttribute('fill')).toBe('black');
+            expect(shadowHole?.getAttribute('d')).toBe(
+                buildTooltipBubblePath({
+                    width: 92,
+                    height: 38,
+                    tailWidth: 28,
+                    tailHeight: 9,
+                    direction: 'down'
+                })
+            );
+            expect(shadowMaskedGroup?.getAttribute('mask')).toBe(
+                `url(#${shadowMask?.getAttribute('id')})`
+            );
+            expect(shadowCaster?.getAttribute('d')).toMatch(/^M .+ Z$/);
             expect(backdropEl).toBeTruthy();
             expect(rimSvg).toBeTruthy();
             expect(textEl?.textContent).toBe('Devin');
@@ -204,6 +225,7 @@ describe('Dock & Launchpad polish', () => {
             // Repeating sync with unchanged geometry should preserve exact child instances
             expect(syncDockTooltipBubble(titleEl, { direction: 'down', tailWidth: 28, tailHeight: 9 })).toBe(true);
             expect(titleEl.querySelector(':scope > .quicklink-title-rim')).toBe(rimSvg);
+            expect(titleEl.querySelector(':scope > .quicklink-title-shadow .quicklink-title-shadow-caster')).toBe(shadowCaster);
 
             // updateItemTitle updates inner label text and invalidates bubbleKey without wiping layers
             updateItemTitle(itemEl, { title: 'Raycast', url: 'https://raycast.com' }, 'quicklink');
@@ -445,7 +467,12 @@ describe('Dock & Launchpad polish', () => {
             expect(dockCss).toContain('--ql-tooltip-caret-w: 28px;');
             expect(dockCss).toContain('--ql-tooltip-caret-h: 9px;');
             expect(dockCss).toContain('--ql-font-size: 15px;');
+            expect(dockCss).toContain('.quicklink-title-shadow-caster');
             expect(dockCss).toContain('.quicklink-title-backdrop');
+            expect(dockCss).toContain('rgba(255, 255, 255, 0.10) 0%');
+            const shadowRule = dockCss.match(/\.quicklink-title-shadow\s*\{([^}]*)\}/);
+            expect(shadowRule).not.toBeNull();
+            expect(shadowRule[1]).not.toContain('filter: drop-shadow');
             expect(dockCss).toContain('mask-image: var(--ql-tooltip-mask);');
             expect(dockCss).toContain('clip-path: polygon(50% 0, 0 100%, 100% 100%)');
             expect(dockCss).toContain('@keyframes dock-bounce-top');

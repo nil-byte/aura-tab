@@ -217,9 +217,9 @@
     --launchpad-page-inactive-opacity: 0.92;
 
     /* Smoked glass & accessible focus tokens */
-    --glass-tooltip-bg: rgba(34, 34, 40, 0.44);
-    --glass-tooltip-bg-light-backdrop: rgba(24, 26, 32, 0.58);
-    --glass-tooltip-border: rgba(255, 255, 255, 0.28);
+    --glass-tooltip-bg: rgba(38, 40, 46, 0.24);
+    --glass-tooltip-bg-light-backdrop: rgba(24, 26, 32, 0.36);
+    --glass-tooltip-border: rgba(255, 255, 255, 0.34);
     --glass-folder-panel-bg: rgba(30, 32, 40, 0.66);
     --glass-folder-panel-border: rgba(255, 255, 255, 0.15);
     --focus-ring-outer: 0 0 0 2px rgba(10, 132, 255, 0.55);
