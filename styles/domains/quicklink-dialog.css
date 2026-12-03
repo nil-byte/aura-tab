@@ -1,12 +1,10 @@
-/* ── Quicklink Dialog ─────────────────────────────────────── */
+/* ── Quicklink Dialog (Native macOS Minimal Modal) ─────────── */
 
 .quicklink-dialog-overlay {
     position: fixed;
     inset: 0;
-    background: transparent;
-    --ct-glass-blur: 24px;
-    --ct-glass-saturate: 200%;
-    --ct-glass-tint: rgba(0, 0, 0, 0.52);
+    background: var(--mac-overlay-bg);
+    backdrop-filter: none;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -14,8 +12,8 @@
     opacity: 0;
     visibility: hidden;
     transition:
-        opacity var(--duration-normal) var(--ease-out),
-        visibility var(--duration-normal) var(--ease-out);
+        opacity 170ms ease-out,
+        visibility 170ms ease-out;
 }
 
 .quicklink-dialog-overlay.active {
@@ -24,37 +22,31 @@
 }
 
 body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
-    --ct-glass-blur: 10px;
-    --ct-glass-saturate: 150%;
-    --ct-glass-tint: rgba(0, 0, 0, 0.28);
+    background: rgb(0 0 0 / 0.28);
 }
 
 .quicklink-dialog {
-    width: min(660px, calc(100vw - 48px));
-    max-width: calc(100vw - 48px);
-    max-height: min(640px, calc(100vh - 48px));
+    width: min(400px, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
+    max-height: min(640px, calc(100vh - 32px));
     display: flex;
     flex-direction: column;
-    background:
-        linear-gradient(180deg,
-            rgba(255, 255, 255, 0.06) 0%,
-            rgba(255, 255, 255, 0.025) 50%,
-            rgba(255, 255, 255, 0.04) 100%),
-        rgba(28, 28, 32, 0.92);
-    backdrop-filter: blur(32px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: var(--radius-2xl);
+    background: var(--mac-content-bg);
+    backdrop-filter: none;
+    border: none;
+    border-radius: var(--mac-window-radius, 16px);
     box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.04) inset,
-        0 1px 0 rgba(255, 255, 255, 0.06) inset,
-        0 8px 32px rgba(0, 0, 0, 0.35),
-        0 2px 8px rgba(0, 0, 0, 0.2);
-    transform: scale(0.96) translateY(4px);
+        var(--mac-window-shadow),
+        inset 0 0.5px 0 var(--mac-window-specular),
+        inset 0 0 0 0.5px var(--mac-window-inner-ring);
+    transform: scale(0.97) translateY(4px);
     transition:
-        transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275),
-        opacity 0.25s var(--ease-out);
+        transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 170ms ease-out;
     overflow: hidden;
     opacity: 0;
+    font-family: var(--mac-font-family);
+    color: var(--mac-text-primary);
 }
 
 .quicklink-dialog-overlay.active .quicklink-dialog {
@@ -62,458 +54,429 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     opacity: 1;
 }
 
-/* ── Header ────────────────────────────────────────────────── */
+.quicklink-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ── Header + Compact Native Segmented Control ─────────────── */
 
 .quicklink-dialog-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 60px;
-    padding: 0 24px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    flex-shrink: 0;
-}
-
-.quicklink-dialog-header-start {
-    display: flex;
-    align-items: center;
     gap: 12px;
-}
-
-.quicklink-dialog-header-icon {
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(10, 132, 255, 0.12);
-    border-radius: var(--radius-sm);
-    color: var(--color-blue);
+    padding: 14px 20px 13px;
+    border-bottom: 1px solid var(--mac-divider-color);
     flex-shrink: 0;
 }
 
 .quicklink-dialog-header h3 {
     margin: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--font-semibold);
-    color: var(--text-primary);
-    letter-spacing: -0.01em;
-}
-
-.quicklink-dialog-close {
-    width: 28px;
-    height: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    color: var(--text-tertiary);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition:
-        color var(--duration-fast) var(--ease-default),
-        transform var(--duration-fast) var(--ease-spring);
-}
-
-.quicklink-dialog-close:hover {
-    color: var(--text-primary);
-}
-
-.quicklink-dialog-close:focus-visible {
-    outline: 2px solid rgba(10, 132, 255, 0.72);
-    outline-offset: 2px;
-}
-
-.quicklink-dialog-close:active {
-    transform: scale(0.88);
-}
-
-/* ── Content ───────────────────────────────────────────────── */
-
-.quicklink-dialog-content {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    padding: 24px;
-    overflow-y: auto;
-    flex: 1;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
-}
-
-.quicklink-dialog-content::-webkit-scrollbar { width: 5px; }
-.quicklink-dialog-content::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 999px;
-}
-
-/* ── Identity Editor (icon + fields) ───────────────────────── */
-
-.quicklink-identity-editor {
-    display: grid;
-    grid-template-columns: 84px minmax(0, 1fr);
-    align-items: stretch;
-    gap: 20px;
-    min-width: 0;
-}
-
-.quicklink-dialog-preview {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transform: translateY(4px);
-}
-
-.quicklink-preview-icon {
-    width: 84px;
-    height: 84px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255, 255, 255, .07);
-    border-radius: calc(84px * var(--ql-radius-ratio));
-    outline: 1px solid rgba(255, 255, 255, .08);
-    outline-offset: -1px;
-    overflow: hidden;
-    box-shadow:
-        0 2px 8px rgba(0, 0, 0, 0.15),
-        inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    transition:
-        box-shadow var(--duration-fast) var(--ease-default),
-        transform var(--duration-fast) var(--ease-spring);
-}
-
-.quicklink-preview-icon img {
-    width: 84px;
-    height: 84px;
-    object-fit: cover;
-    border-radius: inherit;
-}
-
-.quicklink-preview-icon .icon-text-content {
-    width: 84px;
-    height: 84px;
-    border-radius: inherit;
-    font-size: 32px;
-}
-
-.quicklink-preview-icon .preview-fallback {
-    font-size: 26px;
-    font-weight: var(--font-semibold);
-    color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-}
-
-/* ── Identity Main (form fields) ───────────────────────────── */
-
-.quicklink-identity-main {
-    --quicklink-url-column: minmax(0, 7fr);
-    --quicklink-title-column: minmax(148px, 3fr);
-    --quicklink-field-gap: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-}
-
-.quicklink-primary-fields {
-    display: grid;
-    grid-template-columns: var(--quicklink-url-column) var(--quicklink-title-column);
-    gap: var(--quicklink-field-gap);
-    min-width: 0;
-}
-
-/* ── Form Label ────────────────────────────────────────────── */
-
-.quicklink-form-label {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    position: relative;
-}
-
-.quicklink-form-label > span:first-child {
-    font-size: var(--text-sm);
-    font-weight: var(--font-medium);
-    color: var(--text-secondary);
-    padding-left: 2px;
-}
-
-.quicklink-form-label span small {
-    font-size: var(--text-xs);
-    font-weight: var(--font-regular);
-    color: var(--text-quaternary);
-    margin-left: var(--space-1);
-}
-
-.quicklink-form-label input:not(.quicklink-tags-wrapper input):not(.quicklink-mode-input) {
-    width: 100%;
-    height: 40px;
-    padding: 0 14px;
-    background:
-        linear-gradient(180deg,
-            rgba(0, 0, 0, 0.18) 0%,
-            rgba(0, 0, 0, 0.12) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: var(--radius-input);
-    color: var(--text-primary);
-    font-size: var(--text-base);
-    font-family: var(--font-system);
-    box-sizing: border-box;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
-    transition:
-        border-color var(--duration-fast) var(--ease-default),
-        box-shadow var(--duration-fast) var(--ease-default),
-        background var(--duration-fast) var(--ease-default);
-}
-
-.quicklink-form-label input:not(.quicklink-tags-wrapper input):not(.quicklink-mode-input):hover {
-    border-color: rgba(255, 255, 255, 0.16);
-}
-
-.quicklink-form-label input:not(.quicklink-tags-wrapper input):not(.quicklink-mode-input):focus {
-    outline: none;
-    border-color: rgba(10, 132, 255, 0.45);
-    background:
-        linear-gradient(180deg,
-            rgba(0, 0, 0, 0.12) 0%,
-            rgba(0, 0, 0, 0.06) 100%);
-    box-shadow:
-        0 0 0 3px rgba(10, 132, 255, 0.14),
-        inset 0 1px 2px rgba(0, 0, 0, 0.1);
-}
-
-.quicklink-form-label input:not(.quicklink-tags-wrapper input):not(.quicklink-mode-input)::placeholder {
-    color: var(--text-quaternary);
-}
-
-/* ── Input Shell (input with leading icon) ─────────────────── */
-
-.quicklink-input-shell {
-    position: relative;
-}
-
-.quicklink-input-shell input {
-    padding-left: 38px !important;
-}
-
-.quicklink-input-leading-icon {
-    position: absolute;
-    left: 14px;
-    top: 50%;
-    transform: translateY(-50%);
-    pointer-events: none;
-    color: var(--text-tertiary);
-    transition: color var(--duration-fast) var(--ease-default);
-}
-
-.quicklink-input-shell:focus-within .quicklink-input-leading-icon {
-    color: var(--color-blue);
-}
-
-/* ── URL Error ─────────────────────────────────────────────── */
-
-.quicklink-url-error {
-    display: none;
-    margin: 2px 0 0;
-    font-size: var(--text-xs);
-    font-weight: var(--font-medium);
-    color: var(--color-red);
-    line-height: var(--leading-snug);
-}
-
-.quicklink-url-error:not(:empty) {
-    display: block;
-}
-
-.quicklink-form-label input.quicklink-input-invalid:not(.quicklink-tags-wrapper input) {
-    border-color: rgba(255, 69, 58, 0.5) !important;
-    box-shadow: 0 0 0 3px rgba(255, 69, 58, 0.12) !important;
-}
-
-/* ── Appearance Row ────────────────────────────────────────── */
-
-.quicklink-appearance-row {
-    display: grid;
-    grid-template-columns: var(--quicklink-url-column) var(--quicklink-title-column);
-    align-items: center;
-    gap: var(--quicklink-field-gap);
-    min-width: 0;
+    font-family: var(--mac-font-display);
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: var(--mac-font-weight-semibold);
+    color: var(--mac-text-primary);
+    letter-spacing: -0.015em;
+    white-space: nowrap;
 }
 
 .quicklink-icon-mode {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    padding: 3px;
-    gap: 2px;
-    background: rgba(0, 0, 0, 0.2);
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: repeat(3, minmax(46px, 1fr));
+    height: 26px;
+    padding: 2px;
+    background: var(--mac-segmented-bg);
+    box-shadow: inset 0 0 0 0.5px var(--mac-control-border);
+    border-radius: 7px;
+    flex-shrink: 0;
+}
+
+.quicklink-icon-mode-indicator {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    width: calc((100% - 4px) / 3);
+    border-radius: 5px;
+    background: var(--mac-segmented-pill-bg);
+    box-shadow: var(--mac-segmented-pill-shadow);
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    pointer-events: none;
+    z-index: 0;
+}
+
+.quicklink-icon-mode[data-active-mode="auto"] .quicklink-icon-mode-indicator {
+    transform: translateX(0%);
+}
+
+.quicklink-icon-mode[data-active-mode="custom"] .quicklink-icon-mode-indicator {
+    transform: translateX(100%);
+}
+
+.quicklink-icon-mode[data-active-mode="text"] .quicklink-icon-mode-indicator {
+    transform: translateX(200%);
 }
 
 .quicklink-icon-mode button {
+    position: relative;
+    z-index: 1;
     min-width: 0;
-    min-height: 34px;
-    padding: 8px 5px;
+    height: 22px;
+    padding: 0 10px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 5px;
     background: transparent;
-    color: var(--text-tertiary);
-    font: 500 var(--text-sm)/1.2 var(--font-system);
+    color: var(--mac-text-secondary);
+    font: 500 12px/1 var(--mac-font-family);
     cursor: pointer;
+    white-space: nowrap;
     transition:
-        background-color var(--duration-fast) var(--ease-default),
-        color var(--duration-fast) var(--ease-default),
-        box-shadow var(--duration-fast) var(--ease-default),
-        transform 120ms var(--ease-out);
+        color var(--mac-transition-fast),
+        transform 100ms ease-out;
+}
+
+.quicklink-icon-mode button + button::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 11px;
+    background: var(--mac-text-tertiary);
+    opacity: 0.35;
+    pointer-events: none;
+    transition: opacity var(--mac-transition-fast);
+}
+
+.quicklink-icon-mode button[aria-checked="true"]::before,
+.quicklink-icon-mode button[aria-checked="true"] + button::before {
+    opacity: 0;
 }
 
 .quicklink-icon-mode button:hover:not([aria-checked="true"]) {
-    color: var(--text-secondary);
-    background: rgba(255, 255, 255, 0.04);
-}
-
-.quicklink-icon-mode button[aria-checked="true"] {
-    background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.19), rgba(255, 255, 255, 0.13));
-    color: var(--text-primary);
-    box-shadow:
-        0 1px 4px rgba(0, 0, 0, 0.24),
-        inset 0 1px 0 rgba(255, 255, 255, 0.12),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+    color: var(--mac-text-primary);
 }
 
 .quicklink-icon-mode button:active {
     transform: scale(0.97);
 }
 
-/* ── Mode Slot ─────────────────────────────────────────────── */
-
-.quicklink-mode-slot,
-.quicklink-icon-options {
-    width: 100%;
-    height: 40px;
-    min-width: 0;
+.quicklink-icon-mode button[aria-checked="true"] {
+    color: var(--mac-text-primary);
+    font-weight: var(--mac-font-weight-semibold);
 }
 
+.quicklink-icon-mode button:focus-visible {
+    outline: none;
+    box-shadow: var(--mac-focus-ring);
+}
+
+/* ── Content & Swiss-Grid Sections ─────────────────────────── */
+
+.quicklink-dialog-content {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    gap: 0;
+    overflow-y: auto;
+    flex: 1;
+    scrollbar-width: thin;
+}
+
+.quicklink-dialog-content::-webkit-scrollbar {
+    width: 6px;
+}
+
+.quicklink-dialog-content::-webkit-scrollbar-thumb {
+    background: var(--mac-divider-color);
+    border-radius: 999px;
+}
+
+.quicklink-section {
+    padding: 16px 20px;
+}
+
+.quicklink-section + .quicklink-section {
+    position: relative;
+    border-top: none;
+}
+
+.quicklink-section + .quicklink-section::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 20px;
+    right: 20px;
+    height: 1px;
+    background: var(--mac-divider-color);
+    pointer-events: none;
+}
+
+.quicklink-section--meta {
+    padding: 14px 20px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* ── Horizontal Identity Row (52px Squircle + URL / Title) ─── */
+
+.quicklink-identity-main {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+}
+
+.quicklink-preview-frame {
+    width: 52px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.quicklink-preview-icon {
+    width: 52px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    mask-image: var(--ql-squircle-mask);
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+    border-radius: calc(52px * var(--ql-radius-ratio, 0.225));
+    overflow: hidden;
+}
+
+.quicklink-preview-icon.is-empty {
+    background: var(--mac-card-bg);
+    box-shadow: inset 0 0 0 1px var(--mac-card-border);
+}
+
+.quicklink-preview-icon svg {
+    width: 20px;
+    height: 20px;
+    color: var(--mac-text-tertiary);
+}
+
+.quicklink-preview-icon img {
+    width: 52px;
+    height: 52px;
+    object-fit: cover;
+    border-radius: inherit;
+    display: block;
+}
+
+.quicklink-preview-icon .icon-text-content {
+    width: 52px;
+    height: 52px;
+    border-radius: inherit;
+    font-size: 21px;
+    font-weight: var(--mac-font-weight-semibold);
+    background: var(--icon-text-bg, #1d4ed8);
+}
+
+.quicklink-preview-icon .icon-text-content.is-placeholder {
+    font-size: 18px;
+    font-weight: var(--mac-font-weight-medium);
+    color: rgb(255 255 255 / 0.9);
+    letter-spacing: -0.02em;
+}
+
+.quicklink-preview-icon .preview-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    background: var(--mac-card-bg);
+    font-size: 20px;
+    font-weight: var(--mac-font-weight-semibold);
+    color: var(--mac-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.quicklink-preview-icon.is-empty .preview-fallback {
+    background: transparent;
+    color: var(--mac-text-tertiary);
+}
+
+.quicklink-identity-fields {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.quicklink-identity-field {
+    position: relative;
+    display: block;
+    padding: 0;
+    min-height: 0;
+    min-width: 0;
+    background: transparent;
+}
+
+.quicklink-identity-field--url {
+    padding-bottom: 7px;
+}
+
+.quicklink-identity-field + .quicklink-identity-field {
+    border-top: 1px solid var(--mac-divider-color);
+    padding-top: 7px;
+}
+
+.quicklink-identity-field--url:has(.quicklink-input-invalid) + .quicklink-identity-field {
+    border-top-color: color-mix(in srgb, var(--mac-danger-color) 45%, transparent);
+}
+
+/* ── In-Flow Mode Options Slot ─────────────────────────────── */
+
+.quicklink-mode-slot {
+    width: 100%;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--mac-divider-color);
+}
+
+.quicklink-mode-slot.hidden,
 .quicklink-icon-options.hidden {
     display: none !important;
+}
+
+.quicklink-icon-options {
+    width: 100%;
+    min-width: 0;
 }
 
 .quicklink-icon-options[data-icon-panel="auto"] {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    justify-content: flex-start;
+    padding: 0;
 }
 
-.quicklink-icon-options[data-icon-panel="auto"]:has(.quicklink-form-action:not(.hidden)) p {
-    display: none;
+/* ── Flat Matte Swatches & Custom Color Well ───────────────── */
+
+.quicklink-color-swatches {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 0;
 }
 
-.quicklink-icon-options[data-icon-panel="text"] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 40px;
-    gap: 8px;
-}
-
-.quicklink-icon-options[data-icon-panel="text"].hidden {
-    display: none !important;
-}
-
-.quicklink-icon-options p {
-    margin: 0;
-    overflow: hidden;
-    color: var(--text-tertiary);
-    font-size: var(--text-xs);
-    line-height: 1.35;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.quicklink-mode-input {
-    width: 100%;
-    height: 40px;
-    padding: 0 12px;
-    box-sizing: border-box;
-    background:
-        linear-gradient(180deg,
-            rgba(0, 0, 0, 0.18) 0%,
-            rgba(0, 0, 0, 0.12) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: var(--radius-input);
-    color: var(--text-primary);
-    font: var(--text-base)/1 var(--font-system);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+.quicklink-color-swatch {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--swatch-color);
+    cursor: pointer;
+    box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.16);
     transition:
-        border-color var(--duration-fast) var(--ease-default),
-        box-shadow var(--duration-fast) var(--ease-default),
-        background var(--duration-fast) var(--ease-default);
+        transform 100ms ease-out,
+        box-shadow 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.quicklink-mode-input:focus {
-    outline: none;
-    border-color: rgba(10, 132, 255, 0.45);
+.quicklink-color-swatch:hover {
+    transform: scale(1.08);
+}
+
+.quicklink-color-swatch:active {
+    transform: scale(0.92);
+}
+
+.quicklink-color-swatch.is-selected {
     box-shadow:
-        0 0 0 3px rgba(10, 132, 255, 0.14),
-        inset 0 1px 2px rgba(0, 0, 0, 0.1);
-    background:
-        linear-gradient(180deg,
-            rgba(0, 0, 0, 0.12) 0%,
-            rgba(0, 0, 0, 0.06) 100%);
+        0 0 0 1.5px var(--mac-content-bg),
+        0 0 0 3px var(--swatch-color);
 }
 
-.quicklink-mode-input::placeholder {
-    color: var(--text-quaternary);
+.quicklink-color-swatch:focus-visible {
+    outline: none;
+    box-shadow:
+        0 0 0 1.5px var(--mac-content-bg),
+        var(--mac-focus-ring);
 }
-
-/* ── Color Well ────────────────────────────────────────────── */
 
 .quicklink-color-well {
-    width: 40px;
-    height: 40px;
-    padding: 5px;
-    background:
-        linear-gradient(180deg,
-            rgba(0, 0, 0, 0.18) 0%,
-            rgba(0, 0, 0, 0.12) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: var(--radius-input);
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
     cursor: pointer;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+    flex-shrink: 0;
     transition:
-        border-color var(--duration-fast) var(--ease-default),
-        box-shadow var(--duration-fast) var(--ease-default),
-        transform var(--duration-fast) var(--ease-spring);
+        transform 100ms ease-out,
+        box-shadow 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .quicklink-color-well:hover {
-    border-color: rgba(255, 255, 255, 0.16);
+    transform: scale(1.08);
+}
+
+.quicklink-color-well:active {
+    transform: scale(0.92);
+}
+
+.quicklink-color-well.is-selected {
+    box-shadow:
+        0 0 0 1.5px var(--mac-content-bg),
+        0 0 0 3px var(--quicklink-color, var(--mac-accent-color));
 }
 
 .quicklink-color-well:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.16);
-    border-color: rgba(10, 132, 255, 0.4);
-}
-
-.quicklink-color-well:active {
-    transform: scale(0.95);
+    box-shadow:
+        0 0 0 1.5px var(--mac-content-bg),
+        var(--mac-focus-ring);
 }
 
 .quicklink-color-well-swatch {
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--quicklink-color, #475569);
-    border-radius: 7px;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.15),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+    border-radius: 50%;
+    filter: saturate(0.88);
+    background: conic-gradient(
+        from 0deg,
+        #ff3b30,
+        #ff9500,
+        #ffcc00,
+        #34c759,
+        #00c7be,
+        #007aff,
+        #af52de,
+        #ff2d55,
+        #ff3b30
+    );
+    box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.16);
+}
+
+.quicklink-color-well.is-selected .quicklink-color-well-swatch {
+    filter: none;
+    background: var(--quicklink-color, #1d4ed8);
 }
 
 .quicklink-native-color-input {
@@ -524,86 +487,144 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     pointer-events: none;
 }
 
-/* ── Secondary Fields (tags + dock) ────────────────────────── */
+/* ── Open Form Rows (Unified 52px + 14px Content Rail) ────── */
 
-.quicklink-secondary-fields {
+.quicklink-field-row {
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
-    align-items: end;
-    gap: 18px;
+    grid-template-columns: 52px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    min-height: 30px;
+    padding: 2px 0;
     min-width: 0;
+    background: transparent;
 }
 
-.quicklink-form-option {
+.quicklink-field-row:focus-within .quicklink-field-label {
+    color: var(--mac-text-primary);
+}
+
+.quicklink-field-row--mode {
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 14px;
+    min-height: 30px;
+    padding: 2px 0;
+}
+
+.quicklink-field-row--swatches {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    min-height: 44px;
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    user-select: none;
-    margin: 0;
-    background: transparent;
+    justify-content: flex-start;
+    padding: 10px 0 2px 66px;
+    min-height: 28px;
 }
 
-.quicklink-form-option:hover {
-    background: transparent;
-}
-
-.quicklink-form-option span {
-    font-size: var(--text-sm);
-    font-weight: var(--font-medium);
-    color: var(--text-secondary);
-}
-
-.quicklink-secondary-fields .quicklink-form-option {
-    min-height: 42px;
-    margin: 0;
+.quicklink-field-row--tags {
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
     padding: 0;
-    background: transparent;
+    min-height: 26px;
 }
 
-.quicklink-secondary-fields .quicklink-form-option:hover {
-    background: transparent;
+.quicklink-field-row--tags .quicklink-field-label {
+    padding-top: 4px;
 }
 
-.quicklink-secondary-fields .quicklink-form-option input[type="checkbox"] {
-    appearance: none;
-    width: 38px;
-    height: 22px;
-    padding: 3px;
-    border: 0;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
+.quicklink-field-row--toggle {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0;
+    min-height: 28px;
+    border-top: none;
+}
+
+.quicklink-field-label {
+    font-size: 12.5px;
+    line-height: 16px;
+    font-weight: var(--mac-font-weight-normal);
+    color: var(--mac-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: none;
+    transition: color 140ms ease-out;
+}
+
+.quicklink-field-label--wide {
+    font-size: var(--mac-font-size-md, 13px);
+    color: var(--mac-text-primary);
     cursor: pointer;
-    transition: background-color var(--duration-fast) var(--ease-default);
 }
 
-.quicklink-secondary-fields .quicklink-form-option input[type="checkbox"]::before {
-    content: '';
-    display: block;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: white;
-    box-shadow:
-        0 1px 3px rgba(0, 0, 0, 0.2),
-        0 0 0 0.5px rgba(0, 0, 0, 0.05);
-    transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+.quicklink-field-control {
+    min-width: 0;
+    width: 100%;
 }
 
-.quicklink-secondary-fields .quicklink-form-option input[type="checkbox"]:checked {
-    background: var(--color-blue);
-}
-
-.quicklink-secondary-fields .quicklink-form-option input[type="checkbox"]:checked::before {
-    transform: translateX(16px);
-}
-
-.quicklink-secondary-fields .quicklink-form-option input[type="checkbox"]:focus-visible {
+.quicklink-text-input,
+.quicklink-mode-input {
+    width: 100%;
+    height: 24px;
+    padding: 0;
+    box-sizing: border-box;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    color: var(--mac-text-primary);
+    caret-color: var(--mac-accent-color);
+    font-family: var(--mac-font-family);
+    font-size: var(--mac-font-size-md, 13px);
+    line-height: 24px;
+    box-shadow: none;
     outline: none;
-    box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.2);
+}
+
+#quicklinkUrlInput {
+    font-size: 13.5px;
+    font-weight: var(--mac-font-weight-medium);
+    letter-spacing: -0.006em;
+}
+
+#quicklinkUrlInput::placeholder {
+    font-weight: var(--mac-font-weight-normal);
+    opacity: 0.82;
+}
+
+#quicklinkTitleInput {
+    font-size: var(--mac-font-size-md, 13px);
+    font-weight: var(--mac-font-weight-normal);
+}
+
+.quicklink-text-input:focus,
+.quicklink-mode-input:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.quicklink-text-input::placeholder,
+.quicklink-mode-input::placeholder {
+    color: var(--mac-text-tertiary);
+}
+
+/* ── URL Error ─────────────────────────────────────────────── */
+
+.quicklink-url-error {
+    display: none;
+    margin: 4px 0 0;
+    font-size: 11.5px;
+    font-weight: var(--mac-font-weight-medium);
+    color: var(--mac-danger-color);
+    line-height: 1.35;
+}
+
+.quicklink-url-error:not(:empty) {
+    display: block;
+}
+
+.quicklink-text-input.quicklink-input-invalid {
+    color: var(--mac-danger-color);
+    caret-color: var(--mac-danger-color);
 }
 
 /* ── Tags ──────────────────────────────────────────────────── */
@@ -612,33 +633,15 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     position: relative;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 5px 14px;
-    background:
-        linear-gradient(180deg,
-            rgba(0, 0, 0, 0.18) 0%,
-            rgba(0, 0, 0, 0.12) 100%);
-    border-radius: var(--radius-input);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    min-height: 40px;
     align-items: center;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
-    transition:
-        border-color var(--duration-fast) var(--ease-default),
-        box-shadow var(--duration-fast) var(--ease-default),
-        background var(--duration-fast) var(--ease-default);
+    gap: 5px;
+    min-height: 24px;
+    padding: 1px 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
     box-sizing: border-box;
-}
-
-.quicklink-tags-wrapper:focus-within {
-    border-color: rgba(10, 132, 255, 0.45);
-    box-shadow:
-        0 0 0 3px rgba(10, 132, 255, 0.14),
-        inset 0 1px 2px rgba(0, 0, 0, 0.1);
-    background:
-        linear-gradient(180deg,
-            rgba(0, 0, 0, 0.12) 0%,
-            rgba(0, 0, 0, 0.06) 100%);
 }
 
 .quicklink-tags-container {
@@ -648,36 +651,30 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 .quicklink-tag {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
-    padding: 4px 8px 4px 10px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 0.5px solid rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.9);
-    font-size: var(--text-xs);
-    font-weight: 500;
-    line-height: 1.2;
-    letter-spacing: 0.01em;
-    border-radius: var(--radius-sm);
-    animation: tag-appear 0.2s var(--ease-out);
+    gap: 3px;
+    padding: 2px 6px 2px 8px;
+    background: var(--mac-select-bg);
+    border: none;
+    color: var(--mac-text-primary);
+    font-size: 11.5px;
+    font-weight: var(--mac-font-weight-medium);
+    line-height: 1.25;
+    border-radius: 5px;
+    animation: tag-appear 160ms var(--ease-out);
     white-space: nowrap;
-    transition:
-        background-color 0.15s var(--ease-default),
-        border-color 0.15s var(--ease-default),
-        box-shadow 0.15s var(--ease-default);
+    transition: background-color var(--mac-transition-fast);
     user-select: none;
     max-width: 100%;
 }
 
 .quicklink-tag:hover {
-    background: rgba(255, 255, 255, 0.16);
-    border-color: rgba(255, 255, 255, 0.2);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+    background: var(--mac-control-hover-bg);
 }
 
 .quicklink-tag-remove {
-    width: 16px;
-    height: 16px;
-    border-radius: var(--radius-xs);
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
     background: transparent;
     border: none;
     cursor: pointer;
@@ -686,74 +683,65 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     justify-content: center;
     padding: 0;
     transition:
-        background-color 0.15s var(--ease-default),
-        color 0.15s var(--ease-default);
-    color: var(--text-tertiary);
-    margin-left: 2px;
+        background-color var(--mac-transition-fast),
+        color var(--mac-transition-fast);
+    color: var(--mac-text-tertiary);
+    margin-left: 1px;
 }
 
 .quicklink-tag-remove:hover {
-    background: rgba(255, 255, 255, 0.2);
-    color: #fff;
+    background: var(--mac-hover-bg);
+    color: var(--mac-text-primary);
 }
 
 .quicklink-tag-remove svg {
-    width: 12px;
-    height: 12px;
-    stroke-width: 2.5;
+    width: 11px;
+    height: 11px;
+    stroke-width: 2.2;
 }
 
 #quicklinkTagsInput {
     flex: 1;
-    min-width: 60px;
+    min-width: 118px;
+    height: 22px;
     border: none;
     background: transparent;
-    color: var(--text-primary);
-    font-size: var(--text-sm);
-    padding: var(--space-1) 0;
+    color: var(--mac-text-primary);
+    caret-color: var(--mac-accent-color);
+    font-family: var(--mac-font-family);
+    font-size: var(--mac-font-size-md, 13px);
+    padding: 0;
     outline: none;
 }
 
 #quicklinkTagsInput::placeholder {
-    color: var(--text-quaternary);
+    color: var(--mac-text-tertiary);
 }
 
 .quicklink-tags-suggestions {
     position: absolute;
-    top: calc(100% + 6px);
+    bottom: calc(100% + 6px);
+    top: auto;
     left: 0;
     right: 0;
-    padding: var(--space-2);
-    background:
-        linear-gradient(180deg,
-            rgba(45, 45, 50, 0.96) 0%,
-            rgba(35, 35, 40, 0.98) 100%);
-    backdrop-filter: blur(20px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: var(--radius-lg);
-    box-shadow:
-        0 8px 32px rgba(0, 0, 0, 0.4),
-        0 2px 8px rgba(0, 0, 0, 0.2),
-        0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    padding: 6px;
+    background: var(--mac-popup-menu-bg);
+    backdrop-filter: blur(20px) saturate(150%);
+    border: 0.5px solid var(--mac-popup-menu-border);
+    border-radius: 10px;
+    box-shadow: var(--mac-popup-menu-shadow);
     display: none;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 5px;
     z-index: var(--z-tooltip);
-    max-height: 140px;
+    max-height: 120px;
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(4px);
     transition:
-        opacity 0.15s var(--ease-out),
-        transform 0.15s var(--ease-out);
-}
-
-.quicklink-tags-suggestions::-webkit-scrollbar { width: 4px; }
-.quicklink-tags-suggestions::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.12);
-    border-radius: var(--radius-2xs);
+        opacity 140ms var(--ease-out),
+        transform 140ms var(--ease-out);
 }
 
 .quicklink-tags-suggestions.visible {
@@ -764,33 +752,30 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 
 .quicklink-tag-suggestion {
     appearance: none;
-    font-family: inherit;
+    font-family: var(--mac-font-family);
     outline: none;
-    padding: 5px var(--space-3);
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 100px;
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: rgba(255, 255, 255, 0.8);
+    padding: 3px 10px;
+    background: var(--mac-select-bg);
+    border: none;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: var(--mac-font-weight-medium);
+    color: var(--mac-text-primary);
     cursor: pointer;
     transition:
-        background 0.15s var(--ease-out),
-        color 0.15s var(--ease-out),
-        transform 0.1s var(--ease-out),
-        border-color 0.15s var(--ease-out);
+        background-color var(--mac-transition-fast),
+        color var(--mac-transition-fast),
+        transform 100ms ease-out;
     white-space: nowrap;
 }
 
 .quicklink-tag-suggestion:hover {
-    background: var(--color-blue);
-    color: white;
-    border-color: transparent;
-    transform: scale(1.03);
+    background: var(--mac-accent-color);
+    color: #ffffff;
 }
 
 .quicklink-tag-suggestion:active {
-    transform: scale(0.97);
+    transform: scale(0.96);
 }
 
 /* ── Launchpad Item Tags (used in grid, not dialog) ────────── */
@@ -860,100 +845,82 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 60px;
-    padding: 0 24px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    gap: var(--space-3);
+    padding: 6px 20px 18px;
+    border-top: none;
+    gap: 8px;
     flex-shrink: 0;
 }
 
 .quicklink-dialog-footer-end {
     display: flex;
     align-items: center;
-    gap: var(--space-3);
+    gap: 8px;
     margin-left: auto;
 }
 
-.quicklink-dialog-footer .quicklink-btn-primary {
-    min-width: 100px;
-}
-
-/* ── Buttons ───────────────────────────────────────────────── */
+/* ── Native macOS Buttons ──────────────────────────────────── */
 
 .quicklink-btn {
-    height: 36px;
-    padding: 0 var(--space-4);
+    height: 28px;
+    min-width: 68px;
+    padding: 0 14px;
     border: none;
-    border-radius: var(--radius-button);
-    font-size: var(--text-sm);
-    font-weight: var(--font-medium);
-    font-family: var(--font-system);
+    border-radius: 7px;
+    font-size: var(--mac-font-size-md, 13px);
+    font-weight: var(--mac-font-weight-medium);
+    font-family: var(--mac-font-family);
     cursor: pointer;
-    transition:
-        background-color var(--duration-fast) var(--ease-default),
-        box-shadow var(--duration-fast) var(--ease-default),
-        transform var(--duration-fast) var(--ease-spring),
-        opacity var(--duration-fast) var(--ease-default);
     position: relative;
     white-space: nowrap;
+    transition:
+        background-color var(--mac-transition-fast),
+        filter var(--mac-transition-fast),
+        transform 90ms ease-out;
 }
 
 .quicklink-btn:active {
-    transform: scale(0.97);
+    transform: scale(0.98);
+}
+
+.quicklink-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--mac-focus-ring);
 }
 
 .quicklink-btn-primary {
-    background: var(--color-blue);
-    color: white;
-    box-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.15),
-        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    background: var(--mac-accent-color);
+    color: #ffffff;
+    box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.18);
 }
 
 .quicklink-btn-primary:hover {
-    background: #0a7fff;
-    box-shadow:
-        0 2px 6px rgba(10, 132, 255, 0.3),
-        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    filter: brightness(1.06);
 }
 
 .quicklink-btn-primary:active {
-    background: #0070e0;
-    transform: scale(0.96);
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.1),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+    filter: brightness(0.95);
 }
 
 .quicklink-btn-cancel {
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--text-secondary);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--mac-select-bg);
+    color: var(--mac-text-primary);
+    box-shadow: inset 0 0 0 0.5px var(--mac-control-border);
 }
 
 .quicklink-btn-cancel:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text-primary);
-    border-color: rgba(255, 255, 255, 0.1);
-}
-
-.quicklink-btn-cancel:active {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--mac-control-hover-bg);
 }
 
 .quicklink-btn-secondary {
     background: transparent;
-    color: var(--color-red);
-    border: 1px solid transparent;
+    color: var(--mac-danger-color);
+    padding: 0 8px;
+    margin-left: -8px;
+    min-width: 0;
 }
 
 .quicklink-btn-secondary:hover {
-    background: rgba(255, 69, 58, 0.1);
-    border-color: rgba(255, 69, 58, 0.2);
-}
-
-.quicklink-btn-secondary:active {
-    background: rgba(255, 69, 58, 0.16);
+    background: color-mix(in srgb, var(--mac-danger-color) 10%, transparent);
 }
 
 .quicklink-btn-secondary.hidden {
@@ -963,33 +930,41 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 .quicklink-btn-text {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-    height: auto;
-    padding: var(--space-1) var(--space-2);
+    gap: 6px;
+    height: 26px;
+    padding: 0 8px;
+    margin-left: -8px;
     background: transparent;
     border: none;
-    color: var(--color-blue);
-    font-size: var(--text-xs);
-    font-weight: var(--font-medium);
-    font-family: var(--font-system);
-    border-radius: var(--radius-sm);
+    color: var(--mac-text-secondary);
+    font-size: 12px;
+    font-weight: var(--mac-font-weight-medium);
+    font-family: var(--mac-font-family);
+    border-radius: 7px;
+    box-shadow: none;
     cursor: pointer;
     transition:
-        background-color var(--duration-fast) var(--ease-default),
-        color var(--duration-fast) var(--ease-default);
+        background-color var(--mac-transition-fast),
+        color var(--mac-transition-fast),
+        transform 90ms ease-out;
 }
 
 .quicklink-btn-text:hover {
-    background: rgba(10, 132, 255, 0.1);
-    color: #4da2ff;
+    background: var(--mac-hover-bg);
+    color: var(--mac-link-color);
 }
 
 .quicklink-btn-text:active {
-    background: rgba(10, 132, 255, 0.15);
+    transform: scale(0.98);
+}
+
+.quicklink-btn-text:focus-visible {
+    outline: none;
+    box-shadow: var(--mac-focus-ring);
 }
 
 .quicklink-btn-text:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
 }
 
@@ -1001,78 +976,45 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 
 .quicklink-form-action {
     display: flex;
-    justify-content: flex-end;
-    margin-top: calc(var(--space-1) * -1);
+    justify-content: flex-start;
 }
 
 .quicklink-form-action.hidden {
     display: none;
 }
 
-.quicklink-icon-options .quicklink-form-action {
-    flex: 0 0 auto;
-    justify-content: flex-start;
-    margin: 0;
-}
-
 /* ── Responsive ────────────────────────────────────────────── */
 
-@media (max-width: 719px) {
+@media (max-width: 520px) {
     .quicklink-dialog {
-        width: calc(100vw - 20px);
-        max-height: calc(100vh - 20px);
-        border-radius: var(--radius-xl);
+        width: calc(100vw - 24px);
+        max-height: calc(100vh - 24px);
     }
 
-    .quicklink-dialog-header,
+    .quicklink-dialog-header {
+        padding: 12px 16px;
+        flex-wrap: wrap;
+    }
+
+    .quicklink-section {
+        padding: 12px 16px;
+    }
+
+    .quicklink-section + .quicklink-section::before {
+        left: 16px;
+        right: 16px;
+    }
+
+    .quicklink-section--meta {
+        padding: 12px 16px 10px;
+    }
+
+    .quicklink-field-row--swatches {
+        padding: 10px 0 2px;
+    }
+
     .quicklink-dialog-footer {
-        padding: 0 20px;
-        height: 56px;
-    }
-
-    .quicklink-dialog-content {
-        gap: 20px;
-        padding: 20px;
-    }
-
-    .quicklink-identity-editor {
-        grid-template-columns: 56px minmax(0, 1fr);
-        align-items: start;
-        gap: 14px;
-    }
-
-    .quicklink-dialog-preview {
-        align-items: flex-start;
-        transform: none;
-    }
-
-    .quicklink-preview-icon,
-    .quicklink-preview-icon img,
-    .quicklink-preview-icon .icon-text-content {
-        width: 56px;
-        height: 56px;
-    }
-
-    .quicklink-preview-icon .preview-fallback {
-        font-size: 22px;
-    }
-
-    .quicklink-primary-fields,
-    .quicklink-appearance-row,
-    .quicklink-secondary-fields {
-        grid-template-columns: 1fr;
-    }
-
-    .quicklink-icon-mode {
-        width: 100%;
-    }
-
-    .quicklink-dialog-footer .quicklink-btn-primary {
-        min-width: 88px;
-    }
-
-    .quicklink-dialog-header-icon {
-        display: none;
+        padding: 6px 16px 14px;
     }
 }
 
@@ -1080,10 +1022,17 @@ body:has(.launchpad-overlay.active.paused) .quicklink-dialog-overlay.active {
 
 @media (prefers-reduced-motion: reduce) {
     .quicklink-dialog,
+    .quicklink-icon-mode button,
     .quicklink-btn,
+    .quicklink-btn-text,
+    .quicklink-color-swatch,
     .quicklink-color-well {
         transform: none !important;
-        transition-property: opacity, background-color, color, border-color !important;
+        transition-property: opacity, background-color, color, box-shadow !important;
+    }
+
+    .quicklink-icon-mode-indicator {
+        transition: none !important;
     }
 
     .quicklinks-container[data-position="top"] .quicklink-item,

@@ -104,97 +104,109 @@
     <div class="quicklink-dialog-overlay" id="quicklinkDialogOverlay" data-modal="true" role="dialog" aria-modal="true"
         aria-labelledby="quicklinkDialogTitle" aria-hidden="true">
         <div class="quicklink-dialog" id="quicklinkDialog">
-            <div class="quicklink-dialog-header">
-                <div class="quicklink-dialog-header-start">
-                    <div class="quicklink-dialog-header-icon" aria-hidden="true">
-                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M9.5 14.5 14.5 9.5"/>
-                            <path d="m7.25 17.75-1 1a3.536 3.536 0 0 1-5-5l3-3a3.536 3.536 0 0 1 5 0" transform="translate(3)"/>
-                            <path d="m16.75 6.25 1-1a3.536 3.536 0 0 1 5 5l-3 3a3.536 3.536 0 0 1-5 0" transform="translate(-3)"/>
-                        </svg>
-                    </div>
-                    <h3 id="quicklinkDialogTitle" data-i18n="dialogAddLink"></h3>
+            <header class="quicklink-dialog-header">
+                <h3 id="quicklinkDialogTitle" data-i18n="dialogAddLink"></h3>
+                <div class="quicklink-icon-mode" id="quicklinkIconMode" data-active-mode="auto" role="radiogroup" aria-label="Icon style">
+                    <span class="quicklink-icon-mode-indicator" aria-hidden="true"></span>
+                    <button type="button" data-mode="auto" role="radio" aria-checked="true" data-i18n="dialogIconModeAuto"></button>
+                    <button type="button" id="quicklinkIconModeCustom" data-mode="custom" role="radio" aria-checked="false" data-i18n="dialogIconModeCustom"></button>
+                    <button type="button" id="quicklinkIconModeText" data-mode="text" role="radio" aria-checked="false" data-i18n="dialogIconModeText"></button>
                 </div>
-                <button class="quicklink-dialog-close" id="quicklinkDialogClose" data-i18n="ariaClose" data-i18n-attr="aria-label" aria-label="">
-                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M18 6L6 18"/><path d="M6 6l12 12"/>
-                    </svg>
-                </button>
-            </div>
+            </header>
             <div class="quicklink-dialog-content">
-                <section class="quicklink-identity-editor">
-                    <div class="quicklink-dialog-preview">
-                        <div class="quicklink-preview-icon" id="quicklinkPreviewIcon">
-                            <span class="preview-fallback">?</span>
+                <section class="quicklink-section quicklink-section--identity">
+                    <div class="quicklink-identity-main">
+                        <div class="quicklink-preview-frame" id="quicklinkPreviewFrame">
+                            <div class="quicklink-preview-icon is-empty" id="quicklinkPreviewIcon">
+                                <span class="preview-fallback">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M9.5 14.5 14.5 9.5"/>
+                                        <path d="m7.25 17.75-1 1a3.536 3.536 0 0 1-5-5l3-3a3.536 3.536 0 0 1 5 0" transform="translate(3)"/>
+                                        <path d="m16.75 6.25 1-1a3.536 3.536 0 0 1 5 5l-3 3a3.536 3.536 0 0 1-5 0" transform="translate(-3)"/>
+                                    </svg>
+                                </span>
+                            </div>
+                        </div>
+                        <div class="quicklink-identity-fields">
+                            <div class="quicklink-identity-field quicklink-identity-field--url">
+                                <label class="quicklink-sr-only" for="quicklinkUrlInput" data-i18n="dialogUrl"></label>
+                                <div class="quicklink-field-control quicklink-field-control--url">
+                                    <input type="url" class="quicklink-text-input" id="quicklinkUrlInput" data-i18n="dialogUrlPlaceholder" placeholder="" maxlength="512" autocomplete="url" aria-describedby="quicklinkUrlError">
+                                    <p class="quicklink-url-error" id="quicklinkUrlError" role="alert" aria-live="polite"></p>
+                                </div>
+                            </div>
+                            <div class="quicklink-identity-field">
+                                <label class="quicklink-sr-only" for="quicklinkTitleInput" data-i18n="dialogTitle"></label>
+                                <div class="quicklink-field-control">
+                                    <input type="text" class="quicklink-text-input" id="quicklinkTitleInput" data-i18n="dialogTitlePlaceholder" placeholder="" maxlength="64">
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <div class="quicklink-identity-main">
-                        <div class="quicklink-primary-fields">
-                            <label class="quicklink-form-label">
-                                <span data-i18n="dialogUrl"></span>
-                                <div class="quicklink-input-shell">
-                                    <svg class="quicklink-input-leading-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                                    <input type="url" id="quicklinkUrlInput" data-i18n="dialogUrlPlaceholder" placeholder="" maxlength="512" autocomplete="url" aria-describedby="quicklinkUrlError">
-                                </div>
-                                <p class="quicklink-url-error" id="quicklinkUrlError" role="alert" aria-live="polite"></p>
-                            </label>
-                            <label class="quicklink-form-label">
-                                <span data-i18n="dialogTitle"></span>
-                                <input type="text" id="quicklinkTitleInput" data-i18n="dialogTitlePlaceholder" placeholder="" maxlength="64">
-                            </label>
+                    <div class="quicklink-mode-slot hidden" id="quicklinkModeSlot">
+                        <div class="quicklink-icon-options" data-icon-panel="auto">
+                            <div class="quicklink-form-action hidden" id="quicklinkRefreshIconRow">
+                                <button type="button" class="quicklink-btn-text" id="quicklinkRefreshIconBtn">
+                                    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-2.636-6.364"/><path d="M21 3v6h-6"/></svg>
+                                    <span id="quicklinkRefreshIconLabel" data-i18n="iconCacheRefreshBtn"></span>
+                                </button>
+                            </div>
                         </div>
-                        <div class="quicklink-appearance-row">
-                            <div class="quicklink-mode-slot">
-                                <div class="quicklink-icon-options" data-icon-panel="auto">
-                                    <p data-i18n="dialogIconAutoHint"></p>
-                                    <div class="quicklink-form-action hidden" id="quicklinkRefreshIconRow">
-                                        <button type="button" class="quicklink-btn-text" id="quicklinkRefreshIconBtn">
-                                            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-2.636-6.364"/><path d="M21 3v6h-6"/></svg>
-                                            <span id="quicklinkRefreshIconLabel" data-i18n="iconCacheRefreshBtn"></span>
-                                        </button>
-                                    </div>
+                        <div class="quicklink-icon-options hidden" data-icon-panel="custom">
+                            <div class="quicklink-field-row quicklink-field-row--mode">
+                                <label class="quicklink-field-label" for="quicklinkIconInput" data-i18n="dialogIconModeCustom"></label>
+                                <div class="quicklink-field-control">
+                                    <input class="quicklink-mode-input" type="url" id="quicklinkIconInput" data-i18n="dialogCustomIconPlaceholder" placeholder="" maxlength="512">
                                 </div>
-                                <div class="quicklink-icon-options hidden" data-icon-panel="custom">
-                                    <input class="quicklink-mode-input" type="url" id="quicklinkIconInput" data-i18n="dialogCustomIconPlaceholder" placeholder="" maxlength="512" aria-labelledby="quicklinkIconModeCustom">
+                            </div>
+                        </div>
+                        <div class="quicklink-icon-options hidden" data-icon-panel="text">
+                            <div class="quicklink-field-row quicklink-field-row--mode">
+                                <label class="quicklink-field-label" for="quicklinkIconTextInput" data-i18n="dialogIconModeText"></label>
+                                <div class="quicklink-field-control">
+                                    <input class="quicklink-mode-input" type="text" id="quicklinkIconTextInput" maxlength="8" autocomplete="off" data-i18n="dialogIconText" placeholder="">
                                 </div>
-                                <div class="quicklink-icon-options hidden" data-icon-panel="text">
-                                    <input class="quicklink-mode-input" type="text" id="quicklinkIconTextInput" maxlength="8" autocomplete="off" data-i18n="dialogIconText" placeholder="" aria-labelledby="quicklinkIconModeText">
-                                    <button class="quicklink-color-well" type="button" id="quicklinkColorWell" data-i18n="dialogIconCustomColor" data-i18n-attr="aria-label" aria-label="">
+                            </div>
+                            <div class="quicklink-field-row quicklink-field-row--swatches">
+                                <div class="quicklink-color-swatches" id="quicklinkColorSwatches" role="radiogroup" data-i18n="dialogIconCustomColor" data-i18n-attr="aria-label" aria-label="">
+                                    <button class="quicklink-color-well" type="button" id="quicklinkColorWell" role="radio" aria-checked="false" data-i18n="dialogIconCustomColor" data-i18n-attr="aria-label" aria-label="">
                                         <span class="quicklink-color-well-swatch" aria-hidden="true"></span>
                                     </button>
-                                    <input class="quicklink-native-color-input" type="color" id="quicklinkCustomColorInput" value="#475569" tabindex="-1" aria-hidden="true">
+                                    <input class="quicklink-native-color-input" type="color" id="quicklinkCustomColorInput" value="#1d4ed8" tabindex="-1" aria-hidden="true">
                                 </div>
-                            </div>
-                            <div class="quicklink-icon-mode" id="quicklinkIconMode" role="radiogroup" aria-label="Icon style">
-                                <button type="button" data-mode="auto" role="radio" aria-checked="true" data-i18n="dialogIconModeAuto"></button>
-                                <button type="button" id="quicklinkIconModeCustom" data-mode="custom" role="radio" aria-checked="false" data-i18n="dialogIconModeCustom"></button>
-                                <button type="button" id="quicklinkIconModeText" data-mode="text" role="radio" aria-checked="false" data-i18n="dialogIconModeText"></button>
                             </div>
                         </div>
                     </div>
                 </section>
-                <section class="quicklink-secondary-fields">
-                    <label class="quicklink-form-label">
-                        <span><span data-i18n="dialogTags"></span> <small>(<span data-i18n="dialogOptional"></span>)</small></span>
-                        <div class="quicklink-tags-wrapper">
-                            <div class="quicklink-tags-container" id="quicklinkTagsContainer"></div>
-                            <input type="text" id="quicklinkTagsInput" data-i18n="dialogTagsPlaceholder" placeholder="" maxlength="10" autocomplete="off">
-                            <div class="quicklink-tags-suggestions" id="quicklinkTagsSuggestions"></div>
+
+                <section class="quicklink-section quicklink-section--meta">
+                    <div class="quicklink-field-row quicklink-field-row--tags">
+                        <label class="quicklink-field-label" for="quicklinkTagsInput" data-i18n="dialogTags"></label>
+                        <div class="quicklink-field-control">
+                            <div class="quicklink-tags-wrapper">
+                                <div class="quicklink-tags-container" id="quicklinkTagsContainer"></div>
+                                <input type="text" id="quicklinkTagsInput" data-i18n="dialogTagsPlaceholder" placeholder="" maxlength="10" autocomplete="off">
+                                <div class="quicklink-tags-suggestions" id="quicklinkTagsSuggestions"></div>
+                            </div>
                         </div>
-                    </label>
-                    <label class="quicklink-form-option" for="quicklinkDockCheckbox">
-                        <input type="checkbox" id="quicklinkDockCheckbox">
-                        <span data-i18n="dialogShowInDock"></span>
-                    </label>
+                    </div>
+                    <div class="quicklink-field-row quicklink-field-row--toggle">
+                        <label class="quicklink-field-label quicklink-field-label--wide" for="quicklinkDockCheckbox" data-i18n="dialogShowInDock"></label>
+                        <span class="mac-toggle quicklink-dock-toggle">
+                            <input type="checkbox" class="mac-toggle-input" id="quicklinkDockCheckbox">
+                            <span class="mac-toggle-track"></span>
+                            <span class="mac-toggle-thumb"></span>
+                        </span>
+                    </div>
                 </section>
             </div>
-            <div class="quicklink-dialog-footer">
-                <button class="quicklink-btn quicklink-btn-secondary hidden" id="quicklinkDeleteBtn" data-i18n="dialogDelete"></button>
+            <footer class="quicklink-dialog-footer">
+                <button type="button" class="quicklink-btn quicklink-btn-secondary hidden" id="quicklinkDeleteBtn" data-i18n="dialogDelete"></button>
                 <div class="quicklink-dialog-footer-end">
-                    <button class="quicklink-btn quicklink-btn-cancel" id="quicklinkCancelBtn" data-i18n="cancel"></button>
-                    <button class="quicklink-btn quicklink-btn-primary" id="quicklinkSaveBtn" data-i18n="dialogSave"></button>
+                    <button type="button" class="quicklink-btn quicklink-btn-cancel" id="quicklinkCancelBtn" data-i18n="cancel"></button>
+                    <button type="button" class="quicklink-btn quicklink-btn-primary" id="quicklinkSaveBtn" data-i18n="dialogSave"></button>
                 </div>
-            </div>
+            </footer>
         </div>
     </div>
     <div class="quicklink-context-menu" id="quicklinkContextMenu" data-modal="true" role="menu" aria-label=""

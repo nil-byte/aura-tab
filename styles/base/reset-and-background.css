@@ -1,12 +1,10 @@
-.engine-switcher-overlay,
-.quicklink-dialog-overlay {
+.engine-switcher-overlay {
     position: relative;
     overflow: hidden;
     isolation: isolate;
 }
 
-.engine-switcher-overlay::before,
-.quicklink-dialog-overlay::before {
+.engine-switcher-overlay::before {
     content: '';
     position: absolute;
     inset: calc(-1 * var(--ct-glass-overflow));
@@ -22,8 +20,7 @@
     z-index: -2;
 }
 
-.engine-switcher-overlay::after,
-.quicklink-dialog-overlay::after {
+.engine-switcher-overlay::after {
     content: '';
     position: absolute;
     inset: 0;

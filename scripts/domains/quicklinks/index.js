@@ -51,7 +51,7 @@ class QuickLinksApp extends DisposableComponent {
             source: null, // 'launchpad' | 'dock' | null
             tags: [],
             iconMode: 'auto',
-            iconColor: 'slate'
+            iconColor: 'blue'
         };
 
         this._debouncedPreview = createDebounce(() => this._updatePreviewIcon(), 500);
@@ -82,7 +82,6 @@ class QuickLinksApp extends DisposableComponent {
 
         this.refs = {
             dialogOverlay: byId('quicklinkDialogOverlay'),
-            dialogClose: byId('quicklinkDialogClose'),
             cancelBtn: byId('quicklinkCancelBtn'),
             saveBtn: byId('quicklinkSaveBtn'),
             deleteBtn: byId('quicklinkDeleteBtn'),
@@ -93,6 +92,8 @@ class QuickLinksApp extends DisposableComponent {
             iconInput: byId('quicklinkIconInput'),
             iconTextInput: byId('quicklinkIconTextInput'),
             iconMode: byId('quicklinkIconMode'),
+            modeSlot: byId('quicklinkModeSlot'),
+            colorSwatches: byId('quicklinkColorSwatches'),
             colorWell: byId('quicklinkColorWell'),
             customColorInput: byId('quicklinkCustomColorInput'),
             dockCheckbox: byId('quicklinkDockCheckbox'),
@@ -109,14 +110,32 @@ class QuickLinksApp extends DisposableComponent {
         };
 
         this.dialogOverlay = this.refs.dialogOverlay;
+        this._renderColorSwatches();
+    }
+
+    _renderColorSwatches() {
+        const container = this.refs.colorSwatches;
+        const colorWell = this.refs.colorWell;
+        if (!container || !colorWell) return;
+        if (container.querySelector('.quicklink-color-swatch')) return;
+
+        const frag = document.createDocumentFragment();
+        for (const [key, hex] of Object.entries(ICON_PALETTE)) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'quicklink-color-swatch';
+            btn.dataset.colorKey = key;
+            btn.setAttribute('role', 'radio');
+            btn.setAttribute('aria-checked', 'false');
+            btn.setAttribute('aria-label', key);
+            btn.style.setProperty('--swatch-color', hex);
+            frag.appendChild(btn);
+        }
+        container.insertBefore(frag, colorWell);
     }
 
     _bindDialogEvents() {
         if (!this.dialogOverlay) return;
-
-        if (this.refs.dialogClose) {
-            this._events.add(this.refs.dialogClose, 'click', () => this.closeDialog());
-        }
 
         if (this.refs.cancelBtn) {
             this._events.add(this.refs.cancelBtn, 'click', () => this.closeDialog());
@@ -150,13 +169,32 @@ class QuickLinksApp extends DisposableComponent {
             this._events.add(iconInput, 'blur', () => this._updatePreviewIcon());
             this._events.add(iconInput, 'input', () => this._debouncedPreview.call());
         }
+        const titleInput = this.refs.titleInput;
+        if (titleInput) {
+            this._events.add(titleInput, 'input', () => {
+                if (this.editState.iconMode === 'text') {
+                    this._updatePreviewIcon();
+                } else {
+                    this._debouncedPreview.call();
+                }
+            });
+        }
         this._events.add(this.refs.iconMode, 'click', (event) => {
             const button = event.target.closest('[data-mode]');
             if (button) this._setIconMode(button.dataset.mode);
         });
         this._events.add(this.refs.iconTextInput, 'input', () => this._updatePreviewIcon());
+        if (this.refs.colorSwatches) {
+            this._events.add(this.refs.colorSwatches, 'click', (event) => {
+                const swatch = event.target.closest('.quicklink-color-swatch[data-color-key]');
+                if (!swatch) return;
+                this.editState.iconColor = swatch.dataset.colorKey;
+                this._syncColorWell();
+                this._updatePreviewIcon();
+            });
+        }
         this._events.add(this.refs.colorWell, 'click', () => {
-            const color = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.slate;
+            const color = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.blue;
             if (this.refs.customColorInput) this.refs.customColorInput.value = color;
             this.refs.customColorInput?.click();
         });
@@ -172,8 +210,7 @@ class QuickLinksApp extends DisposableComponent {
             this._events.add(document, 'click', (e) => this._handleClickOutsideTags(e));
         }
 
-        const titleInput = this.refs.titleInput;
-        [titleInput, urlInput, iconInput].forEach((input) => {
+        [titleInput, urlInput, iconInput, this.refs.iconTextInput].forEach((input) => {
             if (!input) return;
             this._events.add(input, 'keypress', (e) => {
                 if (e.key === 'Enter') {
@@ -209,8 +246,8 @@ class QuickLinksApp extends DisposableComponent {
         this.editState.source = source;
         const appearance = !link?.icon ? normalizeIconAppearance(link?.iconAppearance) : null;
         this.editState.iconMode = resolveIconMode(link || {});
-        this.editState.iconColor = appearance?.color || 'slate';
-        const customColor = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.slate;
+        this.editState.iconColor = appearance?.color || 'blue';
+        const customColor = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.blue;
         if (this.refs.customColorInput) this.refs.customColorInput.value = customColor;
 
         const rawTags = link && Array.isArray(link.tags) ? link.tags : [];
@@ -274,7 +311,8 @@ class QuickLinksApp extends DisposableComponent {
         );
         modalLayer.bringToFront(MODAL_ID);
 
-        this._timers.setTimeout('focusTitle', () => titleInput?.focus(), 100);
+        const focusTarget = this.editState.isEditing ? titleInput : urlInput;
+        this._timers.setTimeout('focusTitle', () => focusTarget?.focus(), 100);
     }
 
     closeDialog() {
@@ -308,7 +346,7 @@ class QuickLinksApp extends DisposableComponent {
         this.editState.source = null;
         this.editState.tags = [];
         this.editState.iconMode = 'auto';
-        this.editState.iconColor = 'slate';
+        this.editState.iconColor = 'blue';
 
         if (wasFromLaunchpad) {
             launchpad.resumeFromPaused();
@@ -503,16 +541,22 @@ class QuickLinksApp extends DisposableComponent {
         }
 
         previewIcon.replaceChildren();
+        previewIcon.classList.remove('is-empty');
 
         if (this.editState.iconMode === 'text') {
+            const typedText = truncateIconText(this.refs.iconTextInput?.value, 2);
+            const inferredText = title || url ? this._getInitial(title || url) : '';
+            const isPlaceholder = !typedText && !inferredText;
             const appearance = {
                 mode: 'text',
-                text:
-                    truncateIconText(this.refs.iconTextInput?.value, 2) ||
-                    this._getInitial(title || url || '?'),
+                text: typedText || inferredText || 'Aa',
                 color: this.editState.iconColor
             };
-            previewIcon.appendChild(createTextIconContent({ title, url }, 'preview', appearance));
+            const node = createTextIconContent({ title, url }, 'preview', appearance);
+            if (isPlaceholder) {
+                node.classList.add('is-placeholder');
+            }
+            previewIcon.appendChild(node);
             return;
         }
 
@@ -561,25 +605,53 @@ class QuickLinksApp extends DisposableComponent {
 
         const fallback = document.createElement('span');
         fallback.className = 'preview-fallback';
-        fallback.textContent = this._getInitial(title || '?');
+        if (title || url) {
+            fallback.textContent = this._getInitial(title || url || '?');
+        } else {
+            previewIcon.classList.add('is-empty');
+            fallback.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 14.5 14.5 9.5"/><path d="m7.25 17.75-1 1a3.536 3.536 0 0 1-5-5l3-3a3.536 3.536 0 0 1 5 0" transform="translate(3)"/><path d="m16.75 6.25 1-1a3.536 3.536 0 0 1 5 5l-3 3a3.536 3.536 0 0 1-5 0" transform="translate(-3)"/></svg>`;
+        }
         previewIcon.appendChild(fallback);
+    }
+
+    _syncModeSlotVisibility() {
+        if (!this.refs.modeSlot) return;
+        const hideAutoSlot = this.editState.iconMode === 'auto' && !this.editState.isEditing;
+        this.refs.modeSlot.classList.toggle('hidden', hideAutoSlot);
     }
 
     _setIconMode(mode, updatePreview = true) {
         if (!['auto', 'custom', 'text'].includes(mode)) mode = 'auto';
         this.editState.iconMode = mode;
+        if (this.refs.iconMode) {
+            this.refs.iconMode.dataset.activeMode = mode;
+        }
         for (const button of this.refs.iconMode?.querySelectorAll('[data-mode]') || []) {
             button.setAttribute('aria-checked', String(button.dataset.mode === mode));
         }
         for (const panel of this.dialogOverlay?.querySelectorAll('[data-icon-panel]') || []) {
             panel.classList.toggle('hidden', panel.dataset.iconPanel !== mode);
         }
+        this._syncModeSlotVisibility();
         if (updatePreview) this._updatePreviewIcon();
     }
 
     _syncColorWell() {
-        const color = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.slate;
+        const isPreset = Object.prototype.hasOwnProperty.call(
+            ICON_PALETTE,
+            this.editState.iconColor
+        );
+        const color = resolveIconColor(this.editState.iconColor) || ICON_PALETTE.blue;
         this.refs.colorWell?.style.setProperty('--quicklink-color', color);
+        this.refs.colorWell?.classList.toggle('is-selected', !isPreset);
+        this.refs.colorWell?.setAttribute('aria-checked', String(!isPreset));
+        for (const swatch of this.refs.colorSwatches?.querySelectorAll(
+            '.quicklink-color-swatch[data-color-key]'
+        ) || []) {
+            const selected = isPreset && swatch.dataset.colorKey === this.editState.iconColor;
+            swatch.classList.toggle('is-selected', selected);
+            swatch.setAttribute('aria-checked', String(selected));
+        }
         if (this.refs.customColorInput) this.refs.customColorInput.value = color;
     }
 
