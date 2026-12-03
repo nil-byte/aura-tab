@@ -582,6 +582,16 @@ export class ImmersiveViewer {
             counterEl.textContent = `${this._currentImageIndex + 1} / ${this._currentImageList.length}`;
         }
 
+        const topbarMetaEl = this._host._window?.querySelector('#immersiveTopbarMeta');
+        if (topbarMetaEl) {
+            const detail = this._currentDetailItem;
+            topbarMetaEl.textContent = detail?.username
+                ? `@${detail.username}`
+                : detail?.provider
+                  ? String(detail.provider)
+                  : '';
+        }
+
         this._updateNavButtons();
         this._updateFavoriteButton();
         this._renderInfoPanel();
@@ -742,11 +752,17 @@ export class ImmersiveViewer {
     }
 
     _resetToolbarTimer() {
+        if (this._isInfoPanelVisible) {
+            this._host._timers.clearTimeout('photos.toolbarHide');
+            const viewer = this._host._window?.querySelector('#photosImmersiveViewer');
+            viewer?.classList.remove('toolbar-hidden');
+            return;
+        }
         this._host._timers.setTimeout(
             'photos.toolbarHide',
             () => {
                 const viewer = this._host._window?.querySelector('#photosImmersiveViewer');
-                if (viewer?.classList.contains('is-visible')) {
+                if (viewer?.classList.contains('is-visible') && !this._isInfoPanelVisible) {
                     viewer.classList.add('toolbar-hidden');
                 }
             },
@@ -853,7 +869,7 @@ export class ImmersiveViewer {
         }
 
         if (!infoPanel.firstChild) {
-            addRow('Name', item.name || 'Wallpaper');
+            addRow(t('photosDetailName'), item.name || 'Wallpaper');
         }
     }
 

@@ -1,29 +1,179 @@
 .photos-window {
-    max-width: min(1400px, 95vw);
-    max-height: min(900px, 90vh);
-    min-width: 600px;
-    min-height: 400px;
+    --mac-window-width: 960px;
+    --mac-window-height: 680px;
+    --mac-window-min-width: 600px;
+    --mac-window-min-height: 400px;
+    --mac-window-max-width: min(1400px, 95vw);
+    --mac-window-max-height: min(900px, 90vh);
 }
 
 .photos-window.is-expanded {
-    width: 95vw;
+    width: min(1400px, 95vw);
     max-width: 1400px;
-    height: 90vh;
+    height: min(900px, 90vh);
     max-height: 900px;
 }
 
-/* Title bar z-index override - ensure draggable above immersive viewer */
+/* Keep Gallery titlebar below .photos-content (z: 30) so toolbar controls remain clickable;
+   raise traffic-light strip when Immersive Viewer (z: 50) is active. */
 .photos-titlebar {
-    z-index: var(--z-window-controls);
+    z-index: 20;
 }
 
-/* Header actions */
-.photos-content-header {
+.photos-window:has(.photos-immersive-viewer.is-visible) .photos-titlebar {
+    z-index: var(--z-window-controls);
+    width: 84px;
+    right: auto;
+}
+
+/* ── Sidebar Colorful Semantic Icons & Storage Footer ─────────────────── */
+
+.photos-sidebar-menu {
+    padding-bottom: 8px;
+}
+
+.mac-menu-item-icon--all svg {
+    color: var(--mac-accent-color);
+}
+
+.mac-menu-item-icon--favorites svg {
+    color: var(--color-pink);
+}
+
+.mac-menu-item-icon--local svg {
+    color: #30b0c7;
+}
+
+.mac-menu-item-icon--unsplash svg {
+    color: var(--mac-text-primary);
+}
+
+.mac-menu-item-icon--pixabay svg {
+    color: #26b857;
+}
+
+.mac-menu-item-icon--pexels svg {
+    color: #05a081;
+}
+
+.mac-menu-item-icon--bing {
+    width: 20px;
+    height: 20px;
+}
+
+.mac-menu-item-icon--bing svg {
+    width: 14px;
+    height: 14px;
+    color: var(--mac-accent-color);
+}
+
+.photos-window[data-window-active="false"] .photos-sidebar-menu .mac-menu-item-icon {
+    filter: saturate(0.25);
+    opacity: 0.72;
+}
+
+.mac-menu-item.active .mac-menu-item-icon--all svg,
+.mac-menu-item.active .mac-menu-item-icon--favorites svg,
+.mac-menu-item.active .mac-menu-item-icon--local svg,
+.mac-menu-item.active .mac-menu-item-icon--pixabay svg,
+.mac-menu-item.active .mac-menu-item-icon--pexels svg,
+.mac-menu-item.active .mac-menu-item-icon--bing svg {
+    filter: saturate(1.08);
+}
+
+.photos-storage-stats {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--mac-titlebar-height) var(--space-7) var(--space-3);
-    gap: var(--space-3);
+    gap: 8px;
+    padding: 9px 18px 10px 18px;
+    margin: 0;
+    border-top: 1px solid var(--mac-divider-color);
+    color: var(--mac-text-secondary);
+    flex-shrink: 0;
+}
+
+.photos-storage-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.photos-storage-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    color: var(--mac-text-tertiary);
+    flex-shrink: 0;
+}
+
+.photos-storage-icon svg {
+    width: 13px;
+    height: 13px;
+}
+
+.photos-storage-title {
+    font-size: 11.5px;
+    font-weight: var(--mac-font-weight-medium);
+    color: var(--mac-text-secondary);
+}
+
+.photos-storage-used {
+    font-size: 11.5px;
+    line-height: 1;
+    font-weight: var(--mac-font-weight-medium);
+    color: var(--mac-text-tertiary);
+    font-variant-numeric: tabular-nums;
+}
+
+.photos-storage-clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-right: -5px;
+    border: 0;
+    background: transparent;
+    color: var(--mac-text-secondary);
+    border-radius: 6px;
+    cursor: pointer;
+    transition:
+        transform 100ms ease-out,
+        background-color var(--mac-transition-fast),
+        color var(--mac-transition-fast);
+}
+
+.photos-storage-clear:hover {
+    background: var(--mac-hover-bg);
+    color: var(--color-red);
+}
+
+.photos-storage-clear:active {
+    transform: scale(0.94);
+}
+
+.photos-storage-clear:focus-visible {
+    outline: 2px solid var(--mac-accent-color);
+    outline-offset: 1px;
+}
+
+.photos-storage-clear svg {
+    width: 13px;
+    height: 13px;
+}
+
+/* ── Content & Unified Liquid Glass Toolbar ───────────────────────────── */
+
+.photos-content {
+    z-index: 30;
+}
+
+.photos-content-header {
+    padding: 0 20px;
 }
 
 .photos-content-header .photos-content-title {
@@ -33,59 +183,136 @@
 .photos-header-actions {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: 10px;
     flex-shrink: 0;
+    pointer-events: auto;
+}
+
+.photos-density-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--mac-text-tertiary);
+}
+
+.photos-density-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.photos-density-icon svg {
+    width: 11px;
+    height: 11px;
+}
+
+.photos-density-slider {
+    appearance: none;
+    width: 64px;
+    height: 16px;
+    background: transparent;
+    cursor: pointer;
+    margin: 0;
+}
+
+.photos-density-slider::-webkit-slider-runnable-track {
+    height: 2.5px;
+    border-radius: 999px;
+    background: var(--mac-slider-track-bg);
+}
+
+.photos-density-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--mac-slider-thumb-bg);
+    border: none;
+    box-shadow:
+        0 0 0 0.5px rgb(0 0 0 / 0.14),
+        0 1px 2px rgb(0 0 0 / 0.22);
+    margin-top: -4.25px;
+    cursor: grab;
+    transition: transform 100ms ease-out;
+}
+
+[data-theme="dark"] .photos-density-slider::-webkit-slider-thumb {
+    box-shadow:
+        0 0 0 0.5px rgb(255 255 255 / 0.14),
+        0 1px 2.5px rgb(0 0 0 / 0.45);
+}
+
+.photos-density-slider::-webkit-slider-thumb:active {
+    cursor: grabbing;
+    transform: scale(0.92);
+}
+
+.photos-density-slider:focus-visible::-webkit-slider-thumb {
+    box-shadow: var(--mac-focus-ring);
 }
 
 .photos-header-btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--mac-menu-item-radius);
-    border: 1px solid var(--mac-border-color);
-    background: var(--mac-item-hover);
-    color: var(--mac-text-secondary);
+    gap: 6px;
+    height: var(--mac-control-height, 26px);
+    padding: 0 11px;
+    border-radius: var(--mac-radius-control, 7px);
+    border: none;
+    background: var(--mac-select-bg);
+    box-shadow: inset 0 0 0 0.5px var(--mac-control-border);
+    color: var(--mac-text-primary);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: var(--mac-font-weight-medium);
     cursor: pointer;
     transition:
         background-color var(--mac-transition-fast),
-        transform var(--mac-transition-fast),
-        color var(--mac-transition-fast);
+        transform 100ms ease-out;
 }
 
 .photos-header-btn:active {
-    transform: scale(var(--scale-press));
+    transform: scale(0.97);
 }
 
 .photos-header-btn:hover {
-    background: var(--mac-item-hover);
-    color: var(--mac-text-primary);
+    background: var(--mac-control-hover-bg);
+}
+
+.photos-header-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--mac-focus-ring);
 }
 
 .photos-header-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 13.5px;
+    height: 13.5px;
 }
 
+/* ── Gallery Grid & Cards ─────────────────────────────────────────────── */
+
 .photos-content-body {
-    /*
-      Use block flow for the scroll viewport to avoid flex-item shrink rounding
-      that can make the last grid row unreachable at max scroll.
-    */
     display: block;
     box-sizing: border-box;
-    --photos-scroll-bottom-safe-gap: calc(var(--space-2) + 6px);
-    padding-bottom: var(--photos-scroll-bottom-safe-gap);
+    --photos-scroll-bottom-safe-gap: 20px;
+    padding: calc(var(--mac-titlebar-height) + 4px) 20px var(--photos-scroll-bottom-safe-gap);
+    scroll-padding-top: calc(var(--mac-titlebar-height) + 4px);
     scroll-padding-bottom: var(--photos-scroll-bottom-safe-gap);
 }
 
 .photos-gallery {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--photos-card-min-width, 196px), 1fr));
     grid-auto-rows: min-content;
     align-content: start;
-    gap: var(--space-4);
+    gap: 12px;
     width: 100%;
     flex: 0 0 auto;
     min-height: 100%;
@@ -95,41 +322,53 @@
 
 .photos-card {
     position: relative;
-    border-radius: var(--radius-md);
+    border-radius: 8px;
     overflow: hidden;
     cursor: pointer;
-    background: var(--mac-item-hover);
-    transition: transform var(--duration-fast) var(--ease-out-strong);
-    /* Prevent Grid layout from stretching card height */
+    background: var(--mac-hover-bg);
+    box-shadow: inset 0 0 0 0.5px var(--mac-card-border);
+    transition:
+        box-shadow var(--mac-transition-fast),
+        transform 110ms ease-out;
     height: fit-content;
 }
 
 .photos-card:active {
-    transform: scale(var(--scale-press));
+    transform: scale(0.985);
 }
 
-.photos-card:hover {
-    transform: scale(1.03);
+.photos-card.is-current-wallpaper {
+    box-shadow:
+        0 0 0 1.5px var(--mac-content-bg),
+        0 0 0 3.5px var(--mac-accent-color);
 }
 
-.photos-card.is-loaded:hover .photos-card-img {
-    transform: scale(1.05);
-}
-
-.photos-card:hover .photos-card-img {
-    transform: scale(1.05);
-}
-
-.photos-card:hover .photos-card-overlay {
-    opacity: 1;
+.photos-window[data-window-active="false"] .photos-card.is-current-wallpaper {
+    box-shadow:
+        0 0 0 1.5px var(--mac-content-bg),
+        0 0 0 3.5px var(--mac-text-tertiary);
 }
 
 .photos-card-image {
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 10;
-    background: var(--mac-item-hover);
+    background: var(--mac-hover-bg);
     overflow: hidden;
+}
+
+.photos-card-image::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+    z-index: 1;
+}
+
+[data-theme="dark"] .photos-card-image::after {
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.09);
 }
 
 .photos-card-img {
@@ -141,42 +380,56 @@
     object-fit: cover;
     object-position: center;
     opacity: 0;
-    transform: scale(1.02);
+    transform: scale(1.01);
     transition:
-        opacity var(--duration-slow) var(--ease-out-strong),
-        transform var(--duration-slow) var(--ease-out-strong);
+        opacity var(--duration-normal) var(--ease-out-strong),
+        transform 280ms var(--ease-out-strong);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .photos-card.is-loaded:hover .photos-card-img {
+        transform: scale(1.028);
+    }
+
+    .photos-card:hover .photos-card-overlay {
+        opacity: 1;
+    }
+
+    .photos-card:hover .photos-card-btn {
+        opacity: 1;
+    }
+}
+
+.photos-card:focus-within .photos-card-overlay,
+.photos-card:focus-within .photos-card-btn {
+    opacity: 1;
 }
 
 .photos-card-skeleton {
     position: absolute;
     inset: 0;
-    background: linear-gradient(110deg,
-            var(--mac-item-hover) 0%,
-            var(--mac-item-hover) 40%,
-            var(--surface-glass) 50%,
-            var(--mac-item-hover) 60%,
-            var(--mac-item-hover) 100%);
-    background-size: 200% 100%;
-    animation: photos-skeleton-pulse 1.5s ease-in-out infinite;
+    background: var(--mac-active-bg);
+    animation: photos-skeleton-pulse 1.4s ease-in-out infinite;
     border-radius: inherit;
     z-index: 1;
     pointer-events: none;
 }
 
 @keyframes photos-skeleton-pulse {
-    0% {
-        background-position: 200% 0;
+    0%,
+    100% {
+        opacity: 0.45;
     }
 
-    100% {
-        background-position: -200% 0;
+    50% {
+        opacity: 0.9;
     }
 }
 
-/* Hide skeleton screen after image loads */
 .photos-card.is-loaded .photos-card-skeleton {
     opacity: 0;
-    transition: opacity 0.3s ease-out;
+    visibility: hidden;
+    animation: none;
     pointer-events: none;
 }
 
@@ -190,75 +443,125 @@
     transform: scale(1);
 }
 
-/* Card Overlay */
+/* Card Bottom Overlay & Quick Apply */
 .photos-card-overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(to top,
-            rgba(0, 0, 0, 0.6) 0%,
-            transparent 50%);
+    z-index: 2;
+    background: linear-gradient(
+        to top,
+        rgba(0, 0, 0, 0.42) 0%,
+        rgba(0, 0, 0, 0.08) 38%,
+        transparent 58%
+    );
     opacity: 0;
-    transition: opacity 0.2s ease;
+    transition: opacity 160ms ease-out;
     display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    padding: var(--space-3);
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 9px;
+    pointer-events: none;
 }
 
 .photos-card-author {
-    font-size: var(--mac-font-size-xs);
-    color: rgba(255, 255, 255, 0.9);
-    margin-bottom: var(--space-2);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    flex: 1;
+    min-width: 0;
+    font-size: 11.5px;
+    font-weight: var(--mac-font-weight-medium);
+    color: rgba(255, 255, 255, 0.92);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
+.photos-card-apply {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin-left: auto;
+    border-radius: 999px;
+    border: 0.5px solid rgba(255, 255, 255, 0.18);
+    background: rgb(20 20 24 / 0.78);
+    color: #ffffff;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+        background-color 140ms ease,
+        transform 100ms ease-out;
+}
+
+.photos-card-apply:hover {
+    background: var(--mac-accent-color);
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.photos-card-apply:active {
+    transform: scale(0.92);
+}
+
+.photos-card-apply:focus-visible {
+    outline: 2px solid var(--mac-accent-color);
+    outline-offset: 2px;
+}
+
+.photos-card-apply svg {
+    width: 13px;
+    height: 13px;
+}
+
+/* Favorite / Local Corner Badge Button (Option A: shown only on hover/focus) */
 .photos-card-btn {
-    width: 32px;
-    height: 32px;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 3;
+    width: 26px;
+    height: 26px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: none;
-    background: transparent;
-    backdrop-filter: none;
-    color: white;
-    border-radius: var(--mac-menu-item-radius);
+    border: 0.5px solid rgba(255, 255, 255, 0.18);
+    background: rgb(20 20 24 / 0.70);
+    color: rgba(255, 255, 255, 0.92);
+    border-radius: 999px;
     cursor: pointer;
+    opacity: 0;
     transition:
+        opacity 150ms ease,
         background-color var(--mac-transition-fast),
-        transform var(--mac-transition-fast);
+        transform 100ms ease-out;
 }
 
 .photos-card-btn:hover {
-    background: transparent;
-    transform: scale(1.1);
+    background: rgba(20, 20, 24, 0.78);
 }
 
-.photos-card-btn--favorite:hover {
-    background: transparent;
+.photos-card-btn:active {
+    transform: scale(0.92);
 }
 
-.photos-card-btn--local.is-active {
-    color: var(--color-blue);
+.photos-card-btn:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--mac-accent-color);
+    outline-offset: 2px;
 }
 
-/* Favorite Badge */
-.photos-card-badge {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    z-index: 2;
+.photos-card-btn svg {
+    width: 14px;
+    height: 14px;
 }
 
-.photos-card-badge--heart {
+.photos-card-badge--heart.is-active {
     color: var(--color-pink);
-    /* Drop shadow for better visibility on varied backgrounds since we removed the dark plate */
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
 }
 
-.photos-card-badge--local {
-    color: var(--color-white);
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+.photos-card-badge--local.is-active {
+    color: #64d2ff;
 }
 
 .photos-loading {
@@ -269,10 +572,10 @@
 }
 
 .photos-loading-spinner {
-    width: 32px;
-    height: 32px;
-    border: 3px solid var(--mac-border-color);
-    border-top-color: var(--color-blue);
+    width: 28px;
+    height: 28px;
+    border: 2.5px solid var(--mac-border-color);
+    border-top-color: var(--mac-accent-color);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
 }
@@ -290,58 +593,64 @@
     color: var(--mac-text-tertiary);
     pointer-events: none;
     user-select: none;
+    padding: 0 24px;
 }
 
 .photos-empty-icon {
-    width: 96px;
-    height: 96px;
+    width: 56px;
+    height: 56px;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: var(--space-4);
-    opacity: 0.4;
+    margin-bottom: 12px;
+    border-radius: calc(56px * var(--ql-radius-ratio, 0.225));
+    mask-image: var(--ql-squircle-mask);
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+    background: var(--mac-card-bg);
+    box-shadow: inset 0 0 0 0.5px var(--mac-card-border);
 }
 
 .photos-empty-icon svg {
-    width: 64px;
-    height: 64px;
-    stroke: var(--mac-text-tertiary);
+    width: 24px;
+    height: 24px;
+    color: var(--mac-text-tertiary);
 }
 
 .photos-empty-title {
-    font-size: var(--mac-font-size-base);
-    font-weight: var(--mac-font-weight-medium);
+    font-size: 14px;
+    font-weight: var(--mac-font-weight-semibold);
     color: var(--mac-text-secondary);
-    margin-bottom: var(--space-1);
+    margin-bottom: 4px;
 }
 
 .photos-empty-hint {
-    font-size: var(--mac-font-size-sm);
+    font-size: 12px;
     color: var(--mac-text-tertiary);
     max-width: 280px;
-    line-height: 1.4;
+    line-height: 1.5;
 }
 
 .photos-resize-handle {
     position: absolute;
     background: transparent;
     z-index: var(--z-window-controls);
-    /* Higher than immersive viewer, ensure interactable */
 }
 
 .photos-resize-handle--e {
-    top: 0;
+    top: 12px;
     right: 0;
-    width: 8px;
-    height: 100%;
+    width: 7px;
+    height: calc(100% - 24px);
     cursor: ew-resize;
 }
 
 .photos-resize-handle--s {
     bottom: 0;
-    left: 0;
-    width: 100%;
-    height: 8px;
+    left: 12px;
+    width: calc(100% - 24px);
+    height: 7px;
     cursor: ns-resize;
 }
 
@@ -355,28 +664,33 @@
 
 @media (max-width: 768px) {
     .photos-gallery {
-        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-        gap: var(--space-3);
+        grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+        gap: 10px;
+    }
+
+    .photos-density-control {
+        display: none;
     }
 }
 
-/* Photos Immersive Viewer */
+/* ── Photos Immersive Viewer (macOS 27 Liquid Glass) ──────────────────── */
+
 .photos-immersive-viewer {
-    --viewer-toolbar-bg: rgba(0, 0, 0, 0.65);
-    --viewer-toolbar-blur: blur(var(--blur-md)) saturate(var(--glass-saturate));
-    --viewer-toolbar-radius: 14px;
+    --viewer-toolbar-bg: rgb(32 34 38 / 0.78);
+    --viewer-toolbar-blur: blur(18px) saturate(160%);
+    --viewer-toolbar-radius: 999px;
     --viewer-toolbar-shadow:
-        0 4px 24px rgba(0, 0, 0, 0.4),
-        inset 0 0 0 0.5px var(--border-default);
-    --viewer-action-size: 40px;
-    --viewer-action-radius: 10px;
-    --viewer-action-hover-bg: var(--overlay-highlight);
-    --viewer-action-active-bg: rgba(255, 255, 255, 0.25);
-    --viewer-transition-show: 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        0 16px 40px rgb(0 0 0 / 0.48),
+        inset 0 0.5px 0 rgb(255 255 255 / 0.24),
+        inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
+    --viewer-action-size: 34px;
+    --viewer-action-radius: 999px;
+    --viewer-action-hover-bg: rgb(255 255 255 / 0.13);
+    --viewer-action-active-bg: rgb(255 255 255 / 0.22);
+    --viewer-transition-show: 240ms cubic-bezier(0.16, 1, 0.3, 1);
     position: absolute;
     inset: 0;
     z-index: var(--z-window-viewer);
-    /* Lower than --z-window-controls, make title bar and resize interactable */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -392,51 +706,100 @@
     visibility: visible;
 }
 
-/* Background overlay */
 .immersive-backdrop {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.92);
-    /* Performance optimization: disable backdrop-filter by default to avoid GPU compositing when hidden */
+    background: radial-gradient(circle at 50% 45%, rgb(28 30 36 / 0.94), rgb(12 13 16 / 0.97));
     backdrop-filter: none;
 }
 
-/* Only enable backdrop-filter when viewer is visible */
 .photos-immersive-viewer.is-visible .immersive-backdrop {
-    backdrop-filter: blur(var(--blur-xl));
+    backdrop-filter: blur(20px) saturate(135%);
 }
 
-/* Top-right close button (shown on hover over button area) */
-.immersive-close-corner {
+/* Unified Immersive Topbar (< Back glass pill + drag area) */
+.immersive-topbar {
     position: absolute;
-    top: var(--space-4);
-    right: var(--space-4);
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--mac-titlebar-height);
+    padding: 0 18px 0 88px;
     z-index: var(--z-viewer-close);
-    width: 32px;
-    height: 32px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    border: none;
-    background: transparent;
-    color: var(--text-tertiary);
-    cursor: pointer;
+    justify-content: space-between;
+    cursor: grab;
+    transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.immersive-topbar:active {
+    cursor: grabbing;
+}
+
+.photos-immersive-viewer.toolbar-hidden .immersive-topbar {
     opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+}
+
+.immersive-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 11px 0 8px;
+    border-radius: 999px;
+    border: none;
+    background: var(--viewer-toolbar-bg);
+    backdrop-filter: none;
+    box-shadow:
+        0 4px 14px rgb(0 0 0 / 0.32),
+        inset 0 0.5px 0 rgb(255 255 255 / 0.24),
+        inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
+    color: rgb(255 255 255 / 0.94);
+    font-family: var(--mac-font-family);
+    font-size: 12.5px;
+    font-weight: var(--mac-font-weight-medium);
+    cursor: pointer;
     transition:
-        opacity 0.15s ease,
-        color 0.15s ease;
+        background-color 140ms ease,
+        transform 100ms ease-out;
 }
 
-.immersive-close-corner:hover {
-    opacity: 1;
-    color: rgba(255, 255, 255, 0.9);
+.photos-immersive-viewer.is-visible .immersive-back-btn {
+    backdrop-filter: var(--viewer-toolbar-blur);
 }
 
-.immersive-close-corner:active {
-    color: var(--text-secondary);
+.immersive-back-btn:hover {
+    background: rgba(54, 54, 60, 0.84);
 }
 
-/* Image container */
+.immersive-back-btn:active {
+    transform: scale(0.96);
+}
+
+.immersive-back-btn:focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+}
+
+.immersive-back-btn svg {
+    width: 15px;
+    height: 15px;
+}
+
+.immersive-topbar-meta {
+    font-size: 12.5px;
+    font-weight: var(--mac-font-weight-medium);
+    color: rgba(255, 255, 255, 0.72);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 55%;
+    pointer-events: none;
+}
+
 .immersive-image-container {
     position: relative;
     z-index: var(--z-viewer-content);
@@ -445,8 +808,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    /* Top padding equals title bar height, prevent image from being obscured */
-    padding: var(--mac-titlebar-height, 52px) var(--space-10) var(--space-10) var(--space-10);
+    padding: calc(var(--mac-titlebar-height, 52px) + 8px) 40px 84px 40px;
     box-sizing: border-box;
 }
 
@@ -454,9 +816,11 @@
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
-    border-radius: var(--radius-sm);
-    box-shadow: 0 8px 48px rgba(0, 0, 0, 0.5);
-    transform: scale(0.95);
+    border-radius: 8px;
+    box-shadow:
+        0 14px 56px rgba(0, 0, 0, 0.58),
+        0 0 0 0.5px rgba(255, 255, 255, 0.1);
+    transform: scale(0.96);
     opacity: 0;
     transition:
         transform var(--viewer-transition-show),
@@ -470,41 +834,38 @@
     opacity: 1;
 }
 
-/* Double buffering: switch after new image is ready, achieve flicker-free transition */
 .immersive-image.is-transitioning {
     opacity: 0;
     transform: scale(0.98);
 }
 
-/* Thumbnail displayed first (LQIP): low-quality placeholder shown with blur */
 .immersive-image.is-blur-placeholder {
     filter: blur(var(--blur-md));
-    transform: scale(1.05);
+    transform: scale(1.04);
 }
 
 .immersive-image.is-blur-placeholder.is-sharp {
     filter: blur(0);
     transform: scale(1);
     transition:
-        filter 0.6s cubic-bezier(0.16, 1, 0.3, 1),
-        transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        filter 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-
+/* Liquid Glass Bottom Floating Toolbar */
 .immersive-toolbar {
     position: absolute;
-    bottom: var(--space-7);
+    bottom: 20px;
     left: 50%;
-    transform: translateX(-50%) translateY(20px);
+    transform: translateX(-50%) translateY(14px);
     z-index: var(--z-viewer-toolbar);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-4);
-    min-width: 320px;
+    gap: 4px;
+    padding: 5px 8px;
+    min-width: 300px;
     background: var(--viewer-toolbar-bg);
-    /* Performance optimization: disable backdrop-filter by default */
     backdrop-filter: none;
     border-radius: var(--viewer-toolbar-radius);
     box-shadow: var(--viewer-toolbar-shadow);
@@ -517,37 +878,29 @@
 .photos-immersive-viewer.is-visible .immersive-toolbar {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
-    /* Only enable backdrop-filter when visible */
     backdrop-filter: var(--viewer-toolbar-blur);
 }
 
-/* Toolbar auto-hide */
 .photos-immersive-viewer.toolbar-hidden .immersive-toolbar {
     opacity: 0;
-    transform: translateX(-50%) translateY(20px);
+    transform: translateX(-50%) translateY(14px);
     pointer-events: none;
 }
 
-/* Toolbar groups */
 .immersive-toolbar-group {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: 2px;
 }
 
-.immersive-toolbar-left {
-    justify-content: flex-start;
+.immersive-toolbar-divider {
+    width: 0.5px;
+    height: 20px;
+    background: rgba(255, 255, 255, 0.16);
+    margin: 0 2px;
+    flex-shrink: 0;
 }
 
-.immersive-toolbar-center {
-    justify-content: center;
-}
-
-.immersive-toolbar-right {
-    justify-content: flex-end;
-}
-
-/* Toolbar button base styles */
 .immersive-action,
 .immersive-nav {
     width: var(--viewer-action-size);
@@ -557,13 +910,13 @@
     justify-content: center;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.92);
     border-radius: var(--viewer-action-radius);
     cursor: pointer;
     transition:
-        background-color 0.15s ease,
-        transform 0.15s ease,
-        color 0.15s ease;
+        background-color 140ms ease,
+        transform 100ms ease-out,
+        color 140ms ease;
     flex-shrink: 0;
 }
 
@@ -575,16 +928,30 @@
 .immersive-action:active,
 .immersive-nav:active {
     background: var(--viewer-action-active-bg);
-    transform: scale(0.92);
+    transform: scale(0.93);
 }
 
-/* Toolbar navigation buttons slightly smaller */
+.immersive-action:focus-visible,
+.immersive-nav:focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 1px;
+}
+
+.immersive-action--primary {
+    background: rgba(10, 132, 255, 0.24);
+    color: #7cc0ff;
+}
+
+.immersive-action--primary:hover {
+    background: rgba(10, 132, 255, 0.38);
+    color: #ffffff;
+}
+
 .immersive-nav {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
 }
 
-/* Disabled state */
 .immersive-nav:disabled {
     opacity: 0.3;
     cursor: not-allowed;
@@ -595,7 +962,6 @@
     transform: none;
 }
 
-/* Favorite active state */
 .immersive-action.is-favorited {
     color: var(--color-pink);
 }
@@ -605,43 +971,41 @@
     stroke: none;
 }
 
-/* Local image: cloud button active state (blue cloud) */
 .immersive-action.is-local-present {
-    color: var(--color-blue);
+    color: #64d2ff;
 }
 
-/* Apply/other button loading state: use the shared spin animation */
 .immersive-action.is-loading svg {
     animation: spin 0.8s linear infinite;
 }
 
-/* Info button active state */
 .immersive-action.is-active {
-    color: var(--color-blue);
+    background: rgba(10, 132, 255, 0.26);
+    color: #7cc0ff;
 }
 
-/* Image counter */
 .immersive-counter {
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-    margin: 0 var(--space-1);
+    font-size: 12.5px;
+    font-weight: var(--mac-font-weight-medium);
+    color: rgba(255, 255, 255, 0.78);
+    margin: 0 4px;
     font-variant-numeric: tabular-nums;
-    min-width: 50px;
+    min-width: 48px;
     text-align: center;
 }
 
-/* Info panel (pops up on info button click) */
+/* Info Inspector Panel */
 .immersive-info-panel {
     position: absolute;
-    bottom: 90px;
+    bottom: 72px;
     left: 50%;
-    transform: translateX(-50%) translateY(10px);
+    transform: translateX(-50%) translateY(8px) scale(0.98);
     z-index: var(--z-viewer-panel);
-    min-width: 280px;
-    max-width: 400px;
-    padding: var(--space-4) var(--space-5);
-    background: var(--viewer-toolbar-bg);
-    /* Performance optimization: disable backdrop-filter by default */
+    width: 280px;
+    min-width: 260px;
+    max-width: 340px;
+    padding: 12px 16px;
+    background: rgb(36 38 44 / 0.86);
     backdrop-filter: none;
     border-radius: 12px;
     box-shadow: var(--viewer-toolbar-shadow);
@@ -649,27 +1013,30 @@
     visibility: hidden;
     pointer-events: none;
     transition:
-        opacity var(--viewer-transition-show),
-        transform var(--viewer-transition-show),
-        visibility var(--viewer-transition-show);
+        opacity 180ms ease-out,
+        transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        visibility 0s linear 180ms;
 }
 
 .immersive-info-panel.is-visible {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transform: translateX(-50%) translateY(0);
-    /* Only enable backdrop-filter when visible */
-    backdrop-filter: var(--viewer-toolbar-blur);
+    transform: translateX(-50%) translateY(0) scale(1);
+    backdrop-filter: blur(20px) saturate(160%);
+    transition:
+        opacity 180ms ease-out,
+        transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        visibility 0s linear 0s;
 }
 
-/* Info panel content */
 .immersive-info-row {
     display: flex;
     align-items: baseline;
-    gap: var(--space-3);
-    padding: var(--space-2) 0;
-    border-bottom: 1px solid var(--surface-glass);
+    justify-content: space-between;
+    gap: 16px;
+    padding: 6px 0;
+    border-bottom: 0.5px solid rgb(255 255 255 / 0.09);
 }
 
 .immersive-info-row:last-child {
@@ -682,23 +1049,23 @@
 }
 
 .immersive-info-label {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    font-size: 12px;
+    font-weight: var(--mac-font-weight-medium);
+    color: rgb(255 255 255 / 0.56);
+    text-transform: none;
+    letter-spacing: 0;
     flex-shrink: 0;
-    min-width: 70px;
 }
 
 .immersive-info-value {
-    font-size: var(--text-sm);
-    color: rgba(255, 255, 255, 0.9);
+    font-size: 12.5px;
+    color: rgb(255 255 255 / 0.92);
+    text-align: right;
     word-break: break-word;
 }
 
 .immersive-info-value a {
-    color: var(--color-blue);
+    color: #5eb1ff;
     text-decoration: none;
 }
 
@@ -706,7 +1073,6 @@
     text-decoration: underline;
 }
 
-/* Loading indicator */
 .immersive-loading {
     position: absolute;
     top: 50%;
@@ -716,10 +1082,10 @@
 }
 
 .immersive-loading-spinner {
-    width: 40px;
-    height: 40px;
-    border: 3px solid var(--border-default);
-    border-top-color: rgba(255, 255, 255, 0.8);
+    width: 36px;
+    height: 36px;
+    border: 3px solid rgba(255, 255, 255, 0.16);
+    border-top-color: rgba(255, 255, 255, 0.88);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
 }
@@ -747,129 +1113,24 @@
 
 .immersive-error-btn {
     border: none;
-    padding: 10px 14px;
-    border-radius: 10px;
+    padding: 8px 14px;
+    border-radius: 8px;
     background: rgba(255, 255, 255, 0.16);
     color: rgba(255, 255, 255, 0.95);
     cursor: pointer;
-    transition: background 0.15s ease;
+    transition: background-color 140ms ease, transform 100ms ease-out;
 }
 
 .immersive-error-btn:hover {
-    background: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.24);
 }
 
 .immersive-error-btn:active {
-    background: rgba(255, 255, 255, 0.14);
-}
-
-.photos-storage-stats {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: 8px 10px;
-    margin: auto var(--space-2) var(--space-3);
-    color: var(--mac-text-secondary);
-    border-radius: 12px;
-    opacity: 0.68;
-    transition:
-        opacity 0.15s ease,
-        background-color 0.15s ease;
-}
-
-.photos-storage-stats:focus-within {
-    opacity: 1;
-}
-
-.photos-storage-stats:hover {
-    background: rgba(255, 255, 255, 0.025);
-    opacity: 1;
-}
-
-.photos-storage-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-}
-
-.photos-storage-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    color: currentColor;
-}
-
-.photos-storage-icon svg {
-    width: 13px;
-    height: 13px;
-}
-
-.photos-storage-title {
-    font-size: var(--mac-font-size-xs);
-    font-weight: 500;
-    color: currentColor;
-    letter-spacing: 0.04em;
-}
-
-.photos-storage-used {
-    font-size: var(--mac-font-size-xs);
-    line-height: 1;
-    font-weight: 500;
-    color: var(--mac-text-tertiary);
-    font-variant-numeric: tabular-nums;
-}
-
-.photos-storage-clear {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    background: transparent;
-    color: currentColor;
-    border-radius: 8px;
-    cursor: pointer;
-    transition:
-        transform 0.15s ease,
-        background-color 0.15s ease,
-        color 0.15s ease;
-}
-
-.photos-storage-clear:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--mac-text-primary);
-    transform: translateY(-1px);
-}
-
-.photos-storage-clear:active {
-    background: rgba(255, 255, 255, 0.1);
-    transform: scale(var(--scale-press));
-}
-
-.photos-storage-clear svg {
-    width: 12px;
-    height: 12px;
-}
-
-.mac-menu-item-icon--bing {
-    width: 18px;
-    height: 18px;
-}
-
-.mac-menu-item-icon--bing svg {
-    width: 13px;
-    height: 13px;
-    color: currentColor;
+    transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {
     .photos-card,
-    .photos-card:hover,
     .photos-card:active {
         transform: none;
         transition: opacity var(--duration-fast) var(--ease-default);
@@ -889,18 +1150,17 @@
         opacity: 0.85;
     }
 
-    .immersive-image.is-blur-placeholder {
-        filter: none;
-        transform: none;
-    }
-
+    .immersive-image.is-blur-placeholder,
     .immersive-image.is-blur-placeholder.is-sharp {
         filter: none;
         transform: none;
         transition: opacity var(--duration-fast) var(--ease-default);
     }
 
-    .photos-immersive-viewer {
+    .photos-immersive-viewer,
+    .immersive-toolbar,
+    .immersive-topbar,
+    .immersive-info-panel {
         transition:
             opacity var(--duration-fast) var(--ease-default),
             visibility var(--duration-fast) var(--ease-default);

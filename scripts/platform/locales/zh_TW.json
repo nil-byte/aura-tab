@@ -308,6 +308,7 @@
   "ariaFavorite": "收藏圖片",
   "ariaUnfavorite": "取消收藏",
   "photosDetailDescription": "描述",
+  "photosDetailName": "名稱",
   "photosDetailAuthor": "作者",
   "photosDetailLikes": "按讚",
   "photosDetailDimensions": "解析度",
@@ -355,5 +356,9 @@
   "macSettingsContentLoadError": "設定內容載入失敗",
   "photosRetry": "重試",
   "macSettingsThemeLight": "淺色",
-  "macSettingsThemeDark": "深色"
+  "macSettingsThemeDark": "深色",
+  "photosSidebarLibrary": "圖庫",
+  "photosSidebarSources": "來源",
+  "photosBack": "返回",
+  "photosDensityAria": "縮圖大小"
 }

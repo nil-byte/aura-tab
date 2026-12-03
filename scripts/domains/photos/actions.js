@@ -51,7 +51,7 @@ export const PHOTOS_ACTION_METHODS = {
                         fav.urls?.full ||
                         fav.fullImage;
                     const thumbParams =
-                        remote.thumbParams || fav.urls?.thumbParams || '?w=400&q=70';
+                        remote.thumbParams || fav.urls?.thumbParams || '?w=800&q=82';
                     backgroundImage = {
                         format: 'image',
                         id: fav.id,

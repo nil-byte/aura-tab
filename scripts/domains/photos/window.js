@@ -1,5 +1,7 @@
 import { MacWindowBase } from '../../platform/mac-window-base.js';
 import { t, initHtmlI18n } from '../../platform/i18n.js';
+import { modalLayer } from '../../platform/modal-layer.js';
+import { WindowDragController } from '../../platform/window-interaction.js';
 import { assetsStore } from '../backgrounds/assets-store.js';
 import { ICONS } from './icons.js';
 import { ImmersiveViewer } from './immersive-viewer.js';
@@ -41,10 +43,14 @@ export class PhotosWindow extends MacWindowBase {
         this._thumbMaxConcurrency = 6; // Increase concurrency to speed up first screen loading
         this._thumbIntersectionObserver = null; // Viewport observer
         this._thumbLoadedCache = new Set(); // Loaded thumbnail cache
+        this._thumbUpgradeAttempted = new Set(); // Guard against repeated v1->v2 upgrades
         this._categoryCache = new Map();
         this._categoryCacheExpiry = 30000; // Cache expiration 30 seconds
         this._libraryItemsStorageHandler = null;
         this._idleTasks = new Set();
+        this._cardMinWidth = 196;
+        this._currentBackgroundId = null;
+        this._immersiveDragController = null;
         this._init();
     }
     _getModalId() {
@@ -84,6 +90,7 @@ export class PhotosWindow extends MacWindowBase {
         };
     }
     _onAfterOpen() {
+        this._refreshCurrentBackgroundId();
         void this._renderCategory(this._currentCategory || 'all');
         if (this._immersiveViewer.currentDetailItem) {
             const viewer = this._window?.querySelector('#photosImmersiveViewer');
@@ -92,6 +99,23 @@ export class PhotosWindow extends MacWindowBase {
             }
         }
         this._requestIdle(() => void this._updateStorageStats(), { timeout: 1000 });
+    }
+    _setupDragAndResize() {
+        super._setupDragAndResize();
+        const immersiveTopbar = this._window?.querySelector('#immersiveTopbar');
+        if (immersiveTopbar && this._window) {
+            this._immersiveDragController = new WindowDragController({
+                window: this._window,
+                handle: immersiveTopbar,
+                onBringToFront: () => modalLayer.bringToFront(this._getModalId()),
+                ...this._getDragOptions()
+            });
+        }
+    }
+    destroy() {
+        this._immersiveDragController?.destroy();
+        this._immersiveDragController = null;
+        super.destroy();
     }
     _onBeforeClose() {
         this._timers.clearTimeout('photos.toolbarHide');
@@ -269,8 +293,14 @@ export class PhotosWindow extends MacWindowBase {
         this._window.innerHTML = renderPhotosWindowShell();
         this._titlebar = this._window.querySelector('#photosTitlebar');
         this._photosBody = this._window.querySelector('#photosBody');
+        this._photosBody?.style.setProperty('--photos-card-min-width', `${this._cardMinWidth}px`);
         this._events.add(window, 'languageChanged', () => {
             initHtmlI18n(this._window);
+        });
+        this._events.add(window, 'background:applied', (e) => {
+            const nextId = e?.detail?.background?.id ?? null;
+            this._currentBackgroundId = nextId ? String(nextId) : null;
+            this._syncCurrentWallpaperCards();
         });
         this._events.add(window, 'background:localfiles-changed', async (e) => {
             if (!this._isOpen) return;
@@ -351,13 +381,18 @@ export class PhotosWindow extends MacWindowBase {
             void this._refreshAfterStateChange({ context: 'external' });
         });
         this._currentCategory = 'all';
-        this._renderCategory('all');
-        this._requestIdle(() => void this._updateAllCounts(), { timeout: 800 });
     }
     async _renderCategory(category) {
         if (!this._photosBody) return;
         const token = ++this._renderToken;
         this._currentCategory = category;
+
+        const scrollBody = this._window?.querySelector('.photos-content-body');
+        if (scrollBody) {
+            scrollBody.scrollTop = 0;
+        }
+        this._window?.querySelector('.photos-content')?.classList.remove('is-scrolled');
+
         const uploadBtn = this._window?.querySelector('#photosUploadBtn');
         if (uploadBtn) {
             uploadBtn.style.display = category === 'local' ? '' : 'none';
@@ -374,7 +409,9 @@ export class PhotosWindow extends MacWindowBase {
         }
         const menuItems = this._window.querySelectorAll('.mac-menu-item');
         menuItems.forEach((item) => {
-            item.classList.toggle('active', item.dataset.category === category);
+            const isActive = item.dataset.category === category;
+            item.classList.toggle('active', isActive);
+            item.setAttribute('aria-selected', String(isActive));
         });
         const cacheKey = category;
         const cached = this._categoryCache.get(cacheKey);
@@ -658,6 +695,36 @@ export class PhotosWindow extends MacWindowBase {
             el.textContent = count > 0 ? count : '';
         }
     }
+    _refreshCurrentBackgroundId() {
+        const current = this._backgroundSystem?.getCurrentBackground?.();
+        if (current?.id) {
+            this._currentBackgroundId = String(current.id);
+            this._syncCurrentWallpaperCards();
+            return;
+        }
+        void import('../backgrounds/controller.js')
+            .then((bgModule) => {
+                if (!this._backgroundSystem) {
+                    this._backgroundSystem = bgModule.backgroundSystem;
+                }
+                const bg = this._backgroundSystem?.getCurrentBackground?.();
+                this._currentBackgroundId = bg?.id ? String(bg.id) : null;
+                this._syncCurrentWallpaperCards();
+            })
+            .catch(() => {});
+    }
+    _syncCurrentWallpaperCards() {
+        if (!this._photosBody) return;
+        const cards = this._photosBody.querySelectorAll('.photos-card');
+        cards.forEach((card) => {
+            if (!(card instanceof HTMLElement)) return;
+            const id = card.dataset.wallpaperId || '';
+            const isCurrent = Boolean(
+                this._currentBackgroundId && id === String(this._currentBackgroundId)
+            );
+            card.classList.toggle('is-current-wallpaper', isCurrent);
+        });
+    }
     _createWallpaperItemElement(wallpaper) {
         const isLocal = wallpaper?.source === 'local';
         const isFavorited = wallpaper?.isFavorited === true;
@@ -665,8 +732,11 @@ export class PhotosWindow extends MacWindowBase {
         const id = String(wallpaper?.id ?? '');
         const source = String(wallpaper?.source ?? 'unsplash');
         const authorName = String(wallpaper?.username || wallpaper?.favoriteData?.username || '');
+        const isCurrent = Boolean(
+            this._currentBackgroundId && id === String(this._currentBackgroundId)
+        );
         const el = document.createElement('article');
-        el.className = `photos-card${isFavorited ? ' is-favorite' : ''}${isLocal ? ' is-local' : ''}`;
+        el.className = `photos-card${isFavorited ? ' is-favorite' : ''}${isLocal ? ' is-local' : ''}${isCurrent ? ' is-current-wallpaper' : ''}`;
         el.dataset.wallpaperId = id;
         el.dataset.source = source;
         const image = document.createElement('div');
@@ -706,6 +776,16 @@ export class PhotosWindow extends MacWindowBase {
             author.textContent = `@${authorName}`;
             overlay.appendChild(author);
         }
+        const applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'photos-card-apply';
+        applyBtn.dataset.action = 'apply';
+        applyBtn.dataset.wallpaperId = id;
+        applyBtn.dataset.source = source;
+        applyBtn.title = t('photosDetailApply');
+        applyBtn.setAttribute('aria-label', t('photosDetailApply'));
+        applyBtn.innerHTML = ICONS.apply;
+        overlay.appendChild(applyBtn);
         el.appendChild(overlay);
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -738,6 +818,19 @@ export class PhotosWindow extends MacWindowBase {
                 uploadInput.value = '';
             });
         }
+        const densitySlider = this._window.querySelector('#photosDensitySlider');
+        if (densitySlider) {
+            densitySlider.value = String(this._cardMinWidth);
+            this._events.add(densitySlider, 'input', (e) => {
+                const value = Number.parseInt(String(e.target?.value || ''), 10);
+                if (!Number.isFinite(value)) return;
+                this._cardMinWidth = Math.max(140, Math.min(280, value));
+                this._photosBody?.style.setProperty(
+                    '--photos-card-min-width',
+                    `${this._cardMinWidth}px`
+                );
+            });
+        }
         const storageClearBtn = this._window.querySelector('#photosStorageClear');
         if (storageClearBtn) {
             this._events.add(storageClearBtn, 'click', async () => {
@@ -752,10 +845,30 @@ export class PhotosWindow extends MacWindowBase {
                     this._renderCategory(item.dataset.category);
                 }
             });
+            this._bindSidebarKeyboardNav(menu, '.mac-menu-item', (item) => {
+                if (item.dataset.category) {
+                    this._renderCategory(item.dataset.category);
+                }
+            });
         }
+        const scrollBody = this._window.querySelector('.photos-content-body');
+        const contentRoot = this._window.querySelector('.photos-content');
+        this._bindScrollEdge(scrollBody, contentRoot);
         const gallery = this._window.querySelector('.photos-gallery');
         if (gallery) {
             this._events.add(gallery, 'click', (e) => {
+                const applyBtn = e.target.closest('button[data-action="apply"]');
+                if (applyBtn) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const id = applyBtn.dataset.wallpaperId;
+                    const source =
+                        applyBtn.dataset.source || applyBtn.closest('.photos-card')?.dataset.source;
+                    if (id && source) {
+                        void this._applyWallpaper(id, source);
+                    }
+                    return;
+                }
                 const toggleBtn = e.target.closest('button[data-action="toggle"]');
                 if (toggleBtn) {
                     e.preventDefault();

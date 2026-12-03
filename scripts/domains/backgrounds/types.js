@@ -83,9 +83,9 @@ export const COMPRESSION_CONFIG = Object.freeze({
         maxWidth: 2560
     }),
     small: Object.freeze({
-        quality: 0.6,
-        maxHeight: 360,
-        maxWidth: 640
+        quality: 0.82,
+        maxHeight: 960,
+        maxWidth: 960
     })
 });
 

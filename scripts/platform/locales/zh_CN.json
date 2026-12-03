@@ -308,6 +308,7 @@
   "ariaFavorite": "收藏图片",
   "ariaUnfavorite": "取消收藏",
   "photosDetailDescription": "描述",
+  "photosDetailName": "名称",
   "photosDetailAuthor": "作者",
   "photosDetailLikes": "点赞",
   "photosDetailDimensions": "分辨率",
@@ -355,5 +356,9 @@
   "macSettingsContentLoadError": "设置内容加载失败",
   "photosRetry": "重试",
   "macSettingsThemeLight": "浅色",
-  "macSettingsThemeDark": "深色"
+  "macSettingsThemeDark": "深色",
+  "photosSidebarLibrary": "图库",
+  "photosSidebarSources": "来源",
+  "photosBack": "返回",
+  "photosDensityAria": "缩略图大小"
 }

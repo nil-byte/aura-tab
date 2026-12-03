@@ -28,10 +28,10 @@ function renderRemoteProviderMenuItemsHtml() {
         const labelAttrs = meta?.i18nKey ? ` data-i18n="${meta.i18nKey}"` : '';
         const iconKey = /** @type {keyof typeof ICONS} */ (meta?.icon || 'image');
         const icon = ICONS[iconKey] || ICONS.image;
-        const iconClass = provider === 'bing' ? ' mac-menu-item-icon--bing' : '';
+        const iconClass = ` mac-menu-item-icon--${provider}`;
         return `
-                    <button class="mac-menu-item" data-category="${provider}" role="tab">
-                        <span class="mac-menu-item-icon${iconClass}">${icon}</span>
+                    <button class="mac-menu-item" data-category="${provider}" role="tab" aria-selected="false">
+                        <span class="mac-menu-item-icon${iconClass}" aria-hidden="true">${icon}</span>
                         <span class="mac-menu-item-label"${labelAttrs}>${meta?.label || provider}</span>
                         <span class="mac-menu-item-count" id="count-${provider}"></span>
                     </button>`;
@@ -101,27 +101,28 @@ export function renderPhotosWindowShell() {
             <!-- Sidebar -->
             <div class="mac-sidebar photos-sidebar">
                 <nav class="mac-sidebar-menu photos-sidebar-menu" id="photosMenu" role="tablist">
-                    <button class="mac-menu-item active" data-category="all" role="tab">
-                        <span class="mac-menu-item-icon">${ICONS.grid}</span>
+                    <div class="mac-sidebar-section-label" data-i18n="photosSidebarLibrary">Library</div>
+                    <button class="mac-menu-item active" data-category="all" role="tab" aria-selected="true">
+                        <span class="mac-menu-item-icon mac-menu-item-icon--all" aria-hidden="true">${ICONS.grid}</span>
                         <span class="mac-menu-item-label" data-i18n="photosAll">All</span>
                         <span class="mac-menu-item-count" id="count-all"></span>
                     </button>
-                    <button class="mac-menu-item" data-category="favorites" role="tab">
-                        <span class="mac-menu-item-icon">${ICONS.heartSmall}</span>
+                    <button class="mac-menu-item" data-category="favorites" role="tab" aria-selected="false">
+                        <span class="mac-menu-item-icon mac-menu-item-icon--favorites" aria-hidden="true">${ICONS.heartFillSmall}</span>
                         <span class="mac-menu-item-label" data-i18n="photosFavorites">Favorites</span>
                         <span class="mac-menu-item-count" id="count-favorites"></span>
                     </button>
-                    <button class="mac-menu-item" data-category="local" role="tab">
-                        <span class="mac-menu-item-icon">${ICONS.cloud}</span>
+                    <button class="mac-menu-item" data-category="local" role="tab" aria-selected="false">
+                        <span class="mac-menu-item-icon mac-menu-item-icon--local" aria-hidden="true">${ICONS.cloud}</span>
                         <span class="mac-menu-item-label" data-i18n="photosLocal">Local</span>
                         <span class="mac-menu-item-count" id="count-local"></span>
                     </button>
-                    <div class="mac-menu-divider"></div>
+                    <div class="mac-sidebar-section-label" data-i18n="photosSidebarSources">Sources</div>
                     ${remoteProviderMenuHtml}
                 </nav>
                 <div class="photos-storage-stats" id="photosStorageStats">
                     <div class="photos-storage-meta">
-                        <span class="photos-storage-icon">${ICONS.storage}</span>
+                        <span class="photos-storage-icon" aria-hidden="true">${ICONS.storage}</span>
                         <span class="photos-storage-title" data-i18n="photosStorageCache">Cache</span>
                         <span class="photos-storage-used" id="photosStorageUsed">0 MB</span>
                     </div>
@@ -134,8 +135,13 @@ export function renderPhotosWindowShell() {
             <div class="mac-content photos-content">
                 <div class="mac-content-header photos-content-header">
                     <h1 class="mac-content-title photos-content-title" id="photosTitle" data-i18n="photosAll">All</h1>
-                    <!-- Header actions (only visible for Local category) -->
+                    <!-- Header actions -->
                     <div class="photos-header-actions" id="photosHeaderActions">
+                        <div class="photos-density-control">
+                            <span class="photos-density-icon" aria-hidden="true">${ICONS.gridSmall}</span>
+                            <input type="range" class="photos-density-slider" id="photosDensitySlider" min="140" max="280" step="20" value="196" data-i18n="photosDensityAria" data-i18n-attr="aria-label" aria-label="Thumbnail size">
+                            <span class="photos-density-icon" aria-hidden="true">${ICONS.gridLarge}</span>
+                        </div>
                         <button type="button" class="photos-header-btn" id="photosUploadBtn" style="display:none" data-i18n="photosUploadBtn" data-i18n-attr="title" title="Upload Images">
                             ${ICONS.cloudOutline}
                             <span class="photos-header-btn-label" data-i18n="photosUploadBtn">Upload Images</span>
@@ -156,10 +162,14 @@ export function renderPhotosWindowShell() {
                 <div class="immersive-loading" id="immersiveLoading" style="display: none;">
                     <div class="immersive-loading-spinner"></div>
                 </div>
-                <!-- Top-right Close Button (Floating) -->
-                <button class="immersive-close-corner" id="immersiveClose" data-i18n="ariaClose" data-i18n-attr="title" title="Close">
-                    ${ICONS.close}
-                </button>
+                <!-- Topbar (< Back glass pill + draggable strip) -->
+                <div class="immersive-topbar" id="immersiveTopbar">
+                    <button type="button" class="immersive-back-btn" id="immersiveClose" data-i18n="photosBack" data-i18n-attr="aria-label" aria-label="Back">
+                        ${ICONS.chevronLeft}
+                        <span data-i18n="photosBack">Back</span>
+                    </button>
+                    <span class="immersive-topbar-meta" id="immersiveTopbarMeta"></span>
+                </div>
                 <!-- Image Container -->
                 <div class="immersive-image-container">
                     <img class="immersive-image" id="immersiveImage" src="" alt="Preview" />
@@ -168,33 +178,35 @@ export function renderPhotosWindowShell() {
                         <button type="button" class="immersive-error-btn" id="immersiveRetry" data-i18n="photosRetry">Retry</button>
                     </div>
                 </div>
-                <!-- Floating Toolbar -->
+                <!-- Floating Liquid Glass Toolbar -->
                 <div class="immersive-toolbar" id="immersiveToolbar">
                     <!-- Left: Info + Favorite -->
                     <div class="immersive-toolbar-group immersive-toolbar-left">
-                        <button class="immersive-action" id="immersiveInfo" title="${t('photosDetailInfo')}">
+                        <button type="button" class="immersive-action" id="immersiveInfo" title="${t('photosDetailInfo')}">
                             ${ICONS.info}
                         </button>
-                        <button class="immersive-action" id="immersiveFavorite" title="${t('ariaFavorite')}">
+                        <button type="button" class="immersive-action" id="immersiveFavorite" title="${t('ariaFavorite')}">
                             ${ICONS.heart}
                         </button>
                     </div>
+                    <div class="immersive-toolbar-divider" aria-hidden="true"></div>
                     <!-- Center: Navigation + Count -->
                     <div class="immersive-toolbar-group immersive-toolbar-center">
-                        <button class="immersive-nav" id="immersiveToolbarPrev" title="${t('photosPrev')}">
+                        <button type="button" class="immersive-nav" id="immersiveToolbarPrev" title="${t('photosPrev')}">
                             ${ICONS.chevronLeft}
                         </button>
                         <span class="immersive-counter" id="immersiveCounter">1 / 1</span>
-                        <button class="immersive-nav" id="immersiveToolbarNext" title="${t('photosNext')}">
+                        <button type="button" class="immersive-nav" id="immersiveToolbarNext" title="${t('photosNext')}">
                             ${ICONS.chevronRight}
                         </button>
                     </div>
+                    <div class="immersive-toolbar-divider" aria-hidden="true"></div>
                     <!-- Right: Apply Wallpaper + Download -->
                     <div class="immersive-toolbar-group immersive-toolbar-right">
-                        <button class="immersive-action" id="immersiveApply" title="${t('photosDetailApply')}">
+                        <button type="button" class="immersive-action immersive-action--primary" id="immersiveApply" title="${t('photosDetailApply')}">
                             ${ICONS.apply}
                         </button>
-                        <button class="immersive-action" id="immersiveDownload" title="${t('photosDetailDownload')}">
+                        <button type="button" class="immersive-action" id="immersiveDownload" title="${t('photosDetailDownload')}">
                             ${ICONS.download}
                         </button>
                     </div>

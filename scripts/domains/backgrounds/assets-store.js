@@ -5,10 +5,11 @@ const ASSETS_CONFIG = Object.freeze({
     DB_VERSION: 1,
     STORE_NAME: 'images',
     thumbnail: Object.freeze({
-        maxWidth: 640,
-        maxHeight: 360,
-        quality: 0.7,
-        format: 'image/webp'
+        maxWidth: 960,
+        maxHeight: 960,
+        quality: 0.84,
+        format: 'image/webp',
+        version: 2
     }),
     fullImage: Object.freeze({
         maxCacheSize: 1024 * 1024 * 1024,
@@ -98,12 +99,16 @@ class AssetsStore {
             console.warn('[AssetsStore] Entering degraded mode after consecutive failures');
         }
     }
+    getThumbnailVersion() {
+        return ASSETS_CONFIG.thumbnail.version;
+    }
     async saveThumbnail(id, blob, metadata = {}) {
         if (!id || !blob || this.isDegraded()) return false;
         try {
             await this.init();
             const db = await this._openDb();
             const now = Date.now();
+            const thumbnailVersion = metadata.thumbnailVersion ?? ASSETS_CONFIG.thumbnail.version;
             const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
                 store.get(id)
             );
@@ -112,12 +117,14 @@ class AssetsStore {
                       ...existing,
                       thumbnailBlob: blob,
                       thumbnailSize: blob.size,
+                      thumbnailVersion,
                       lastAccessedAt: now
                   }
                 : {
                       id,
                       thumbnailBlob: blob,
                       thumbnailSize: blob.size,
+                      thumbnailVersion,
                       cachedAt: now,
                       lastAccessedAt: now,
                       isUserPinned: false,
@@ -134,6 +141,28 @@ class AssetsStore {
             this._recordFailure();
             console.error('[AssetsStore] saveThumbnail error:', error);
             return false;
+        }
+    }
+    async getThumbnailWithMeta(id) {
+        if (!id || this.isDegraded()) return null;
+        try {
+            await this.init();
+            const db = await this._openDb();
+            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
+            );
+            this._resetDegradedState();
+            if (!entry?.thumbnailBlob) return null;
+            this._updateLastAccessedAtAsync(id);
+            return {
+                blob: entry.thumbnailBlob,
+                thumbnailVersion: Number(entry.thumbnailVersion) || 1,
+                hasFullImage: Boolean(entry.fullBlob)
+            };
+        } catch (error) {
+            this._recordFailure();
+            console.error('[AssetsStore] getThumbnailWithMeta error:', error);
+            return null;
         }
     }
     async getThumbnail(id) {
@@ -438,6 +467,19 @@ class AssetsStore {
         this._objectUrls.set(id, url);
         return url;
     }
+    adoptObjectUrl(id, nextUrl) {
+        if (!id || !nextUrl) return null;
+        const prev = this._objectUrls.get(id);
+        this._objectUrls.set(id, nextUrl);
+        if (prev && prev !== nextUrl) {
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => URL.revokeObjectURL(prev));
+            } else {
+                URL.revokeObjectURL(prev);
+            }
+        }
+        return nextUrl;
+    }
     _revokeObjectUrl(id) {
         const url = this._objectUrls.get(id);
         if (url) {
@@ -453,6 +495,32 @@ class AssetsStore {
     }
     releaseAllObjectUrls() {
         this._revokeAllObjectUrls();
+    }
+    async compressBlobToThumbnail(blob) {
+        if (!blob) return null;
+        return await this._compressBlob(blob, ASSETS_CONFIG.thumbnail);
+    }
+    async upgradeThumbnailFromCache(id) {
+        if (!id || this.isDegraded()) return null;
+        try {
+            await this.init();
+            const db = await this._openDb();
+            const entry = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
+                store.get(id)
+            );
+            this._resetDegradedState();
+            if (!entry?.fullBlob) return null;
+            const upgraded = await this._compressBlob(entry.fullBlob, ASSETS_CONFIG.thumbnail);
+            if (!upgraded) return null;
+            await this.saveThumbnail(id, upgraded, {
+                thumbnailVersion: ASSETS_CONFIG.thumbnail.version
+            });
+            return upgraded;
+        } catch (error) {
+            this._recordFailure();
+            console.error('[AssetsStore] upgradeThumbnailFromCache error:', error);
+            return null;
+        }
     }
     async compressToThumbnail(imageUrl) {
         if (!imageUrl) return null;
@@ -502,6 +570,8 @@ class AssetsStore {
                     }
                     canvas.width = width;
                     canvas.height = height;
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.imageSmoothingQuality = 'high';
                     ctx.drawImage(img, 0, 0, width, height);
                     canvas.toBlob(
                         (result) => resolve(result),

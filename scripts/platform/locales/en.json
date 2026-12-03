@@ -308,6 +308,7 @@
   "ariaFavorite": "Favorite",
   "ariaUnfavorite": "Unfavorite",
   "photosDetailDescription": "Description",
+  "photosDetailName": "Name",
   "photosDetailAuthor": "Author",
   "photosDetailLikes": "Likes",
   "photosDetailDimensions": "Dimensions",
@@ -355,5 +356,9 @@
   "macSettingsContentLoadError": "Failed to load settings content",
   "photosRetry": "Retry",
   "macSettingsThemeLight": "Light",
-  "macSettingsThemeDark": "Dark"
+  "macSettingsThemeDark": "Dark",
+  "photosSidebarLibrary": "Library",
+  "photosSidebarSources": "Sources",
+  "photosBack": "Back",
+  "photosDensityAria": "Thumbnail size"
 }

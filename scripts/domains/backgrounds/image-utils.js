@@ -96,6 +96,8 @@ export async function compressImage(objectUrl, options = {}) {
                     reject(new Error(t('imageCanvasError')));
                     return;
                 }
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
                 canvas.toBlob(
                     (blob) => (blob ? resolve(blob) : reject(new Error(t('imageCompressFailed')))),

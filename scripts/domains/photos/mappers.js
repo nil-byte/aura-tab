@@ -44,16 +44,16 @@ export function favoriteToWallpaperItem(fav, helpers) {
             thumbnail = helpers.buildUrlWithParams(thumbnail, {
                 auto: 'format',
                 fit: 'crop',
-                w: 360,
-                q: 60
+                w: 800,
+                q: 82
             });
         } else if (providerName === 'pexels' || thumbnail.includes('pexels.com')) {
             thumbnail = helpers.buildUrlWithParams(thumbnail, {
                 auto: 'compress',
                 cs: 'tinysrgb',
                 fit: 'crop',
-                w: 360,
-                q: 60,
+                w: 800,
+                q: 82,
                 fm: 'webp'
             });
         } else if (
@@ -93,9 +93,9 @@ export function libraryRemoteToWallpaperItem(lib, helpers) {
     const provider = String(lib?.provider || '');
     const defaultThumbParams =
         provider === 'unsplash'
-            ? '?w=300&q=70&auto=format'
+            ? '?w=800&q=82&auto=format'
             : provider === 'pexels'
-              ? '?auto=compress&cs=tinysrgb&fit=max&w=600&q=85&fm=webp'
+              ? '?auto=compress&cs=tinysrgb&fit=max&w=800&q=85&fm=webp'
               : '';
 
     const fav = {

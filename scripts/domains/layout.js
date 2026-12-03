@@ -452,8 +452,8 @@ export class LayoutManager extends DisposableComponent {
                 const provider = bgSettings.backgroundSettings?.type || 'files';
 
                 const thumbParamsByProvider = {
-                    unsplash: '?w=300&q=70&auto=format',
-                    pexels: '?auto=compress&cs=tinysrgb&fit=max&w=600&q=85&fm=webp'
+                    unsplash: '?w=800&q=82&auto=format',
+                    pexels: '?auto=compress&cs=tinysrgb&fit=max&w=800&q=85&fm=webp'
                 };
                 const thumbParams = thumbParamsByProvider[provider] || '';
 

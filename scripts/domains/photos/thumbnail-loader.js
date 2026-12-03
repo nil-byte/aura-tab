@@ -98,9 +98,21 @@ export const PHOTOS_THUMBNAIL_METHODS = {
         }
     },
 
-    async _tryApplyCachedFavoriteThumbnail(img, wallpaperId, { markChecking = false } = {}) {
+    async _tryApplyCachedFavoriteThumbnail(
+        img,
+        wallpaperId,
+        { markChecking = false, fallbackSrc = '' } = {}
+    ) {
         try {
-            const cachedBlob = await assetsStore.getThumbnail(wallpaperId);
+            let cachedBlob = null;
+            let thumbnailVersion = 1;
+            if (typeof assetsStore.getThumbnailWithMeta === 'function') {
+                const meta = await assetsStore.getThumbnailWithMeta(wallpaperId);
+                cachedBlob = meta?.blob || null;
+                thumbnailVersion = Number(meta?.thumbnailVersion) || 1;
+            } else {
+                cachedBlob = await assetsStore.getThumbnail(wallpaperId);
+            }
             if (!cachedBlob) return false;
             const objectUrl = assetsStore.createObjectUrl(wallpaperId, cachedBlob);
             if (!objectUrl) return false;
@@ -110,11 +122,86 @@ export const PHOTOS_THUMBNAIL_METHODS = {
             this._markCardAsLoaded(img);
             if (markChecking) {
                 assetsStore.setStatus(wallpaperId, 'checking').catch(() => {});
+            } else {
+                const targetVersion =
+                    typeof assetsStore.getThumbnailVersion === 'function'
+                        ? assetsStore.getThumbnailVersion()
+                        : 2;
+                if (!this._thumbUpgradeAttempted) {
+                    this._thumbUpgradeAttempted = new Set();
+                }
+                if (
+                    thumbnailVersion < targetVersion &&
+                    !this._thumbUpgradeAttempted.has(wallpaperId)
+                ) {
+                    this._thumbUpgradeAttempted.add(wallpaperId);
+                    this._scheduleCachedThumbnailUpgrade(
+                        img,
+                        wallpaperId,
+                        fallbackSrc,
+                        this._thumbLoadGeneration
+                    );
+                }
             }
             return true;
         } catch {
             return false;
         }
+    },
+
+    _scheduleCachedThumbnailUpgrade(img, wallpaperId, fallbackSrc, gen) {
+        if (typeof this._requestIdle !== 'function') return;
+        this._requestIdle(
+            async () => {
+                try {
+                    if (this._thumbLoadGeneration !== gen || !img.isConnected) return;
+                    let upgradedBlob =
+                        typeof assetsStore.upgradeThumbnailFromCache === 'function'
+                            ? await assetsStore.upgradeThumbnailFromCache(wallpaperId)
+                            : null;
+                    if (!upgradedBlob && fallbackSrc && /^https?:\/\//.test(fallbackSrc)) {
+                        upgradedBlob = await assetsStore.compressToThumbnail(fallbackSrc);
+                        if (upgradedBlob) {
+                            await assetsStore.saveThumbnail(wallpaperId, upgradedBlob, {
+                                provider: 'favorite',
+                                sourceUrl: fallbackSrc
+                            });
+                        }
+                    }
+                    if (!upgradedBlob || this._thumbLoadGeneration !== gen || !img.isConnected) {
+                        return;
+                    }
+                    const nextUrl = URL.createObjectURL(upgradedBlob);
+                    const preloader = new Image();
+                    preloader.decoding = 'async';
+                    const ready = await new Promise((resolve) => {
+                        let settled = false;
+                        const settle = (value) => {
+                            if (settled) return;
+                            settled = true;
+                            resolve(value);
+                        };
+                        preloader.onload = async () => {
+                            try {
+                                if (typeof preloader.decode === 'function') {
+                                    await preloader.decode();
+                                }
+                            } catch {}
+                            settle(true);
+                        };
+                        preloader.onerror = () => settle(false);
+                        preloader.src = nextUrl;
+                    });
+                    if (!ready || this._thumbLoadGeneration !== gen || !img.isConnected) {
+                        URL.revokeObjectURL(nextUrl);
+                        return;
+                    }
+                    img.src = nextUrl;
+                    assetsStore.adoptObjectUrl?.(wallpaperId, nextUrl);
+                } catch {}
+            },
+            { timeout: 1500 }
+        );
     },
 
     async _loadThumbnailInto(img, src, gen) {
@@ -128,7 +215,9 @@ export const PHOTOS_THUMBNAIL_METHODS = {
             wallpaperId &&
             source === 'favorite' &&
             !assetsStore.isDegraded() &&
-            (await this._tryApplyCachedFavoriteThumbnail(img, wallpaperId))
+            (await this._tryApplyCachedFavoriteThumbnail(img, wallpaperId, {
+                fallbackSrc: src
+            }))
         ) {
             return;
         }

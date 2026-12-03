@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LayoutManager } from '../scripts/domains/layout.js';
-import { favoriteToWallpaperItem, libraryRemoteToWallpaperItem } from '../scripts/domains/photos/mappers.js';
+import {
+    favoriteToWallpaperItem,
+    libraryRemoteToWallpaperItem
+} from '../scripts/domains/photos/mappers.js';
 
 function mountPhotosDom() {
     document.body.innerHTML = `
@@ -35,45 +38,54 @@ describe('photos domain', () => {
     };
 
     it('favoriteToWallpaperItem builds provider thumbnail defaults', () => {
-        const item = favoriteToWallpaperItem({
-            id: 'u1',
-            provider: 'unsplash',
-            urls: { raw: 'https://images.unsplash.com/photo-x' },
-            username: 'Aura'
-        }, helpers);
+        const item = favoriteToWallpaperItem(
+            {
+                id: 'u1',
+                provider: 'unsplash',
+                urls: { raw: 'https://images.unsplash.com/photo-x' },
+                username: 'Aura'
+            },
+            helpers
+        );
 
         expect(item.id).toBe('u1');
-        expect(item.thumbnail).toContain('w=360');
+        expect(item.thumbnail).toContain('w=800');
         expect(item.isFavorited).toBe(true);
     });
 
     it('libraryRemoteToWallpaperItem maps remote record via favorite pipeline', () => {
-        const item = libraryRemoteToWallpaperItem({
-            id: 'lib1',
-            provider: 'pexels',
-            remote: {
-                rawUrl: 'https://images.pexels.com/abc',
-                thumbParams: '?w=280&q=50'
+        const item = libraryRemoteToWallpaperItem(
+            {
+                id: 'lib1',
+                provider: 'pexels',
+                remote: {
+                    rawUrl: 'https://images.pexels.com/abc',
+                    thumbParams: '?w=280&q=50'
+                },
+                username: 'tester'
             },
-            username: 'tester'
-        }, helpers);
+            helpers
+        );
 
         expect(item.id).toBe('lib1');
         expect(item.provider).toBe('pexels');
-        expect(item.thumbnail).toContain('w=360');
+        expect(item.thumbnail).toContain('w=800');
     });
 
     it('libraryRemoteToWallpaperItem prefers downloadUrl as full source', () => {
-        const item = libraryRemoteToWallpaperItem({
-            id: 'lib2',
-            provider: 'unsplash',
-            remote: {
-                rawUrl: 'https://images.unsplash.com/cropped?w=1280&h=720&fit=crop',
-                downloadUrl: 'https://images.unsplash.com/photo-original',
-                thumbParams: '?w=280&q=50'
+        const item = libraryRemoteToWallpaperItem(
+            {
+                id: 'lib2',
+                provider: 'unsplash',
+                remote: {
+                    rawUrl: 'https://images.unsplash.com/cropped?w=1280&h=720&fit=crop',
+                    downloadUrl: 'https://images.unsplash.com/photo-original',
+                    thumbParams: '?w=280&q=50'
+                },
+                username: 'tester'
             },
-            username: 'tester'
-        }, helpers);
+            helpers
+        );
 
         expect(item.fullImage).toBe('https://images.unsplash.com/photo-original');
     });
@@ -142,27 +154,42 @@ describe('photos domain', () => {
         });
 
         it('uses the newly applied background instead of stale controller state', async () => {
-            document.body.insertAdjacentHTML('afterbegin', `
+            document.body.insertAdjacentHTML(
+                'afterbegin',
+                `
                 <div class="layout-container"></div>
                 <div id="searchContainer"></div>
                 <input id="searchInput">
-            `);
-            const previous = { id: 'favorite-old', username: 'Old author', page: 'https://old.example' };
-            const applied = { id: 'fresh-new', username: 'New author', page: 'https://new.example' };
+            `
+            );
+            const previous = {
+                id: 'favorite-old',
+                username: 'Old author',
+                page: 'https://old.example'
+            };
+            const applied = {
+                id: 'fresh-new',
+                username: 'New author',
+                page: 'https://new.example'
+            };
             const backgroundSystem = {
                 whenReady: () => Promise.resolve(),
                 getCurrentBackground: () => previous
             };
             const layout = new LayoutManager({ backgroundSystem });
-            const favoriteSpy = vi.spyOn(layout, '_updateFavoriteButtonState').mockResolvedValue(undefined);
+            const favoriteSpy = vi
+                .spyOn(layout, '_updateFavoriteButtonState')
+                .mockResolvedValue(undefined);
 
             try {
                 await layout.init();
                 favoriteSpy.mockClear();
 
-                window.dispatchEvent(new CustomEvent('background:applied', {
-                    detail: { background: applied }
-                }));
+                window.dispatchEvent(
+                    new CustomEvent('background:applied', {
+                        detail: { background: applied }
+                    })
+                );
 
                 await vi.waitFor(() => {
                     expect(favoriteSpy).toHaveBeenCalledWith(applied, expect.any(Number));
@@ -180,13 +207,13 @@ describe('photos domain', () => {
                 releaseOlder = resolve;
             });
             const backgroundSystem = {
-                whenReady: vi.fn()
-                    .mockReturnValueOnce(olderReady)
-                    .mockResolvedValueOnce(undefined),
+                whenReady: vi.fn().mockReturnValueOnce(olderReady).mockResolvedValueOnce(undefined),
                 getCurrentBackground: vi.fn()
             };
             const layout = new LayoutManager({ backgroundSystem });
-            const favoriteSpy = vi.spyOn(layout, '_updateFavoriteButtonState').mockResolvedValue(undefined);
+            const favoriteSpy = vi
+                .spyOn(layout, '_updateFavoriteButtonState')
+                .mockResolvedValue(undefined);
             const older = { id: 'older', username: 'Older', page: 'https://older.example' };
             const newer = { id: 'newer', username: 'Newer', page: 'https://newer.example' };
 
