@@ -7,24 +7,23 @@
 
     & :is(.refresh-bg-btn, .settings-btn, .search-toggle-btn, .photo-info) {
         opacity: 0;
-        transform: scale(0.9);
+        transform: scale(0.94);
         pointer-events: none;
         transition:
-            opacity var(--duration-normal) var(--ease-out),
-            transform var(--duration-normal) var(--ease-spring);
+            opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+            transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
     }
 
     &:hover,
     &.always-visible {
         & :is(.refresh-bg-btn, .settings-btn, .search-toggle-btn, .photo-info) {
-            opacity: 0.7;
+            opacity: 1;
             transform: scale(1);
             pointer-events: auto;
         }
 
-        & :is(.refresh-bg-btn, .settings-btn, .search-toggle-btn):hover {
-            opacity: 1;
-            transform: scale(var(--scale-lift));
+        & :is(.refresh-bg-btn, .settings-btn, .search-toggle-btn):active {
+            transform: scale(0.95);
         }
     }
 
@@ -48,17 +47,13 @@
 .corner-top-left {
     top: 0;
     left: 0;
-    padding: var(--space-8);
-    padding-right: var(--space-16);
-    padding-bottom: var(--space-16);
+    padding: 20px 48px 48px 20px;
 }
 
 .corner-top-right {
     top: 0;
     right: 0;
-    padding: var(--space-8);
-    padding-left: var(--space-16);
-    padding-bottom: var(--space-16);
+    padding: 20px 20px 48px 48px;
 
     &.disabled .photo-info {
         display: none;
@@ -68,31 +63,36 @@
 .corner-bottom-left {
     bottom: 0;
     left: 0;
-    padding: var(--space-8);
-    padding-right: var(--space-16);
-    padding-top: var(--space-16);
+    padding: 48px 48px 20px 20px;
 }
 
 .corner-bottom-right {
     bottom: 0;
     right: 0;
-    padding: var(--space-8);
-    padding-left: var(--space-16);
-    padding-top: var(--space-16);
+    padding: 48px 20px 20px 48px;
 }
 
 .photo-info {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
+    height: 36px;
+    gap: 2px;
+    padding: 0 4px 0 12px;
     border-radius: var(--radius-full);
-    background: var(--glass-tier-2-bg);
-    backdrop-filter: var(--glass-filter-blur-xl);
-    border: 0.5px solid var(--glass-tier-2-border);
+    background: rgba(20, 22, 26, 0.34);
+    backdrop-filter: blur(16px) saturate(150%);
+    border: 0.5px solid rgba(255, 255, 255, 0.14);
     box-shadow:
-        var(--shadow-elevation-1),
-        var(--shadow-glass-inset);
+        0 2px 10px rgba(0, 0, 0, 0.18),
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+    transition:
+        background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    &:hover {
+        background: rgba(20, 22, 26, 0.52);
+        border-color: rgba(255, 255, 255, 0.22);
+    }
 
     &.hidden {
         display: none;
@@ -100,20 +100,22 @@
 }
 
 .photo-author {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
-    color: var(--text-primary);
+    gap: 3px;
+    height: 100%;
+    padding-right: 6px;
+    color: rgba(255, 255, 255, 0.88);
     text-decoration: none;
-    font-size: var(--text-sm);
-    font-weight: var(--font-medium);
-    opacity: 0.85;
-    transition: opacity var(--duration-fast) var(--ease-default);
+    font-size: 12px;
+    font-weight: 500;
+    transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1);
     white-space: nowrap;
-    max-width: 200px;
+    max-width: 180px;
+    overflow: hidden;
 
     &:hover {
-        opacity: 1;
+        color: #ffffff;
     }
 
     &:not([href]) {
@@ -122,8 +124,8 @@
     }
 
     & .author-prefix {
-        opacity: 0.7;
-        font-weight: var(--font-regular);
+        opacity: 0.65;
+        font-weight: 400;
     }
 
     & .author-name {
@@ -132,36 +134,56 @@
     }
 }
 
+.photo-info-divider {
+    width: 0.5px;
+    height: 14px;
+    background: rgba(255, 255, 255, 0.18);
+    margin: 0 2px;
+    flex-shrink: 0;
+}
+
 .download-bg-btn,
 .favorite-bg-btn {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-full);
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
     border: none;
-    background: var(--surface-glass-hover);
-    color: var(--text-primary);
+    background: transparent;
+    color: rgba(255, 255, 255, 0.86);
     cursor: pointer;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    opacity: 0.85;
+    flex-shrink: 0;
 
     &:hover {
-        opacity: 1;
-        background: var(--overlay-medium);
-        transform: scale(var(--scale-lift));
+        color: #ffffff;
+        background: rgba(255, 255, 255, 0.14);
     }
 
     &:active {
-        transform: scale(var(--scale-press));
+        transform: scale(0.92);
+        background: rgba(255, 255, 255, 0.2);
+    }
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: var(--mac-focus-ring, 0 0 0 3px rgba(10, 132, 255, 0.5));
+    }
+
+    & svg {
+        width: 15px;
+        height: 15px;
+        display: block;
     }
 }
 
 .download-bg-btn {
     transition:
-        opacity var(--duration-fast) var(--ease-default),
-        transform var(--duration-fast) var(--ease-spring),
-        background-color var(--duration-fast) var(--ease-default);
+        color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 
     &.downloading svg {
         animation: downloadPulse var(--duration-pulse) var(--ease-in-out) infinite;
@@ -181,13 +203,12 @@
 
 .favorite-bg-btn {
     transition:
-        opacity var(--duration-fast) var(--ease-default),
-        transform var(--duration-fast) var(--ease-out),
-        background-color var(--duration-fast) var(--ease-default),
-        color var(--duration-fast) var(--ease-default);
+        color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 
     &.is-favorited {
-        color: var(--color-red);
+        color: var(--color-pink, #ff375f);
     }
 
     &.favoriting {
@@ -200,9 +221,16 @@
         transform: scale(1);
     }
     40% {
-        transform: scale(1.25);
+        transform: scale(1.2);
     }
     100% {
         transform: scale(1);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .photo-info {
+        background: rgba(24, 26, 30, 0.88);
+        backdrop-filter: none;
     }
 }

@@ -2,77 +2,37 @@
 .refresh-bg-btn,
 .settings-btn {
     position: fixed;
-    width: 46px;
-    height: 46px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
     border-radius: var(--radius-full);
-    background: var(--glass-tier-2-bg);
-    border: 1px solid var(--glass-tier-2-border);
-    backdrop-filter: blur(var(--glass-tier-2-blur)) saturate(var(--glass-saturate)) brightness(var(--glass-brightness));
-    color: var(--text-primary);
+    background: rgba(20, 22, 26, 0.34);
+    border: 0.5px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(16px) saturate(150%);
+    color: rgba(255, 255, 255, 0.88);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    opacity: 0.85;
     box-shadow:
-        var(--shadow-elevation-1),
-        var(--shadow-glass-inset);
+        0 2px 10px rgba(0, 0, 0, 0.18),
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
     transition:
-        opacity var(--duration-normal) var(--ease-spring),
-        transform var(--duration-normal) var(--ease-spring),
-        background-color var(--duration-fast) var(--ease-default),
-        border-color var(--duration-fast) var(--ease-default),
-        box-shadow var(--duration-normal) var(--ease-default);
+        opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+        transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        border-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        box-shadow 140ms cubic-bezier(0.23, 1, 0.32, 1);
     z-index: var(--z-fixed);
-    will-change: transform, box-shadow;
-    transform: translateZ(0);
-
-    &::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        background: linear-gradient(135deg,
-                rgba(255, 255, 255, 0.12) 0%,
-                transparent 40%,
-                transparent 60%,
-                rgba(255, 255, 255, 0.06) 100%);
-        pointer-events: none;
-        opacity: 0.7;
-        transition: opacity var(--duration-fast) var(--ease-default);
-    }
-
-    &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        background: radial-gradient(ellipse 80% 50% at var(--specular-x, 50%) var(--specular-y, 20%),
-                rgba(255, 255, 255, 0.4) 0%,
-                var(--overlay-highlight) 25%,
-                rgba(255, 255, 255, 0.05) 50%,
-                transparent 75%);
-        pointer-events: none;
-        opacity: 0.5;
-        transition: opacity var(--duration-fast) var(--ease-default);
-    }
 
     &:hover {
-        opacity: 1;
-        background: var(--glass-tier-2-bg-hover);
-        border-color: var(--glass-tier-2-border-hover);
+        background: rgba(20, 22, 26, 0.56);
+        border-color: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
         box-shadow:
-            var(--shadow-elevation-2),
-            var(--shadow-glass-inset);
-        transform: scale(var(--scale-lift)) translateZ(0);
-
-        &::before {
-            opacity: 0.9;
-        }
-
-        &::after {
-            opacity: 0.75;
-        }
+            0 4px 14px rgba(0, 0, 0, 0.24),
+            inset 0 0.5px 0 rgba(255, 255, 255, 0.24);
 
         & svg {
             opacity: 1;
@@ -80,29 +40,36 @@
     }
 
     &:active {
-        transform: scale(var(--scale-press)) translateZ(0);
-        opacity: 0.95;
-        background: var(--glass-tier-2-bg-active);
+        transform: scale(0.95);
+        background: rgba(20, 22, 26, 0.68);
         box-shadow:
-            var(--shadow-press),
-            var(--shadow-glass-inset);
+            0 1px 4px rgba(0, 0, 0, 0.22),
+            inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    &:focus-visible {
+        outline: none;
+        box-shadow:
+            var(--mac-focus-ring, 0 0 0 3px rgba(10, 132, 255, 0.5)),
+            inset 0 0.5px 0 rgba(255, 255, 255, 0.24);
     }
 
     & svg {
-        width: var(--icon-md);
-        height: var(--icon-md);
+        width: 16px;
+        height: 16px;
+        display: block;
         opacity: 0.9;
-        position: relative;
-        z-index: var(--z-layer-1);
-        transition:
-            transform var(--duration-slow) var(--ease-spring),
-            opacity var(--duration-fast) var(--ease-default);
-        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.1));
+        transition: opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
     }
 }
 
-.settings-btn:hover svg {
-    transform: rotate(90deg);
+@media (prefers-reduced-transparency: reduce) {
+    .search-toggle-btn,
+    .refresh-bg-btn,
+    .settings-btn {
+        background: rgba(24, 26, 30, 0.88);
+        backdrop-filter: none;
+    }
 }
 
 @media screen and (max-width: 768px) {
