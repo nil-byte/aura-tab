@@ -181,11 +181,13 @@ export class ModalLayerManager {
 
         if (!existing) {
             this.#assignZIndex(id);
+            this.#syncOverlayActiveState();
             return;
         }
 
         if (existing.level !== level) {
             this.#assignZIndex(id);
+            this.#syncOverlayActiveState();
             return;
         }
 
@@ -193,10 +195,19 @@ export class ModalLayerManager {
         if (zIndexElement && typeof previousZIndex === 'string') {
             zIndexElement.style.zIndex = previousZIndex;
         }
+        this.#syncOverlayActiveState();
     }
 
     unregister(id) {
+        const existing = this.#modals.get(id);
         this.#modals.delete(id);
+        if (
+            existing?.level === ModalLayerManager.LEVEL.OVERLAY &&
+            existing.hitTestElement instanceof HTMLElement
+        ) {
+            delete existing.hitTestElement.dataset.windowActive;
+        }
+        this.#syncOverlayActiveState();
     }
 
     has(id) {
@@ -348,10 +359,64 @@ export class ModalLayerManager {
         const modal = this.#modals.get(id);
         if (!modal) return;
 
+        let lastSameLevelId = null;
+        let sameLevelMaxOtherZ = -Infinity;
+        for (const [entryId, entry] of this.#modals) {
+            if (entry.level !== modal.level) continue;
+            lastSameLevelId = entryId;
+            if (entryId === id) continue;
+            const zRaw = entry.zIndexElement?.style?.zIndex;
+            const z = Number.parseInt(String(zRaw || ''), 10);
+            if (Number.isFinite(z) && z > sameLevelMaxOtherZ) {
+                sameLevelMaxOtherZ = z;
+            }
+        }
+        const currentZ = Number.parseInt(String(modal.zIndexElement?.style?.zIndex || ''), 10);
+        const alreadyTopmost =
+            lastSameLevelId === id &&
+            (!modal.zIndexElement || (Number.isFinite(currentZ) && currentZ > sameLevelMaxOtherZ));
+        if (alreadyTopmost) {
+            this.#syncOverlayActiveState();
+            return;
+        }
+
         this.#modals.delete(id);
         this.#modals.set(id, modal);
 
         this.#assignZIndex(id);
+        this.#syncOverlayActiveState();
+    }
+
+    #syncOverlayActiveState() {
+        /** @type {Array<{ hitTestElement: HTMLElement, z: number, order: number }>} */
+        const overlays = [];
+        let order = 0;
+        for (const modal of this.#modals.values()) {
+            if (modal.level !== ModalLayerManager.LEVEL.OVERLAY) continue;
+            if (!(modal.hitTestElement instanceof HTMLElement)) continue;
+            const zRaw = modal.zIndexElement?.style?.zIndex;
+            const z = Number.parseInt(String(zRaw || ''), 10);
+            overlays.push({
+                hitTestElement: modal.hitTestElement,
+                z: Number.isFinite(z) ? z : 0,
+                order: order++
+            });
+        }
+        if (overlays.length === 0) return;
+
+        let top = overlays[0];
+        for (const entry of overlays) {
+            if (entry.z > top.z || (entry.z === top.z && entry.order > top.order)) {
+                top = entry;
+            }
+        }
+
+        for (const entry of overlays) {
+            const nextActive = entry === top ? 'true' : 'false';
+            if (entry.hitTestElement.dataset.windowActive !== nextActive) {
+                entry.hitTestElement.dataset.windowActive = nextActive;
+            }
+        }
     }
 }
 

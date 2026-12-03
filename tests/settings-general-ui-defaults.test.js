@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SYNC_SETTINGS_DEFAULTS, createBackgroundSettingsDefaults } from '../scripts/platform/settings-contract.js';
+import {
+    SYNC_SETTINGS_DEFAULTS,
+    createBackgroundSettingsDefaults
+} from '../scripts/platform/settings-contract.js';
 
 const mocks = vi.hoisted(() => ({
     createSettingsBuilder: vi.fn()
@@ -57,16 +60,31 @@ describe('settings-general-ui-defaults', () => {
         expect(sectionTitles).toEqual([
             'settingsLanguageSection',
             'settingsUiSection',
+            'settingsBehaviorSection',
             'settingsLaunchpadDensity'
         ]);
-        expect(getRowById(rows, 'macShowSeconds')?.defaultValue).toBe(SYNC_SETTINGS_DEFAULTS.showSeconds);
-        expect(getRowById(rows, 'macSearchOpenNewTab')?.defaultValue).toBe(SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab);
-        expect(getRowById(rows, 'macShowRefreshBtn')?.defaultValue).toBe(bgDefaults.showRefreshButton);
-        expect(getRowById(rows, 'macShowSettingsBtn')?.defaultValue).toBe(SYNC_SETTINGS_DEFAULTS.showSettingsBtn);
-        expect(getRowById(rows, 'macShowSearchBtn')?.defaultValue).toBe(SYNC_SETTINGS_DEFAULTS.showSearchBtn);
+        expect(getRowById(rows, 'macShowSeconds')?.defaultValue).toBe(
+            SYNC_SETTINGS_DEFAULTS.showSeconds
+        );
+        expect(getRowById(rows, 'macSearchOpenNewTab')?.defaultValue).toBe(
+            SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab
+        );
+        expect(getRowById(rows, 'macShowRefreshBtn')?.defaultValue).toBe(
+            bgDefaults.showRefreshButton
+        );
+        expect(getRowById(rows, 'macShowSettingsBtn')?.defaultValue).toBe(
+            SYNC_SETTINGS_DEFAULTS.showSettingsBtn
+        );
+        expect(getRowById(rows, 'macShowSearchBtn')?.defaultValue).toBe(
+            SYNC_SETTINGS_DEFAULTS.showSearchBtn
+        );
         expect(getRowById(rows, 'macShowPhotoInfo')?.defaultValue).toBe(bgDefaults.showPhotoInfo);
-        expect(getRowById(rows, 'macLaunchpadShowNames')?.defaultValue).toBe(SYNC_SETTINGS_DEFAULTS.launchpadShowNames);
-        expect(getRowById(rows, 'macCloseSettingsOnOutsideClick')?.defaultValue).toBe(SYNC_SETTINGS_DEFAULTS.macSettingsDismissOnOutsideClick);
+        expect(getRowById(rows, 'macLaunchpadShowNames')?.defaultValue).toBe(
+            SYNC_SETTINGS_DEFAULTS.launchpadShowNames
+        );
+        expect(getRowById(rows, 'macCloseSettingsOnOutsideClick')?.defaultValue).toBe(
+            SYNC_SETTINGS_DEFAULTS.macSettingsDismissOnOutsideClick
+        );
         expect(rows.some((row) => row.controlHtml?.includes('macGridCols'))).toBe(true);
         expect(rows.some((row) => row.controlHtml?.includes('macGridRows'))).toBe(true);
 
@@ -75,7 +93,11 @@ describe('settings-general-ui-defaults', () => {
         );
         const launchpadDensityRows = launchpadDensitySection?.rows || [];
         expect(launchpadDensityRows).toHaveLength(2);
-        expect(launchpadDensityRows.some((row) => row.controlHtml?.includes('macGridCols'))).toBe(true);
-        expect(launchpadDensityRows.some((row) => row.controlHtml?.includes('macGridRows'))).toBe(true);
+        expect(launchpadDensityRows.some((row) => row.controlHtml?.includes('macGridCols'))).toBe(
+            true
+        );
+        expect(launchpadDensityRows.some((row) => row.controlHtml?.includes('macGridRows'))).toBe(
+            true
+        );
     });
 });

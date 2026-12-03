@@ -1,6 +1,7 @@
 import { t } from '../../platform/i18n.js';
 import { backgroundSystem } from '../backgrounds/controller.js';
 import { toast } from '../../shared/toast.js';
+import { enhancePopupSelects, syncPopupSelect } from '../../shared/mac-popup-select.js';
 import {
     SYNC_SETTINGS_DEFAULTS,
     createBackgroundSettingsDefaults,
@@ -39,12 +40,18 @@ function _ensureAppearanceGlobalListeners() {
     _appearanceGlobalListenersBound = true;
 
     window.addEventListener('background:localfiles-changed', () => {
-        if (!_activeAppearanceContainer) return;
+        if (!_activeAppearanceContainer?.isConnected) {
+            _activeAppearanceContainer = null;
+            return;
+        }
         void _loadLocalFiles(_activeAppearanceContainer);
     });
 
     window.addEventListener('background:applied', () => {
-        if (!_activeAppearanceContainer) return;
+        if (!_activeAppearanceContainer?.isConnected) {
+            _activeAppearanceContainer = null;
+            return;
+        }
         void _loadLocalFiles(_activeAppearanceContainer);
     });
 
@@ -65,23 +72,48 @@ const API_LINKS = {
     pexels: 'https://www.pexels.com/api/'
 };
 
+const POPUP_CHEVRONS_SVG = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.25L8 3.25L11 6.25"/><path d="M5 9.75L8 12.75L11 9.75"/></svg>`;
+
+function _renderThemePreviewGraphic(variant) {
+    return `
+        <span class="mac-theme-preview mac-theme-preview--${variant}" aria-hidden="true">
+            <span class="mac-theme-preview-menubar"></span>
+            <span class="mac-theme-preview-window">
+                <span class="mac-theme-preview-sidebar">
+                    <span class="mac-theme-preview-dots"><span></span><span></span><span></span></span>
+                    <span class="mac-theme-preview-nav"><span></span><span></span><span></span></span>
+                </span>
+                <span class="mac-theme-preview-body">
+                    <span class="mac-theme-preview-card"><span></span><span></span></span>
+                </span>
+            </span>
+            <span class="mac-theme-preview-dock"><span></span><span></span><span></span><span></span></span>
+        </span>
+    `;
+}
+
 export function registerAppearanceContent(window) {
     window.registerContentRenderer('appearance', (container) => {
         container.innerHTML = `
             <!-- Theme Settings -->
             <div class="mac-settings-section">
-                <h3 class="mac-settings-section-title" data-i18n="macSettingsTheme"></h3>
                 <div class="mac-settings-section-content">
-                    <div class="mac-settings-row">
+                    <div class="mac-settings-row mac-settings-row--theme">
                         <div class="mac-settings-row-label">
-                            <span class="mac-settings-row-title" data-i18n="macSettingsDarkMode"></span>
+                            <span class="mac-settings-row-title" data-i18n="macSettingsTheme"></span>
                         </div>
-                        <div class="mac-settings-row-control">
-                            <label class="mac-toggle">
-                                <input type="checkbox" class="mac-toggle-input" id="macThemeDark">
-                                <span class="mac-toggle-track"></span>
-                                <span class="mac-toggle-thumb"></span>
-                            </label>
+                        <div class="mac-settings-row-control mac-theme-picker-control">
+                            <input type="checkbox" class="mac-theme-toggle-native" id="macThemeDark" tabindex="-1" aria-hidden="true">
+                            <div class="mac-theme-picker" role="radiogroup" data-i18n="macSettingsTheme" data-i18n-attr="aria-label" aria-label="">
+                                <button type="button" class="mac-theme-card is-selected" data-theme-choice="light" role="radio" aria-checked="true">
+                                    ${_renderThemePreviewGraphic('light')}
+                                    <span class="mac-theme-card-label" data-i18n="macSettingsThemeLight"></span>
+                                </button>
+                                <button type="button" class="mac-theme-card" data-theme-choice="dark" role="radio" aria-checked="false">
+                                    ${_renderThemePreviewGraphic('dark')}
+                                    <span class="mac-theme-card-label" data-i18n="macSettingsThemeDark"></span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -104,8 +136,8 @@ export function registerAppearanceContent(window) {
                                     <option value="pexels">Pexels</option>
                                     <option value="bing" data-i18n="settingsBgSourceBing"></option>
                                 </select>
-                                <span class="mac-select-arrow">
-                                    <svg viewBox="0 0 12 12"><path d="M3 5l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5"/></svg>
+                                <span class="mac-select-arrow" aria-hidden="true">
+                                    ${POPUP_CHEVRONS_SVG}
                                 </span>
                             </div>
                         </div>
@@ -124,27 +156,24 @@ export function registerAppearanceContent(window) {
                                     <option value="hour" data-i18n="settingsBgIntervalHour"></option>
                                     <option value="day" data-i18n="settingsBgIntervalDay"></option>
                                 </select>
-                                <span class="mac-select-arrow">
-                                    <svg viewBox="0 0 12 12"><path d="M3 5l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5"/></svg>
+                                <span class="mac-select-arrow" aria-hidden="true">
+                                    ${POPUP_CHEVRONS_SVG}
                                 </span>
                             </div>
                         </div>
                     </div>
 
                     <!-- Upload Area (shown when source is local files) -->
-                    <div class="mac-settings-row hidden" id="macLocalUploadRow" style="flex-direction: column; align-items: stretch; gap: 12px;">
-                        <div class="mac-local-upload" id="macLocalUpload">
-                            <input type="file" id="macLocalFileInput" accept="image/*" multiple style="display: none;">
-                            <div class="mac-local-upload-icon">
-                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-                                    <polyline points="17 8 12 3 7 8"/>
-                                    <line x1="12" y1="3" x2="12" y2="15"/>
+                    <div class="mac-settings-row hidden" id="macLocalUploadRow">
+                        <input type="file" id="macLocalFileInput" accept="image/*" multiple style="display: none;">
+                        <div class="mac-local-files-grid" id="macLocalFilesGrid">
+                            <button type="button" class="mac-local-file-add" id="macLocalUpload" data-i18n="settingsBgUploadHint" data-i18n-attr="title" title="${t('settingsBgUploadHint')}" aria-label="${t('settingsBgUploadHint')}">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="12" y1="5" x2="12" y2="19"/>
+                                    <line x1="5" y1="12" x2="19" y2="12"/>
                                 </svg>
-                            </div>
-                            <div class="mac-local-upload-text" data-i18n="settingsBgUploadHint"></div>
+                            </button>
                         </div>
-                        <div class="mac-local-files-grid" id="macLocalFilesGrid"></div>
                     </div>
 
                     <!-- API Key inputs (shown for online sources) -->
@@ -154,11 +183,11 @@ export function registerAppearanceContent(window) {
                             <span class="mac-settings-row-title">Unsplash <span data-i18n="settingsBgApiKey"></span></span>
                             <a href="${API_LINKS.unsplash}" target="_blank" class="mac-api-link" data-i18n="settingsBgApiKeyGet"></a>
                         </div>
-                        <div class="mac-settings-row-control" style="flex: 1; max-width: 240px;">
+                        <div class="mac-settings-row-control" style="flex: 1; max-width: 216px;">
                             <div class="mac-api-input-container">
-                                <input type="password" class="mac-api-input" id="macUnsplashApiKey" data-api="unsplash" placeholder="">
-                                <button class="mac-api-toggle-btn" id="macUnsplashApiToggle" type="button">
-                                    <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <input type="password" class="mac-api-input" id="macUnsplashApiKey" data-api="unsplash" data-i18n="settingsBgApiKeyPlaceholder" data-i18n-attr="placeholder" placeholder="">
+                                <button class="mac-api-toggle-btn" id="macUnsplashApiToggle" type="button" aria-label="Toggle visibility">
+                                    <svg class="eye-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
                                         <path class="eye-open" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
                                         <circle class="eye-open" cx="12" cy="12" r="3"/>
                                     </svg>
@@ -173,11 +202,11 @@ export function registerAppearanceContent(window) {
                             <span class="mac-settings-row-title">Pixabay <span data-i18n="settingsBgApiKey"></span></span>
                             <a href="${API_LINKS.pixabay}" target="_blank" class="mac-api-link" data-i18n="settingsBgApiKeyGet"></a>
                         </div>
-                        <div class="mac-settings-row-control" style="flex: 1; max-width: 240px;">
+                        <div class="mac-settings-row-control" style="flex: 1; max-width: 216px;">
                             <div class="mac-api-input-container">
-                                <input type="password" class="mac-api-input" id="macPixabayApiKey" data-api="pixabay" placeholder="">
-                                <button class="mac-api-toggle-btn" id="macPixabayApiToggle" type="button">
-                                    <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <input type="password" class="mac-api-input" id="macPixabayApiKey" data-api="pixabay" data-i18n="settingsBgApiKeyPlaceholder" data-i18n-attr="placeholder" placeholder="">
+                                <button class="mac-api-toggle-btn" id="macPixabayApiToggle" type="button" aria-label="Toggle visibility">
+                                    <svg class="eye-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
                                         <path class="eye-open" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
                                         <circle class="eye-open" cx="12" cy="12" r="3"/>
                                     </svg>
@@ -192,11 +221,11 @@ export function registerAppearanceContent(window) {
                             <span class="mac-settings-row-title">Pexels <span data-i18n="settingsBgApiKey"></span></span>
                             <a href="${API_LINKS.pexels}" target="_blank" class="mac-api-link" data-i18n="settingsBgApiKeyGet"></a>
                         </div>
-                        <div class="mac-settings-row-control" style="flex: 1; max-width: 240px;">
+                        <div class="mac-settings-row-control" style="flex: 1; max-width: 216px;">
                             <div class="mac-api-input-container">
-                                <input type="password" class="mac-api-input" id="macPexelsApiKey" data-api="pexels" placeholder="">
-                                <button class="mac-api-toggle-btn" id="macPexelsApiToggle" type="button">
-                                    <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <input type="password" class="mac-api-input" id="macPexelsApiKey" data-api="pexels" data-i18n="settingsBgApiKeyPlaceholder" data-i18n-attr="placeholder" placeholder="">
+                                <button class="mac-api-toggle-btn" id="macPexelsApiToggle" type="button" aria-label="Toggle visibility">
+                                    <svg class="eye-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
                                         <path class="eye-open" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
                                         <circle class="eye-open" cx="12" cy="12" r="3"/>
                                     </svg>
@@ -285,6 +314,7 @@ export function registerAppearanceContent(window) {
             </div>
         `;
 
+        enhancePopupSelects(container);
         _bindAppearanceEvents(container);
         _loadAppearanceSettings(container);
 
@@ -293,14 +323,49 @@ export function registerAppearanceContent(window) {
     });
 }
 
+function _syncThemeCards(container, isDark) {
+    const targetChoice = isDark ? 'dark' : 'light';
+    container.querySelectorAll('.mac-theme-card[data-theme-choice]').forEach((card) => {
+        const isSelected = card.dataset.themeChoice === targetChoice;
+        card.classList.toggle('is-selected', isSelected);
+        card.setAttribute('aria-checked', String(isSelected));
+    });
+}
+
 function _bindAppearanceEvents(container) {
     const themeToggle = container.querySelector('#macThemeDark');
+    const themeCards = Array.from(container.querySelectorAll('.mac-theme-card[data-theme-choice]'));
+
     if (themeToggle) {
         themeToggle.addEventListener('change', async (e) => {
-            const isDark = e.target.checked;
+            const isDark = Boolean(e.target.checked);
+            _syncThemeCards(container, isDark);
             await patchSyncSettings({ uiTheme: isDark ? 'dark' : 'light' });
         });
     }
+
+    themeCards.forEach((card) => {
+        card.addEventListener('click', () => {
+            const isDark = card.dataset.themeChoice === 'dark';
+            _syncThemeCards(container, isDark);
+            if (themeToggle && themeToggle.checked !== isDark) {
+                themeToggle.checked = isDark;
+                themeToggle.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        });
+        card.addEventListener('keydown', (e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const idx = themeCards.indexOf(card);
+            const nextCard =
+                themeCards[
+                    (idx + (e.key === 'ArrowRight' ? 1 : -1) + themeCards.length) %
+                        themeCards.length
+                ];
+            nextCard?.focus();
+            nextCard?.click();
+        });
+    });
 
     const bgSourceSelect = container.querySelector('#macBgSource');
     if (bgSourceSelect) {
@@ -371,12 +436,19 @@ function _bindApiKeyEvents(container) {
             const input = inputContainer?.querySelector('.mac-api-input');
             if (!input) return;
 
-            if (input.type === 'password') {
+            const isRevealing = input.type === 'password';
+            if (isRevealing) {
                 input.type = 'text';
                 input.value = input.dataset.value || '';
             } else {
                 input.type = 'password';
                 input.value = input.dataset.value ? '•'.repeat(12) : '';
+            }
+            const iconSvg = button.querySelector('.eye-icon');
+            if (iconSvg) {
+                iconSvg.innerHTML = isRevealing
+                    ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'
+                    : '<path class="eye-open" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle class="eye-open" cx="12" cy="12" r="3"/>';
             }
         });
     });
@@ -407,16 +479,30 @@ async function _saveApiKey(input, apiType) {
     toast(t('settingsApiKeySaved'));
 }
 
+function _createLocalUploadTile() {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'mac-local-file-add';
+    tile.id = 'macLocalUpload';
+    const hint = t('settingsBgUploadHint');
+    tile.dataset.i18n = 'settingsBgUploadHint';
+    tile.dataset.i18nAttr = 'title';
+    tile.title = hint;
+    tile.setAttribute('aria-label', hint);
+    tile.innerHTML = `
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+    `;
+    return tile;
+}
+
 function _bindLocalFilesEvents(container) {
-    const uploadArea = container.querySelector('#macLocalUpload');
     const fileInput = container.querySelector('#macLocalFileInput');
     const filesGrid = container.querySelector('#macLocalFilesGrid');
 
-    if (!uploadArea || !fileInput) return;
-
-    uploadArea.addEventListener('click', () => {
-        fileInput.click();
-    });
+    if (!fileInput || !filesGrid) return;
 
     fileInput.addEventListener('change', async (e) => {
         const files = e.target.files;
@@ -426,22 +512,24 @@ function _bindLocalFilesEvents(container) {
         fileInput.value = '';
     });
 
-    uploadArea.addEventListener('dragover', (e) => {
+    filesGrid.addEventListener('dragover', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        uploadArea.classList.add('dragover');
+        filesGrid.classList.add('dragover');
     });
 
-    uploadArea.addEventListener('dragleave', (e) => {
+    filesGrid.addEventListener('dragleave', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        uploadArea.classList.remove('dragover');
+        if (!filesGrid.contains(e.relatedTarget)) {
+            filesGrid.classList.remove('dragover');
+        }
     });
 
-    uploadArea.addEventListener('drop', async (e) => {
+    filesGrid.addEventListener('drop', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        uploadArea.classList.remove('dragover');
+        filesGrid.classList.remove('dragover');
 
         const files = e.dataTransfer?.files;
         if (files?.length > 0) {
@@ -449,22 +537,26 @@ function _bindLocalFilesEvents(container) {
         }
     });
 
-    if (filesGrid) {
-        filesGrid.addEventListener('click', async (e) => {
-            const deleteBtn = e.target.closest('.mac-local-file-delete');
-            const item = e.target.closest('.mac-local-file-item');
+    filesGrid.addEventListener('click', async (e) => {
+        const addTile = e.target.closest('.mac-local-file-add');
+        if (addTile) {
+            fileInput.click();
+            return;
+        }
 
-            if (deleteBtn && item) {
-                e.stopPropagation();
-                await _deleteLocalFile(container, item.dataset.id);
-                return;
-            }
+        const deleteBtn = e.target.closest('.mac-local-file-delete');
+        const item = e.target.closest('.mac-local-file-item');
 
-            if (item) {
-                await _selectLocalFile(container, item.dataset.id);
-            }
-        });
-    }
+        if (deleteBtn && item) {
+            e.stopPropagation();
+            await _deleteLocalFile(container, item.dataset.id);
+            return;
+        }
+
+        if (item) {
+            await _selectLocalFile(container, item.dataset.id);
+        }
+    });
 }
 
 async function _handleLocalFilesUpload(container, files) {
@@ -529,6 +621,8 @@ async function _loadLocalFiles(container) {
 
             filesGrid.appendChild(item);
         }
+
+        filesGrid.appendChild(_createLocalUploadTile());
     } catch (error) {
         console.error('[MacSettings] Failed to load local files:', error);
     }
@@ -638,6 +732,7 @@ function _updateSourceUI(container, source) {
             autoRefreshSelect.value = 'day';
         }
         autoRefreshSelect.disabled = isLegacyHiddenSource || isBingSource;
+        syncPopupSelect(autoRefreshSelect);
     }
 }
 
@@ -651,7 +746,9 @@ async function _loadAppearanceSettings(container) {
             backgroundSettings: undefined
         });
         const themeToggle = container.querySelector('#macThemeDark');
-        if (themeToggle) themeToggle.checked = uiTheme === 'dark';
+        const isDark = uiTheme === 'dark';
+        if (themeToggle) themeToggle.checked = isDark;
+        _syncThemeCards(container, isDark);
 
         const bgSourceSelect = container.querySelector('#macBgSource');
         const currentSource = backgroundSettings.type || BACKGROUND_APPEARANCE_DEFAULTS.type;
@@ -660,6 +757,7 @@ async function _loadAppearanceSettings(container) {
                 bgSourceSelect.value = currentSource;
             }
             _updateSourceUI(container, currentSource);
+            syncPopupSelect(bgSourceSelect);
         }
 
         const autoRefreshSelect = container.querySelector('#macAutoRefresh');
@@ -669,6 +767,7 @@ async function _loadAppearanceSettings(container) {
                 : backgroundSettings.frequency || BACKGROUND_APPEARANCE_DEFAULTS.frequency;
         if (autoRefreshSelect) {
             autoRefreshSelect.value = effectiveFrequency;
+            syncPopupSelect(autoRefreshSelect);
         }
 
         _loadApiKeys(container, backgroundSettings.apiKeys || {});

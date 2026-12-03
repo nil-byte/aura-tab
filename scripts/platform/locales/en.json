@@ -157,6 +157,7 @@
   "settingsBgSourceBing": "Bing Daily",
   "settingsBgApiKey": "API Key",
   "settingsBgApiKeyGet": "Get API Key",
+  "settingsBgApiKeyPlaceholder": "Enter API Key",
   "settingsBgUploadHint": "Click or drag images here",
   "settingsBgInterval": "Auto Refresh Interval",
   "settingsBgIntervalNever": "Never",
@@ -168,6 +169,7 @@
   "settingsBgBlur": "Blur",
   "settingsBgTexture": "Texture Effect",
   "settingsUiSection": "Interface Settings",
+  "settingsBehaviorSection": "Display & Behavior",
   "settingsUiShowSearchBtn": "Always show search button",
   "settingsUiShowRefreshBtn": "Always show refresh button",
   "settingsUiShowPhotoInfo": "Always show photo info",
@@ -242,6 +244,7 @@
   "macSettingsAppearance": "Appearance",
   "macSettingsDock": "Dock",
   "macSettingsData": "Data",
+  "dataTabBackup": "Backup & Sync",
   "macSettingsAbout": "About",
   "macSettingsChangelog": "Changelog",
   "changelog_learn_more": "Learn more",
@@ -350,5 +353,7 @@
   "errorUnsafeUrl": "URL blocked for security reasons",
   "webdavConfigRequired": "Please complete the WebDAV configuration and test the connection first",
   "macSettingsContentLoadError": "Failed to load settings content",
-  "photosRetry": "Retry"
+  "photosRetry": "Retry",
+  "macSettingsThemeLight": "Light",
+  "macSettingsThemeDark": "Dark"
 }

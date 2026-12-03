@@ -75,6 +75,7 @@ function createSections() {
         section('macSettingsDockAppearance', [
             {
                 type: 'select',
+                presentation: 'segmented',
                 id: 'macQuicklinksStyle',
                 labelKey: 'settingsQuicklinksStyle',
                 storageKey: KEYS.style,
@@ -85,6 +86,7 @@ function createSections() {
             },
             {
                 type: 'select',
+                presentation: 'segmented',
                 id: 'macQuicklinksDockPosition',
                 labelKey: 'settingsQuicklinksDockPosition',
                 storageKey: KEYS.dockPosition,
@@ -173,12 +175,12 @@ function renderStepperControl(prefix, defaultValue) {
     const increaseLabel = t('ariaIncrease');
     return `
         <div class="mac-stepper">
-            <button class="mac-stepper-btn" id="${prefix}Decrease" aria-label="${decreaseLabel}">
-                <svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="2"/></svg>
+            <button type="button" class="mac-stepper-btn" id="${prefix}Decrease" aria-label="${decreaseLabel}">
+                <svg viewBox="0 0 12 12" fill="none"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </button>
             <span class="mac-stepper-value" id="${prefix}Value">${defaultValue}</span>
-            <button class="mac-stepper-btn" id="${prefix}Increase" aria-label="${increaseLabel}">
-                <svg viewBox="0 0 12 12"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="2"/></svg>
+            <button type="button" class="mac-stepper-btn" id="${prefix}Increase" aria-label="${increaseLabel}">
+                <svg viewBox="0 0 12 12" fill="none"><path d="M6 2.5v7M2.5 6h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </button>
         </div>
     `;

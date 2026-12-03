@@ -133,6 +133,12 @@ body {
     align-items: center;
 }
 
+.mac-window,
+.mac-popup-menu,
+.confirm-dialog {
+    letter-spacing: 0;
+}
+
 /* Subtle film grain above wallpaper — pointer-events none for zero hit-test cost */
 .ui-grain {
     position: fixed;

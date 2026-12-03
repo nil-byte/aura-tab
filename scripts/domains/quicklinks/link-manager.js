@@ -11,7 +11,7 @@ import { escapeHtml, getInitial } from '../../shared/text.js';
 import { createTextIconContent, normalizeIconAppearance } from './icon-appearance.js';
 
 const CONFIG = {
-    ITEMS_PER_PAGE: 10,
+    ITEMS_PER_PAGE: 20,
     SEARCH_DEBOUNCE_MS: 200,
     UNDO_TIMEOUT_MS: 5000
 };
@@ -117,14 +117,17 @@ export class LinkManagerComponent {
     _render() {
         this._container.innerHTML = `
             <div class="link-manager">
-                <!-- Header Toolbar -->
+                <!-- Single Unified Toolbar -->
                 <div class="link-manager-header">
-                    <div class="link-manager-stats">
-                        <span class="link-manager-total-count"></span>
-                        <span class="link-manager-selection-info hidden"></span>
-                    </div>
-                    
-                    <div class="link-manager-controls">
+                    <div class="link-manager-toolbar-left">
+                        <label class="mac-checkbox select-all-checkbox" title="${t('selectAll')}" aria-label="${t('selectAll')}">
+                            <input type="checkbox" class="select-all-input">
+                            <span class="checkmark"></span>
+                        </label>
+                        <div class="link-manager-stats">
+                            <span class="link-manager-total-count"></span>
+                            <span class="link-manager-selection-info hidden"></span>
+                        </div>
                         <!-- Batch Action Button Group -->
                         <div class="link-manager-bulk-actions hidden">
                             <button type="button" class="mac-button mac-button--small link-manager-clear-btn">
@@ -134,27 +137,26 @@ export class LinkManagerComponent {
                                 ${t('linkManagerDeleteSelected')}
                             </button>
                         </div>
+                    </div>
 
+                    <div class="link-manager-controls">
                         <!-- Search Box -->
                         <div class="mac-search-wrapper">
-                            <svg class="mac-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <svg class="mac-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <circle cx="11" cy="11" r="8"/>
                                 <path d="M21 21l-4.35-4.35"/>
                             </svg>
-                            <input type="text" class="mac-search-input" 
+                            <input type="text" class="mac-search-input"
                                    placeholder="${t('linkManagerSearchPlaceholder')}"
                                    value="${escapeHtml(this._searchQuery)}">
+                            <button type="button" class="mac-search-clear${this._searchQuery ? '' : ' hidden'}" aria-label="${t('close')}">
+                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                                    <path d="M18 6L6 18"/>
+                                    <path d="M6 6l12 12"/>
+                                </svg>
+                            </button>
                         </div>
                     </div>
-                </div>
-
-                <!-- List Header (Select All) -->
-                <div class="link-manager-list-header">
-                    <label class="mac-checkbox select-all-checkbox">
-                        <input type="checkbox" class="select-all-input">
-                        <span class="checkmark"></span>
-                    </label>
-                    <span class="select-all-label">${t('selectAll')}</span>
                 </div>
 
                 <!-- List Container -->
@@ -186,16 +188,21 @@ export class LinkManagerComponent {
     }
 
     _updateHeader() {
+        const rootEl = this._container.querySelector('.link-manager');
         const totalCountEl = this._container.querySelector('.link-manager-total-count');
         const selectionInfoEl = this._container.querySelector('.link-manager-selection-info');
         const bulkActionsEl = this._container.querySelector('.link-manager-bulk-actions');
 
-        if (totalCountEl) {
-            totalCountEl.textContent = t('itemCount', { count: this._items.length });
-            totalCountEl.classList.toggle('hidden', this._selection.size > 0);
+        const hasSelection = this._selection.size > 0;
+        if (rootEl) {
+            rootEl.classList.toggle('has-selection', hasSelection);
         }
 
-        const hasSelection = this._selection.size > 0;
+        if (totalCountEl) {
+            totalCountEl.textContent = t('itemCount', { count: this._items.length });
+            totalCountEl.classList.toggle('hidden', hasSelection);
+        }
+
         if (selectionInfoEl) {
             selectionInfoEl.textContent = t('linkManagerSelectedCount', {
                 count: this._selection.size
@@ -252,10 +259,12 @@ export class LinkManagerComponent {
         const totalItems = this._filteredItems.length;
         const totalPages = Math.ceil(totalItems / this._itemsPerPage) || 1;
 
+        const footerEl = this._container.querySelector('.link-manager-footer');
         const prevBtn = this._container.querySelector('.pagination-prev');
         const nextBtn = this._container.querySelector('.pagination-next');
         const infoEl = this._container.querySelector('.pagination-info');
 
+        if (footerEl) footerEl.classList.toggle('hidden', totalPages <= 1);
         if (prevBtn) prevBtn.disabled = this._currentPage <= 1 || this._isProcessing;
         if (nextBtn) nextBtn.disabled = this._currentPage >= totalPages || this._isProcessing;
         if (infoEl) infoEl.textContent = `${this._currentPage} / ${totalPages}`;
@@ -305,16 +314,32 @@ export class LinkManagerComponent {
 
     _bindEvents() {
         const searchInput = this._container.querySelector('.mac-search-input');
+        const clearSearchBtn = this._container.querySelector('.mac-search-clear');
         if (searchInput) {
             searchInput.addEventListener('input', (e) => {
+                const nextValue = e.target.value;
+                clearSearchBtn?.classList.toggle('hidden', !nextValue);
                 clearTimeout(this._searchDebounceTimer);
                 this._searchDebounceTimer = setTimeout(() => {
-                    this._searchQuery = e.target.value;
+                    this._searchQuery = nextValue;
                     this._applyFilter({ resetPage: true });
                     this._renderList();
                     this._renderPagination();
                     requestAnimationFrame(() => this._loadIcons());
                 }, CONFIG.SEARCH_DEBOUNCE_MS);
+            });
+        }
+        if (clearSearchBtn && searchInput) {
+            clearSearchBtn.addEventListener('click', () => {
+                clearTimeout(this._searchDebounceTimer);
+                searchInput.value = '';
+                this._searchQuery = '';
+                clearSearchBtn.classList.add('hidden');
+                this._applyFilter({ resetPage: true });
+                this._renderList();
+                this._renderPagination();
+                requestAnimationFrame(() => this._loadIcons());
+                searchInput.focus();
             });
         }
 

@@ -157,6 +157,7 @@
   "settingsBgSourceBing": "Bing 每日桌布",
   "settingsBgApiKey": "API Key",
   "settingsBgApiKeyGet": "獲取 API Key",
+  "settingsBgApiKeyPlaceholder": "輸入 API Key",
   "settingsBgUploadHint": "點擊或拖曳圖片到這裡",
   "settingsBgInterval": "自動更新間隔",
   "settingsBgIntervalNever": "從不",
@@ -168,6 +169,7 @@
   "settingsBgBlur": "模糊度",
   "settingsBgTexture": "紋理效果",
   "settingsUiSection": "介面設定",
+  "settingsBehaviorSection": "顯示與行為",
   "settingsUiShowSearchBtn": "始終顯示搜尋按鈕",
   "settingsUiShowRefreshBtn": "始終顯示重新整理按鈕",
   "settingsUiShowPhotoInfo": "始終顯示圖片資訊",
@@ -242,6 +244,7 @@
   "macSettingsAppearance": "外觀",
   "macSettingsDock": "Dock",
   "macSettingsData": "數據",
+  "dataTabBackup": "備份與同步",
   "macSettingsAbout": "關於",
   "macSettingsChangelog": "更新日誌",
   "changelog_learn_more": "了解更多",
@@ -350,5 +353,7 @@
   "errorUnsafeUrl": "基於安全考量，已阻止開啟此連結",
   "webdavConfigRequired": "請先完成 WebDAV 設定並測試連線",
   "macSettingsContentLoadError": "設定內容載入失敗",
-  "photosRetry": "重試"
+  "photosRetry": "重試",
+  "macSettingsThemeLight": "淺色",
+  "macSettingsThemeDark": "深色"
 }

@@ -18,6 +18,9 @@ export class MacWindowBase extends DisposableComponent {
 
         this._isExpanded = false;
 
+        /** @type {{ width: string, height: string } | null} */
+        this._preExpandSize = null;
+
         this._overlay = null;
 
         this._window = null;
@@ -84,7 +87,8 @@ export class MacWindowBase extends DisposableComponent {
 
     _getDragOptions() {
         return {
-            excludeSelector: '.mac-window-controls',
+            excludeSelector:
+                '.mac-window-controls, button, input, select, textarea, a, label, [role="button"], .mac-popup-trigger, .photos-density-control, .mac-content-header-actions',
             clampToViewport: true
         };
     }
@@ -237,8 +241,84 @@ export class MacWindowBase extends DisposableComponent {
 
     _toggleExpanded() {
         if (!this._window) return;
-        this._isExpanded = !this._isExpanded;
+        const nextExpanded = !this._isExpanded;
+        if (nextExpanded) {
+            this._preExpandSize = {
+                width: this._window.style.width,
+                height: this._window.style.height
+            };
+            this._window.style.width = '';
+            this._window.style.height = '';
+        } else if (this._preExpandSize) {
+            this._window.style.width = this._preExpandSize.width;
+            this._window.style.height = this._preExpandSize.height;
+            this._preExpandSize = null;
+        }
+        this._isExpanded = nextExpanded;
         this._window.classList.toggle('is-expanded', this._isExpanded);
+    }
+
+    /**
+     * @param {HTMLElement | null} menuEl
+     * @param {string} itemSelector
+     * @param {(item: HTMLElement) => void} onActivate
+     */
+    _bindSidebarKeyboardNav(menuEl, itemSelector, onActivate) {
+        if (!menuEl) return;
+        this._events.add(menuEl, 'keydown', (e) => {
+            const target = e.target instanceof HTMLElement ? e.target.closest(itemSelector) : null;
+            if (!(target instanceof HTMLElement)) return;
+
+            const items = Array.from(menuEl.querySelectorAll(itemSelector)).filter(
+                (el) => el instanceof HTMLElement && !el.hasAttribute('disabled')
+            );
+            if (items.length === 0) return;
+
+            const currentIndex = items.indexOf(target);
+            if (currentIndex === -1) return;
+
+            let nextIndex;
+            switch (e.key) {
+                case 'ArrowDown':
+                    nextIndex = (currentIndex + 1) % items.length;
+                    break;
+                case 'ArrowUp':
+                    nextIndex = (currentIndex - 1 + items.length) % items.length;
+                    break;
+                case 'Home':
+                    nextIndex = 0;
+                    break;
+                case 'End':
+                    nextIndex = items.length - 1;
+                    break;
+                default:
+                    return;
+            }
+
+            e.preventDefault();
+            const nextItem = items[nextIndex];
+            if (nextItem instanceof HTMLElement) {
+                nextItem.focus();
+                onActivate(nextItem);
+            }
+        });
+    }
+
+    /**
+     * @param {HTMLElement | null} scrollEl
+     * @param {HTMLElement | null} targetEl
+     */
+    _bindScrollEdge(scrollEl, targetEl) {
+        if (!scrollEl || !targetEl) return;
+        let isScrolled = null;
+        const sync = () => {
+            const next = scrollEl.scrollTop > 4;
+            if (next === isScrolled) return;
+            isScrolled = next;
+            targetEl.classList.toggle('is-scrolled', next);
+        };
+        sync();
+        this._events.add(scrollEl, 'scroll', sync, { passive: true });
     }
 
     get isOpen() {
@@ -292,6 +372,11 @@ export class MacWindowBase extends DisposableComponent {
     close() {
         this._hide();
         this._resetState();
+        if (!this._isExpanded && this._preExpandSize && this._window) {
+            this._window.style.width = this._preExpandSize.width;
+            this._window.style.height = this._preExpandSize.height;
+        }
+        this._preExpandSize = null;
     }
 
     _hide() {

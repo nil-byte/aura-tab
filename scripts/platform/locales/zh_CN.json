@@ -156,7 +156,8 @@
   "settingsBgSourceLocal": "使用本地",
   "settingsBgSourceBing": "Bing 每日壁纸",
   "settingsBgApiKey": "API Key",
-  "settingsBgApiKeyGet": "获取API Key",
+  "settingsBgApiKeyGet": "获取 API Key",
+  "settingsBgApiKeyPlaceholder": "输入 API Key",
   "settingsBgUploadHint": "点击或拖拽图片到这里",
   "settingsBgInterval": "自动更新间隔",
   "settingsBgIntervalNever": "从不",
@@ -168,6 +169,7 @@
   "settingsBgBlur": "模糊度",
   "settingsBgTexture": "纹理效果",
   "settingsUiSection": "界面设置",
+  "settingsBehaviorSection": "显示与行为",
   "settingsUiShowSearchBtn": "始终显示搜索按钮",
   "settingsUiShowRefreshBtn": "始终显示刷新按钮",
   "settingsUiShowPhotoInfo": "始终显示图片信息",
@@ -242,6 +244,7 @@
   "macSettingsAppearance": "外观",
   "macSettingsDock": "Dock",
   "macSettingsData": "数据",
+  "dataTabBackup": "备份与同步",
   "macSettingsAbout": "关于",
   "macSettingsChangelog": "更新日志",
   "changelog_learn_more": "了解更多",
@@ -350,5 +353,7 @@
   "errorUnsafeUrl": "出于安全原因，已阻止打开该链接",
   "webdavConfigRequired": "请先完成 WebDAV 配置并测试连接",
   "macSettingsContentLoadError": "设置内容加载失败",
-  "photosRetry": "重试"
+  "photosRetry": "重试",
+  "macSettingsThemeLight": "浅色",
+  "macSettingsThemeDark": "深色"
 }

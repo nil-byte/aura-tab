@@ -1,5 +1,6 @@
 import { MacWindowBase } from '../../platform/mac-window-base.js';
 import { t, tOr, initHtmlI18n } from '../../platform/i18n.js';
+import { enhancePopupSelects } from '../../shared/mac-popup-select.js';
 import {
     registerGeneralContent,
     registerAboutContent,
@@ -12,59 +13,43 @@ import { registerDataContent } from './content-data.js';
 const MENU_ITEMS = [
     {
         key: 'general',
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
+        icon: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.04 7.04 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.49.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/>
         </svg>`,
         labelKey: 'macSettingsGeneral'
     },
     {
         key: 'appearance',
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="5"/>
-            <line x1="12" y1="1" x2="12" y2="3"/>
-            <line x1="12" y1="21" x2="12" y2="23"/>
-            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
-            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-            <line x1="1" y1="12" x2="3" y2="12"/>
-            <line x1="21" y1="12" x2="23" y2="12"/>
-            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
-            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        icon: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0-5a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1Zm0 17.5a1 1 0 0 1 1 1V22a1 1 0 1 1-2 0v-1.5a1 1 0 0 1 1-1ZM4.93 4.93a1 1 0 0 1 1.41 0l1.06 1.06a1 1 0 1 1-1.41 1.41L4.93 6.34a1 1 0 0 1 0-1.41Zm11.67 11.67a1 1 0 0 1 1.41 0l1.06 1.06a1 1 0 1 1-1.41 1.41l-1.06-1.06a1 1 0 0 1 0-1.41ZM2 12a1 1 0 0 1 1-1h1.5a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1Zm16.5 0a1 1 0 0 1 1-1H21a1 1 0 1 1 0 2h-1.5a1 1 0 0 1-1-1ZM4.93 19.07a1 1 0 0 1 0-1.41l1.06-1.06a1 1 0 1 1 1.41 1.41l-1.06 1.06a1 1 0 0 1-1.41 0Zm11.67-11.67a1 1 0 0 1 0-1.41l1.06-1.06a1 1 0 1 1 1.41 1.41l-1.06 1.06a1 1 0 0 1-1.41 0Z"/>
         </svg>`,
         labelKey: 'macSettingsAppearance'
     },
     {
         key: 'dock',
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
-            <line x1="8" y1="21" x2="16" y2="21"/>
-            <line x1="12" y1="17" x2="12" y2="21"/>
+        icon: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 11.5a1 1 0 0 0 0 2h12a1 1 0 1 0 0-2H6Z"/>
         </svg>`,
         labelKey: 'macSettingsDock'
     },
     {
         key: 'data',
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-            <polyline points="17 8 12 3 7 8"/>
-            <line x1="12" y1="3" x2="12" y2="15"/>
+        icon: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M4 4a2 2 0 0 0-2 2v2a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V6a2 2 0 0 0-2-2H4Zm-1 7v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7H3Zm6 3a1 1 0 0 1 1-1h4a1 1 0 1 1 0 2h-4a1 1 0 0 1-1-1Z"/>
         </svg>`,
         labelKey: 'macSettingsData'
     },
     {
         key: 'about',
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="12" y1="16" x2="12" y2="12"/>
-            <line x1="12" y1="8" x2="12.01" y2="8"/>
+        icon: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 4.8a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Zm1.25 10.45a1 1 0 1 1-2 0v-5a1 1 0 1 1 2 0v5Z"/>
         </svg>`,
         labelKey: 'macSettingsAbout'
     },
     {
         key: 'changelog',
-        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/>
-            <polyline points="12 6 12 12 16 14"/>
+        icon: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2a10 10 0 1 0 10 10A10.01 10.01 0 0 0 12 2Zm3.7 13.7a1 1 0 0 1-1.4 0l-3-3A1 1 0 0 1 11 12V7a1 1 0 0 1 2 0v4.59l2.7 2.7a1 1 0 0 1 0 1.41Z"/>
         </svg>`,
         labelKey: 'macSettingsChangelog'
     }
@@ -101,6 +86,19 @@ export class MacSettingsWindow extends MacWindowBase {
         return '#macSettingsTitlebar';
     }
 
+    _getResizeHandlesSelector() {
+        return '.mac-resize-handle';
+    }
+
+    _getResizeOptions() {
+        return {
+            minWidth: 680,
+            minHeight: 480,
+            maxWidth: 1160,
+            maxHeight: 860
+        };
+    }
+
     _getOpenEventName() {
         return 'mac-settings:open';
     }
@@ -134,6 +132,7 @@ export class MacSettingsWindow extends MacWindowBase {
         if (title) {
             title.textContent = t('macSettingsGeneral');
         }
+        this._window?.querySelector('#macSettingsHeaderActions')?.replaceChildren();
     }
 
     _init() {
@@ -170,11 +169,17 @@ export class MacSettingsWindow extends MacWindowBase {
             <div class="mac-content mac-settings-content">
                 <div class="mac-content-header mac-settings-content-header">
                     <h1 class="mac-content-title mac-settings-content-title" id="macSettingsTitle" data-i18n="macSettingsGeneral"></h1>
+                    <div class="mac-content-header-actions" id="macSettingsHeaderActions"></div>
                 </div>
                 <div class="mac-content-body mac-settings-content-body" id="macSettingsContentBody">
                     <!-- Content dynamically filled by _renderContent() -->
                 </div>
             </div>
+
+            <!-- Resize Handles -->
+            <div class="mac-resize-handle mac-resize-handle--e" data-resize="e"></div>
+            <div class="mac-resize-handle mac-resize-handle--s" data-resize="s"></div>
+            <div class="mac-resize-handle mac-resize-handle--se" data-resize="se"></div>
         `;
     }
 
@@ -186,7 +191,7 @@ export class MacSettingsWindow extends MacWindowBase {
                     role="tab"
                     aria-selected="${item.key === this._selectedMenu}"
                     aria-controls="macSettingsContentBody">
-                <span class="mac-menu-item-icon">${item.icon}</span>
+                <span class="mac-menu-item-badge mac-menu-item-badge--${item.key}" aria-hidden="true">${item.icon}</span>
                 <span class="mac-menu-item-label" data-i18n="${item.labelKey}"></span>
             </button>
         `
@@ -208,7 +213,16 @@ export class MacSettingsWindow extends MacWindowBase {
                     this._selectMenu(item.dataset.menu);
                 }
             });
+            this._bindSidebarKeyboardNav(menu, '.mac-menu-item', (item) => {
+                if (item.dataset.menu) {
+                    this._selectMenu(item.dataset.menu);
+                }
+            });
         }
+
+        const contentBody = this._window.querySelector('#macSettingsContentBody');
+        const contentRoot = this._window.querySelector('.mac-settings-content');
+        this._bindScrollEdge(contentBody, contentRoot);
     }
 
     registerContentRenderer(menuKey, renderer) {
@@ -245,6 +259,11 @@ export class MacSettingsWindow extends MacWindowBase {
     _renderContent(menuKey) {
         const container = this._window?.querySelector('#macSettingsContentBody');
         if (!container) return;
+        container.scrollTop = 0;
+        this._window?.querySelector('.mac-settings-content')?.classList.remove('is-scrolled');
+        const headerActions = this._window?.querySelector('#macSettingsHeaderActions') || null;
+        headerActions?.replaceChildren();
+
         const renderId = ++this._renderSequence;
         const renderRoot = document.createElement('div');
         renderRoot.className = 'mac-settings-render-root';
@@ -257,10 +276,14 @@ export class MacSettingsWindow extends MacWindowBase {
         const renderer = this._contentRenderers.get(menuKey);
         // Every menu registers a renderer (content-*.js); nothing to draw until it has.
         if (renderer) {
-            const context = { menuKey, isCurrent };
+            const context = { menuKey, isCurrent, headerActions };
             const finish = () => {
                 if (isCurrent()) {
                     initHtmlI18n(renderRoot);
+                    if (headerActions) {
+                        initHtmlI18n(headerActions);
+                    }
+                    enhancePopupSelects(renderRoot);
                 }
             };
             const fail = (error) => {

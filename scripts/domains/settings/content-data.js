@@ -3,14 +3,8 @@ import { t, tOr } from '../../platform/i18n.js';
 import { confirmDialog } from '../../shared/confirm-dialog.js';
 import { escapeHtml } from '../../shared/text.js';
 
-// Link import/export relies on the bookmarks API, which Safari does not provide.
-const BOOKMARKS_SECTION_HTML = `
-                <section class="data-settings-section data-settings-section--bookmarks">
-                    <div class="data-settings-section__header">
-                        <h3 class="data-settings-section__title" data-i18n="settingsQuicklinksSection"></h3>
-                    </div>
-                    <div class="data-settings-section__body data-settings-section__body--compact">
-                        <div class="data-settings-inline-row">
+const BOOKMARKS_ROW_HTML = `
+                        <div class="data-settings-inline-row data-settings-section--bookmarks">
                             <div class="data-settings-inline-row__copy">
                                 <span class="data-settings-inline-row__title" data-i18n="macSettingsLinksImportExport"></span>
                                 <span class="data-settings-inline-row__desc" data-i18n="macSettingsLinksDesc"></span>
@@ -18,134 +12,219 @@ const BOOKMARKS_SECTION_HTML = `
                             <div class="data-settings-inline-row__actions">
                                 <div class="mac-button-group mac-button-group--fixed">
                                     <button class="mac-button" id="macExportLinks" data-i18n="linkExportBtn"></button>
-                                    <button class="mac-button mac-button--primary" id="macImportBookmarks" data-i18n="bookmarkImportBtn"></button>
+                                    <button class="mac-button" id="macImportBookmarks" data-i18n="bookmarkImportBtn"></button>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </section>`;
+                        </div>`;
 
 let _linkManagerInstance = null;
 let _backupProtectionCount = 0;
 let _backupProtectionOverlay = null;
 let _backupProtectionBeforeUnload = null;
+let _activeDataView = 'backup';
+let _dataCloseListenerBound = false;
+
+function _ensureDataCloseReset() {
+    if (_dataCloseListenerBound || typeof globalThis.window?.addEventListener !== 'function') {
+        return;
+    }
+    _dataCloseListenerBound = true;
+    globalThis.window.addEventListener('mac-settings:close', () => {
+        _activeDataView = 'backup';
+    });
+}
+
+function _buildViewSwitcherHtml(activeView) {
+    return `
+        <div class="data-view-switcher" id="dataViewSwitcher" role="tablist" data-active-view="${activeView}">
+            <span class="data-view-switcher-indicator" aria-hidden="true"></span>
+            <button type="button" class="data-view-switcher-btn" role="tab" data-view="backup" aria-selected="${activeView === 'backup'}" data-i18n="dataTabBackup"></button>
+            <button type="button" class="data-view-switcher-btn" role="tab" data-view="links" aria-selected="${activeView === 'links'}" data-i18n="linkManagerTitle"></button>
+        </div>
+    `;
+}
 
 export function registerDataContent(window) {
+    _ensureDataCloseReset();
     window.registerContentRenderer('data', async (container, context = {}) => {
+        const headerActions =
+            context?.headerActions instanceof HTMLElement ? context.headerActions : null;
+        const activeView = _activeDataView === 'links' ? 'links' : 'backup';
+        const switcherHtml = _buildViewSwitcherHtml(activeView);
+
+        if (headerActions) {
+            headerActions.innerHTML = switcherHtml;
+        }
+
         container.innerHTML = `
-            <div class="data-page-layout">
-                <section class="data-settings-section data-settings-section--manager">
-                    <div class="data-settings-section__header">
-                        <h3 class="data-settings-section__title" data-i18n="linkManagerTitle"></h3>
-                        <p class="data-settings-section__desc" data-i18n="linkManagerSectionDesc"></p>
-                    </div>
-                    <div class="data-settings-section__body">
-                        <div id="linkManagerContainer"></div>
-                    </div>
-                </section>
+            <div class="data-page-layout" data-active-view="${activeView}">
+                ${headerActions ? '' : switcherHtml}
 
-                <section class="data-settings-section data-settings-section--local">
-                    <div class="data-settings-section__header">
-                        <h3 class="data-settings-section__title" data-i18n="localBackupSection"></h3>
-                    </div>
-                    <div class="data-settings-section__body data-settings-section__body--compact">
-                        <div class="data-settings-inline-row">
-                            <div class="data-settings-inline-row__copy">
-                                <span class="data-settings-inline-row__title" data-i18n="settingsDataImportExport"></span>
-                                <span class="data-settings-inline-row__desc" data-i18n="macSettingsDataDesc"></span>
-                            </div>
-                            <div class="data-settings-inline-row__actions">
-                                <div class="mac-button-group mac-button-group--fixed">
-                                    <button class="mac-button" id="macExportData" data-i18n="settingsDataExport"></button>
-                                    <button class="mac-button mac-button--primary" id="macImportData" data-i18n="settingsDataImport"></button>
-                                </div>
-                                <input type="file" id="macImportDataFileInput" accept=".zip,application/zip" style="display: none;">
-                            </div>
+                <div class="data-view-panel data-view-panel--backup${activeView === 'backup' ? '' : ' hidden'}" data-data-panel="backup" role="tabpanel">
+                    <section class="data-settings-section data-settings-section--local">
+                        <div class="data-settings-section__header">
+                            <h3 class="data-settings-section__title" data-i18n="localBackupSection"></h3>
                         </div>
-                    </div>
-                </section>
+                        <div class="data-settings-section__body data-settings-section__body--compact">
+                            <div class="data-settings-inline-row">
+                                <div class="data-settings-inline-row__copy">
+                                    <span class="data-settings-inline-row__title" data-i18n="settingsDataImportExport"></span>
+                                    <span class="data-settings-inline-row__desc" data-i18n="macSettingsDataDesc"></span>
+                                </div>
+                                <div class="data-settings-inline-row__actions">
+                                    <div class="mac-button-group mac-button-group--fixed">
+                                        <button class="mac-button" id="macExportData" data-i18n="settingsDataExport"></button>
+                                        <button class="mac-button" id="macImportData" data-i18n="settingsDataImport"></button>
+                                    </div>
+                                    <input type="file" id="macImportDataFileInput" accept=".zip,application/zip" style="display: none;">
+                                </div>
+                            </div>
+${browserServices.capabilities.bookmarks ? BOOKMARKS_ROW_HTML : ''}
+                        </div>
+                    </section>
 
-${browserServices.capabilities.bookmarks ? BOOKMARKS_SECTION_HTML : ''}
+                    <section class="data-settings-section data-settings-section--cloud">
+                        <div class="data-settings-section__header">
+                            <h3 class="data-settings-section__title" data-i18n="webdavBackupSection"></h3>
+                        </div>
 
-                <section class="data-settings-section data-settings-section--cloud">
-                    <div class="data-settings-section__header">
-                        <h3 class="data-settings-section__title" data-i18n="webdavBackupSection"></h3>
-                        <p class="data-settings-section__desc" data-i18n="webdavBackupSectionDesc"></p>
-                    </div>
+                        <div class="data-settings-section__body">
+                            <div class="data-settings-form">
+                                <label class="data-settings-field">
+                                    <span class="data-settings-field__label" data-i18n="webdavServerUrl"></span>
+                                    <input type="url" class="mac-input data-settings-field__control" id="webdavServerUrl" placeholder="https://dav.example.com/">
+                                </label>
 
-                    <div class="data-settings-section__body">
-                        <div class="data-settings-form">
-                            <label class="data-settings-field">
-                                <span class="data-settings-field__label" data-i18n="webdavServerUrl"></span>
-                                <span class="data-settings-field__hint" data-i18n="webdavServerUrlDesc"></span>
-                                <input type="url" class="mac-input data-settings-field__control" id="webdavServerUrl" placeholder="https://dav.example.com/">
-                            </label>
+                                <label class="data-settings-field">
+                                    <span class="data-settings-field__label" data-i18n="webdavRemoteDir"></span>
+                                    <input type="text" class="mac-input data-settings-field__control" id="webdavRemoteDir" placeholder="AuraTabBackups">
+                                </label>
 
-                            <label class="data-settings-field">
-                                <span class="data-settings-field__label" data-i18n="webdavRemoteDir"></span>
-                                <span class="data-settings-field__hint" data-i18n="webdavRemoteDirDesc"></span>
-                                <input type="text" class="mac-input data-settings-field__control" id="webdavRemoteDir" placeholder="AuraTabBackups">
-                            </label>
+                                <label class="data-settings-field">
+                                    <span class="data-settings-field__label" data-i18n="webdavUsername"></span>
+                                    <input type="text" class="mac-input data-settings-field__control" id="webdavUsername" placeholder="">
+                                </label>
 
-                            <label class="data-settings-field">
-                                <span class="data-settings-field__label" data-i18n="webdavUsername"></span>
-                                <input type="text" class="mac-input data-settings-field__control" id="webdavUsername" placeholder="">
-                            </label>
+                                <div class="data-settings-field">
+                                    <span class="data-settings-field__label" data-i18n="webdavPassword"></span>
+                                    <div class="data-settings-field__password">
+                                        <input type="password" class="mac-input data-settings-field__control" id="webdavPassword" data-i18n="webdavPasswordDesc" placeholder="">
+                                        <button class="mac-icon-button password-toggle-btn" id="webdavPasswordToggle" type="button" title="Show/Hide Password" aria-label="Toggle visibility">
+                                            <svg class="eye-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                                <circle cx="12" cy="12" r="3"></circle>
+                                            </svg>
+                                            <svg class="eye-off-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+                                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                                <line x1="1" y1="1" x2="23" y2="23"></line>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
 
-                            <div class="data-settings-field">
-                                <span class="data-settings-field__label" data-i18n="webdavPassword"></span>
-                                <span class="data-settings-field__hint" data-i18n="webdavPasswordDesc"></span>
-                                <div class="data-settings-field__password">
-                                    <input type="password" class="mac-input data-settings-field__control" id="webdavPassword" placeholder="">
-                                    <button class="mac-icon-button password-toggle-btn" id="webdavPasswordToggle" type="button" title="Show/Hide Password">
-                                        <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                                            <circle cx="12" cy="12" r="3"></circle>
-                                        </svg>
-                                        <svg class="eye-off-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
-                                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-                                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                            <div class="data-settings-actions data-settings-actions--stacked">
+                                <span class="data-settings-meta" data-i18n="webdavCredentialsLocalHint"></span>
+                                <div class="mac-button-group mac-button-group--fixed">
+                                    <button class="mac-button" id="webdavTestConnection" data-i18n="webdavTestConnection"></button>
+                                    <button class="mac-button mac-button--primary" id="webdavBackupNow" data-i18n="webdavBackupNow"></button>
+                                </div>
+                            </div>
+
+                            <div class="data-settings-versions" id="webdavVersionsSection" style="display: none;">
+                                <div class="data-settings-versions__header">
+                                    <h4 class="data-settings-versions__title" data-i18n="webdavVersionListTitle"></h4>
+                                    <button class="mac-icon-button" id="webdavRefreshList" title="Refresh">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M23 4v6h-6"></path>
+                                            <path d="M1 20v-6h6"></path>
+                                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
                                         </svg>
                                     </button>
                                 </div>
-                            </div>
-                        </div>
-
-                        <div class="data-settings-actions data-settings-actions--stacked">
-                            <span class="data-settings-meta" data-i18n="webdavCredentialsLocalHint"></span>
-                            <div class="mac-button-group mac-button-group--fixed">
-                                <button class="mac-button" id="webdavTestConnection" data-i18n="webdavTestConnection"></button>
-                                <button class="mac-button mac-button--primary" id="webdavBackupNow" data-i18n="webdavBackupNow"></button>
-                            </div>
-                        </div>
-
-                        <div class="data-settings-versions" id="webdavVersionsSection" style="display: none;">
-                            <div class="data-settings-versions__header">
-                                <h4 class="data-settings-versions__title" data-i18n="webdavVersionListTitle"></h4>
-                                <button class="mac-icon-button" id="webdavRefreshList" title="Refresh">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M23 4v6h-6"></path>
-                                        <path d="M1 20v-6h6"></path>
-                                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                                    </svg>
-                                </button>
-                            </div>
-                            <div class="data-settings-versions__body">
-                                <div class="webdav-versions-list" id="webdavVersionsList">
-                                    <div class="webdav-loading">
-                                        <div class="webdav-loading-spinner"></div>
+                                <div class="data-settings-versions__body">
+                                    <div class="webdav-versions-list" id="webdavVersionsList">
+                                        <div class="webdav-loading">
+                                            <div class="webdav-loading-spinner"></div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </section>
+                    </section>
+                </div>
+
+                <div class="data-view-panel data-view-panel--links${activeView === 'links' ? '' : ' hidden'}" data-data-panel="links" role="tabpanel">
+                    <section class="data-settings-section data-settings-section--manager">
+                        <div class="data-settings-section__header">
+                            <h3 class="data-settings-section__title" data-i18n="linkManagerTitle"></h3>
+                        </div>
+                        <div class="data-settings-section__body">
+                            <div id="linkManagerContainer"></div>
+                        </div>
+                    </section>
+                </div>
             </div>
         `;
 
+        _bindViewSwitcher(container, headerActions);
         _bindDataEvents(container, window);
 
         await _initLinkManager(container, context);
+    });
+}
+
+function _bindViewSwitcher(container, headerActions) {
+    const switcherRoot = headerActions || container;
+    const switcher = switcherRoot.querySelector('#dataViewSwitcher');
+    const layout = container.querySelector('.data-page-layout');
+    if (!switcher || !layout) return;
+
+    const tabs = Array.from(switcher.querySelectorAll('.data-view-switcher-btn'));
+    const backupPanel = layout.querySelector('[data-data-panel="backup"]');
+    const linksPanel = layout.querySelector('[data-data-panel="links"]');
+
+    const setView = (nextView) => {
+        if (nextView !== 'backup' && nextView !== 'links') return;
+        _activeDataView = nextView;
+        switcher.dataset.activeView = nextView;
+        layout.dataset.activeView = nextView;
+        for (const tab of tabs) {
+            tab.setAttribute('aria-selected', String(tab.dataset.view === nextView));
+        }
+        backupPanel?.classList.toggle('hidden', nextView !== 'backup');
+        linksPanel?.classList.toggle('hidden', nextView !== 'links');
+
+        const contentBody = container.closest('.mac-content-body');
+        if (contentBody) {
+            contentBody.scrollTop = 0;
+            contentBody.closest('.mac-content')?.classList.remove('is-scrolled');
+        }
+    };
+
+    switcher.addEventListener('click', (event) => {
+        const btn =
+            event.target instanceof HTMLElement
+                ? event.target.closest('.data-view-switcher-btn')
+                : null;
+        if (btn instanceof HTMLElement && btn.dataset.view) {
+            setView(btn.dataset.view);
+        }
+    });
+
+    switcher.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        const currentIndex = tabs.indexOf(
+            /** @type {HTMLButtonElement} */ (document.activeElement)
+        );
+        if (currentIndex === -1 || tabs.length === 0) return;
+        event.preventDefault();
+        const delta = event.key === 'ArrowRight' ? 1 : -1;
+        const nextTab = tabs[(currentIndex + delta + tabs.length) % tabs.length];
+        if (nextTab?.dataset.view) {
+            nextTab.focus();
+            setView(nextTab.dataset.view);
+        }
     });
 }
 
@@ -769,29 +848,11 @@ async function _withBackupProtection(task) {
 
         _backupProtectionOverlay = document.createElement('div');
         _backupProtectionOverlay.className = 'mac-settings-backup-overlay';
-        _backupProtectionOverlay.style.cssText = `
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(0, 0, 0, 0.5);
-            z-index: 9999;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            backdrop-filter: blur(4px);
-            color: white;
-            font-weight: 500;
-            font-size: 14px;
-        `;
         const dialog = document.createElement('div');
-        dialog.style.cssText =
-            'background: var(--bg-primary, #fff); color: var(--text-primary, #000); padding: 20px 30px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); text-align: center;';
+        dialog.className = 'mac-settings-backup-dialog';
 
         const spinner = document.createElement('div');
         spinner.className = 'webdav-loading-spinner';
-        spinner.style.cssText = 'margin: 0 auto 12px; border-left-color: var(--mac-accent-color);';
 
         const message = document.createElement('div');
         message.textContent = t('settingsBackupInProgress');

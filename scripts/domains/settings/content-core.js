@@ -111,20 +111,6 @@ export function registerGeneralContent(window) {
                         },
                         {
                             type: 'toggle',
-                            id: 'macShowSeconds',
-                            labelKey: 'settingsClockShowSeconds',
-                            storageKey: 'showSeconds',
-                            defaultValue: SYNC_SETTINGS_DEFAULTS.showSeconds
-                        },
-                        {
-                            type: 'toggle',
-                            id: 'macSearchOpenNewTab',
-                            labelKey: 'settingsUiSearchNewTab',
-                            storageKey: 'searchOpenInNewTab',
-                            defaultValue: SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab
-                        },
-                        {
-                            type: 'toggle',
                             id: 'macShowPhotoInfo',
                             rowId: 'macPhotoInfoSetting',
                             labelKey: 'settingsUiShowPhotoInfo',
@@ -132,6 +118,19 @@ export function registerGeneralContent(window) {
                             defaultValue: BACKGROUND_UI_DEFAULTS.showPhotoInfo,
                             read: ({ storage }) => storage?.sync?.backgroundSettings?.showPhotoInfo,
                             write: (value) => patchBackgroundSettings({ showPhotoInfo: value })
+                        }
+                    ]
+                },
+                {
+                    type: 'section',
+                    titleKey: 'settingsBehaviorSection',
+                    rows: [
+                        {
+                            type: 'toggle',
+                            id: 'macShowSeconds',
+                            labelKey: 'settingsClockShowSeconds',
+                            storageKey: 'showSeconds',
+                            defaultValue: SYNC_SETTINGS_DEFAULTS.showSeconds
                         },
                         {
                             type: 'toggle',
@@ -139,6 +138,13 @@ export function registerGeneralContent(window) {
                             labelKey: 'settingsUiLaunchpadShowNames',
                             storageKey: 'launchpadShowNames',
                             defaultValue: SYNC_SETTINGS_DEFAULTS.launchpadShowNames
+                        },
+                        {
+                            type: 'toggle',
+                            id: 'macSearchOpenNewTab',
+                            labelKey: 'settingsUiSearchNewTab',
+                            storageKey: 'searchOpenInNewTab',
+                            defaultValue: SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab
                         },
                         {
                             type: 'toggle',
@@ -190,6 +196,7 @@ export function registerAboutContent(window) {
           <div class="mac-about-header-copy">
             <h2 class="mac-about-name">${safeName}</h2>
             <p class="mac-about-version">${t('macSettingsVersion')} ${version}</p>
+            <p class="mac-about-description">${t('macSettingsAboutDesc')}</p>
           </div>
         </div>
 
@@ -206,21 +213,6 @@ export function registerAboutContent(window) {
 
         const builder = createSettingsBuilder(sectionHost, {
             sections: [
-                {
-                    type: 'section',
-                    rows: [
-                        {
-                            type: 'custom',
-                            html: `
-                <div class="mac-settings-row mac-about-copy-row">
-                  <p class="mac-about-description">
-                    ${t('macSettingsAboutDesc')}
-                  </p>
-                </div>
-              `
-                        }
-                    ]
-                },
                 {
                     type: 'section',
                     titleKey: 'macSettingsShortcuts',
@@ -285,11 +277,12 @@ export function registerAboutContent(window) {
                      target="_blank"
                      rel="noopener noreferrer"
                      class="mac-about-link-btn">
-                    <svg class="mac-about-link-icon mac-about-link-icon--homepage" viewBox="0 0 1029 1024" width="16" height="16" fill="currentColor">
-                      <path d="M1001.423238 494.592q21.504 20.48 22.528 45.056t-16.384 40.96q-19.456 17.408-45.056 16.384t-40.96-14.336q-5.12-4.096-31.232-28.672t-62.464-58.88-77.824-73.728-78.336-74.24-63.488-60.416-33.792-31.744q-32.768-29.696-64.512-28.672t-62.464 28.672q-10.24 9.216-38.4 35.328t-65.024 60.928-77.824 72.704-75.776 70.656-59.904 55.808-30.208 27.136q-15.36 12.288-40.96 13.312t-44.032-15.36q-20.48-18.432-19.456-44.544t17.408-41.472q6.144-6.144 37.888-35.84t75.776-70.656 94.72-88.064 94.208-88.064 74.752-70.144 36.352-34.304q38.912-37.888 83.968-38.4t76.8 30.208q6.144 5.12 25.6 24.064t47.616 46.08 62.976 60.928 70.656 68.096 70.144 68.096 62.976 60.928 48.128 46.592zM447.439238 346.112q25.6-23.552 61.44-25.088t64.512 25.088q3.072 3.072 18.432 17.408l38.912 35.84q22.528 21.504 50.688 48.128t57.856 53.248q68.608 63.488 153.6 142.336l0 194.56q0 22.528-16.896 39.936t-45.568 18.432l-193.536 0 0-158.72q0-33.792-31.744-33.792l-195.584 0q-17.408 0-24.064 10.24t-6.656 23.552q0 6.144-0.512 31.232t-0.512 53.76l0 73.728-187.392 0q-29.696 0-47.104-13.312t-17.408-37.888l0-203.776q83.968-76.8 152.576-139.264 28.672-26.624 57.344-52.736t52.224-47.616 39.424-36.352 19.968-18.944z"/>
+                    <svg class="mac-about-link-icon mac-about-link-icon--homepage" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 10.5L12 3l9 7.5"/>
+                      <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5h4a1 1 0 0 0 1-1V9.5"/>
                     </svg>
                     <span>${t('aboutLinkHomepage')}</span>
-                    <svg class="mac-about-link-arrow" viewBox="0 0 12 12" width="12" height="12">
+                    <svg class="mac-about-link-arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
                       <path d="M4.5 2.5l3.5 3.5-3.5 3.5" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                   </a>
@@ -297,11 +290,12 @@ export function registerAboutContent(window) {
                      target="_blank"
                      rel="noopener noreferrer"
                      class="mac-about-link-btn">
-                    <svg class="mac-about-link-icon mac-about-link-icon--privacy" viewBox="0 0 1024 1024" width="16" height="16" fill="currentColor">
-                      <path d="M170.996 125.72c35.822 11.49 82.282 9.983 139.524-5.643 59.517-16.247 119.876-44.842 181.082-85.96a36 36 0 0 1 39.513-0.418c66.49 42.653 127.344 71.386 182.35 86.373 53.044 14.454 100.03 15.98 141.384 5.11C877.674 119.184 900 136.401 900 160v435.61c0 183.2-128.142 341.438-307.341 379.523-22.62 4.807-45.702 11.141-69.248 19.01a36 36 0 0 1-22.736 0.03c-23.555-7.807-46.622-14.101-69.202-18.892C252.211 937.25 124 778.981 124 595.73V160c0-24.4 23.761-41.732 46.996-34.28zM448.39 632.514v0.001L337.21 509.8c-11.808-12.24-29.03-9.935-40.723 2.425l-27.31 28.872c-2.903 3.069-2.903 8.012 0 11.081l132.025 144.484 0.051-0.055 25.806 27.283 0.211 0.22c11.809 12.24 30.86 12.14 42.553-0.22l285.943-312.967c2.903-3.069 2.903-8.012 0-11.081l-29.082-30.305c-11.809-12.24-29.299-10.927-40.99 1.433L448.39 632.514z"/>
+                    <svg class="mac-about-link-icon mac-about-link-icon--privacy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 2.5L4.5 5.5v6c0 5.1 3.2 8.7 7.5 10 4.3-1.3 7.5-4.9 7.5-10v-6L12 2.5Z"/>
+                      <path d="m9 12 2 2 4-4"/>
                     </svg>
                     <span>${t('aboutLinkPrivacy')}</span>
-                    <svg class="mac-about-link-arrow" viewBox="0 0 12 12" width="12" height="12">
+                    <svg class="mac-about-link-arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
                       <path d="M4.5 2.5l3.5 3.5-3.5 3.5" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                   </a>
@@ -480,66 +474,6 @@ export function registerChangelogContent(window) {
           }
         </div>
       </div>
-      <style>
-        .mac-changelog-section { padding: 0; }
-        .mac-changelog-empty {
-          padding: 24px;
-          text-align: center;
-          color: var(--mac-text-secondary);
-          font-size: 13px;
-        }
-        .mac-changelog-card {
-          padding: 16px;
-          margin-bottom: 12px;
-          border-radius: 10px;
-          background: var(--mac-card-bg, rgba(0,0,0,0.03));
-          border: 1px solid var(--mac-border-color, rgba(0,0,0,0.06));
-        }
-        @media (prefers-color-scheme: dark) {
-          .mac-changelog-card {
-            background: rgba(255,255,255,0.04);
-            border-color: rgba(255,255,255,0.08);
-          }
-        }
-        .mac-changelog-card--latest {
-          background: var(--mac-accent-bg, rgba(10,132,255,0.08));
-          border-color: var(--mac-accent-border, rgba(10,132,255,0.2));
-        }
-        .mac-changelog-card-header {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          margin-bottom: 10px;
-        }
-        .mac-changelog-version {
-          font-size: 14px;
-          font-weight: 600;
-          color: var(--mac-text-primary);
-        }
-        .mac-changelog-badge {
-          font-size: 10px;
-          font-weight: 500;
-          padding: 2px 6px;
-          border-radius: 4px;
-          background: var(--mac-accent, #0A84FF);
-          color: #fff;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-        }
-        .mac-changelog-list {
-          margin: 0;
-          padding-left: 18px;
-        }
-        .mac-changelog-list li {
-          margin: 6px 0;
-          font-size: 13px;
-          line-height: 1.5;
-          color: var(--mac-text-secondary);
-        }
-        .mac-changelog-card--latest .mac-changelog-list li {
-          color: var(--mac-text-primary);
-        }
-      </style>
     `;
     });
 }

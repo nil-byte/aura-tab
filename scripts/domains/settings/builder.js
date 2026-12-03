@@ -3,8 +3,10 @@ import { toast } from '../../shared/toast.js';
 import { clamp, escapeHtml } from '../../shared/text.js';
 import { patchSyncSettings } from '../../platform/settings-repo.js';
 import { browserServices } from '../../platform/browser-services.js';
+import { enhancePopupSelects, syncPopupSelect } from '../../shared/mac-popup-select.js';
 
 const CONTROL_TYPES = new Set(['toggle', 'select', 'slider']);
+const POPUP_CHEVRONS_SVG = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.25L8 3.25L11 6.25"/><path d="M5 9.75L8 12.75L11 9.75"/></svg>`;
 
 function i18n(key, fallback = '') {
     return tOr(key, fallback);
@@ -56,6 +58,7 @@ export class SettingsBuilder {
             .map((section) => this._renderSection(section))
             .join('');
         this.container.innerHTML = html;
+        enhancePopupSelects(this.container);
     }
 
     bind() {
@@ -90,7 +93,14 @@ export class SettingsBuilder {
                 this._disposeFns.push(() => control.removeEventListener('input', onInput));
             }
 
+            if (row.type === 'select' && row.presentation === 'segmented') {
+                this._bindSegmentedEvents(row, control);
+            }
+
             const onChange = () => {
+                if (row.type === 'select') {
+                    this._syncSelectPresentation(row, control);
+                }
                 void this._handleChange(row, section, control);
             };
 
@@ -263,18 +273,43 @@ export class SettingsBuilder {
         }
 
         if (row.type === 'select') {
-            const options = (Array.isArray(row.options) ? row.options : [])
+            const optionList = Array.isArray(row.options) ? row.options : [];
+            const options = optionList
                 .map((option) => {
                     const optionText = i18n(option.labelKey, option.label || '');
                     return `<option value="${escapeHtml(option.value)}">${escapeHtml(optionText)}</option>`;
                 })
                 .join('');
 
+            if (row.presentation === 'segmented') {
+                const segmentButtons = optionList
+                    .map((option, idx) => {
+                        const optionText = i18n(option.labelKey, option.label || '');
+                        const i18nAttr = option.labelKey
+                            ? ` data-i18n="${escapeHtml(option.labelKey)}"`
+                            : '';
+                        const isSelected =
+                            typeof row.defaultValue !== 'undefined'
+                                ? String(option.value) === String(row.defaultValue)
+                                : idx === 0;
+                        return `<button type="button" class="mac-segmented-btn${isSelected ? ' is-active' : ''}" role="radio" aria-checked="${String(isSelected)}" data-segmented-for="${escapeHtml(row.id)}" data-value="${escapeHtml(option.value)}"${i18nAttr}>${escapeHtml(optionText)}</button>`;
+                    })
+                    .join('');
+
+                const control = `
+                    <div class="mac-select mac-select--segmented">
+                        <select class="mac-select-input mac-select-native"${attr('id', row.id)} tabindex="-1" aria-hidden="true">${options}</select>
+                        <div class="mac-segmented" role="radiogroup">${segmentButtons}</div>
+                    </div>
+                `;
+                return this._renderRowShell(row, control);
+            }
+
             const control = `
                 <div class="mac-select">
                     <select class="mac-select-input"${attr('id', row.id)}>${options}</select>
-                    <span class="mac-select-arrow">
-                        <svg viewBox="0 0 12 12"><path d="M3 5l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5"/></svg>
+                    <span class="mac-select-arrow" aria-hidden="true">
+                        ${POPUP_CHEVRONS_SVG}
                     </span>
                 </div>
             `;
@@ -373,6 +408,64 @@ export class SettingsBuilder {
         }
 
         control.value = String(value ?? '');
+        if (row.type === 'select') {
+            this._syncSelectPresentation(row, control);
+        }
+    }
+
+    _syncSelectPresentation(row, control) {
+        if (row.presentation === 'segmented') {
+            const currentVal = String(control.value ?? '');
+            const buttons = this.container?.querySelectorAll(
+                `.mac-segmented-btn[data-segmented-for="${row.id}"]`
+            );
+            buttons?.forEach((btn) => {
+                if (!(btn instanceof HTMLButtonElement)) return;
+                const isSelected = btn.dataset.value === currentVal;
+                btn.classList.toggle('is-active', isSelected);
+                btn.setAttribute('aria-checked', String(isSelected));
+            });
+            return;
+        }
+        syncPopupSelect(control);
+    }
+
+    _bindSegmentedEvents(row, control) {
+        const buttons = Array.from(
+            this.container?.querySelectorAll(
+                `.mac-segmented-btn[data-segmented-for="${row.id}"]`
+            ) || []
+        ).filter((btn) => btn instanceof HTMLButtonElement);
+        if (buttons.length === 0) return;
+
+        const activate = (btn) => {
+            const nextValue = btn.dataset.value ?? '';
+            if (control.value === nextValue) return;
+            control.value = nextValue;
+            this._syncSelectPresentation(row, control);
+            control.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        for (const btn of buttons) {
+            const onClick = () => activate(btn);
+            const onKeydown = (e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const idx = buttons.indexOf(btn);
+                const dir = e.key === 'ArrowRight' ? 1 : -1;
+                const nextBtn = buttons[(idx + dir + buttons.length) % buttons.length];
+                if (nextBtn) {
+                    nextBtn.focus();
+                    activate(nextBtn);
+                }
+            };
+            btn.addEventListener('click', onClick);
+            btn.addEventListener('keydown', onKeydown);
+            this._disposeFns.push(() => {
+                btn.removeEventListener('click', onClick);
+                btn.removeEventListener('keydown', onKeydown);
+            });
+        }
     }
 
     _applySliderUi(row, value) {
