@@ -1,4 +1,22 @@
 {
+  "4.0": {
+    "en": [
+      "Search can optionally find pages in your browsing history, and online suggestions can be enabled separately.",
+      "The Dock and Launchpad have a refreshed look, smoother trackpad paging, and a simpler way to add or edit shortcuts.",
+      "Wallpapers frame more naturally and load more reliably when you open a new tab."
+    ],
+    "zh_CN": [
+      "搜索可按需开启浏览历史匹配，在线联想可单独开启。",
+      "更新 Dock 和启动台外观，触控板翻页更顺滑，添加和编辑快捷链接也更直观。",
+      "壁纸裁切更自然，打开新标签页时加载更稳定。"
+    ],
+    "zh_TW": [
+      "搜尋可依需要開啟瀏覽記錄比對，線上建議可獨立開啟。",
+      "更新 Dock 和啟動台外觀，觸控式軌跡板翻頁更流暢，新增和編輯快速連結也更直覺。",
+      "桌布裁切更自然，開啟新分頁時載入更穩定。"
+    ],
+    "moreUrl": ""
+  },
   "3.5.3": {
     "en": [
       "Dock: You can now place Quick Links at the top or bottom of the page",

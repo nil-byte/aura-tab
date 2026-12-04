@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,12 +10,22 @@ function readJson(path) {
 }
 
 describe('release version consistency', () => {
+    it('keeps each browser extension description within Safari’s 112-character limit', () => {
+        for (const locale of readdirSync(resolve(projectRoot, '_locales'))) {
+            const description = readJson(`_locales/${locale}/messages.json`).extDescription.message;
+            expect(typeof description, locale).toBe('string');
+            expect(description.length, locale).toBeLessThanOrEqual(112);
+        }
+    });
+
     it('keeps both manifests, package, changelogs, and Xcode marketing versions aligned', () => {
         const chromeManifest = readJson('manifest.json');
         const safariManifest = readJson('manifest.safari.json');
         const packageJson = readJson('package.json');
         const packageLock = readJson('package-lock.json');
         const version = chromeManifest.version;
+        // Store versions can omit the patch number, but npm requires it.
+        const npmVersion = /^\d+\.\d+$/.test(version) ? `${version}.0` : version;
         const project = readFileSync(
             resolve(projectRoot, 'safari/AuraTabSafari/Aura Tab/Aura Tab.xcodeproj/project.pbxproj'),
             'utf8'
@@ -26,11 +36,11 @@ describe('release version consistency', () => {
             .map((match) => match[1]);
 
         expect(safariManifest.version).toBe(version);
-        expect(packageJson.version).toBe(version);
-        expect(packageLock.version).toBe(version);
-        expect(packageLock.packages?.['']?.version).toBe(version);
-        expect(readJson('assets/changelog.json')).toHaveProperty(version);
-        expect(readJson('assets/changelog.safari.json')).toHaveProperty(version);
+        expect(packageJson.version).toBe(npmVersion);
+        expect(packageLock.version).toBe(npmVersion);
+        expect(packageLock.packages?.['']?.version).toBe(npmVersion);
+        expect(readJson('assets/changelog.json')).toHaveProperty([version]);
+        expect(readJson('assets/changelog.safari.json')).toHaveProperty([version]);
         expect(marketingVersions).toHaveLength(4);
         expect(new Set(marketingVersions)).toEqual(new Set([version]));
         expect(buildNumbers).toHaveLength(4);
