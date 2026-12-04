@@ -142,6 +142,7 @@ export class LayoutManager extends DisposableComponent {
     }
 
     _handleKeydown(e) {
+        if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
         const activeElement = document.activeElement;
         const isInputActive =
             activeElement &&
@@ -149,25 +150,11 @@ export class LayoutManager extends DisposableComponent {
                 activeElement.tagName === 'TEXTAREA' ||
                 activeElement.isContentEditable);
 
-        if (e.key === '/' && !this.isSearchActive) {
-            if (this.checkOpenModals()) return;
-
-            e.preventDefault();
-            this.toggleSearch(undefined, true, { focus: true });
-            return;
-        }
-
-        if (e.key === ' ' && !isInputActive) {
-            if (this.checkOpenModals()) return;
-
-            e.preventDefault();
-            const settingsBtn = document.getElementById('settingsBtn');
-            settingsBtn?.click();
-            return;
-        }
-
         if (matchesShortcutEvent(e, this._shortcuts.openLaunchpad)) {
             e.preventDefault();
+            if (!launchpad.state?.isOpen) {
+                this.searchContainer?.dispatchEvent(new Event('search:hidden'));
+            }
             launchpad.toggle({ focusSearch: true });
             return;
         }
@@ -175,6 +162,32 @@ export class LayoutManager extends DisposableComponent {
         if (matchesShortcutEvent(e, this._shortcuts.focusSearch)) {
             e.preventDefault();
             this.toggleSearch(true, true, { focus: true });
+            return;
+        }
+
+        const hasCommandModifier = e.ctrlKey || e.metaKey || e.altKey;
+        if (!hasCommandModifier && e.key === '/' && !isInputActive && !this.isSearchActive) {
+            if (this.checkOpenModals()) return;
+
+            e.preventDefault();
+            this.toggleSearch(undefined, true, { focus: true });
+            return;
+        }
+
+        if (
+            !hasCommandModifier &&
+            !e.shiftKey &&
+            e.key === ' ' &&
+            !isInputActive &&
+            !activeElement?.closest(
+                'button, [role="button"], [role="checkbox"], [role="switch"], select, summary'
+            )
+        ) {
+            if (this.checkOpenModals()) return;
+
+            e.preventDefault();
+            const settingsBtn = document.getElementById('settingsBtn');
+            settingsBtn?.click();
             return;
         }
 
@@ -490,6 +503,13 @@ export class LayoutManager extends DisposableComponent {
 
         this.layoutContainer?.classList.toggle('search-active', this.isSearchActive);
         this.searchContainer?.classList.toggle('show', this.isSearchActive);
+        this.searchContainer?.toggleAttribute('inert', !this.isSearchActive);
+        if (!this.isSearchActive) {
+            this.searchContainer?.dispatchEvent(new Event('search:hidden'));
+            if (this.searchContainer?.contains(document.activeElement)) {
+                this.searchToggleBtn?.focus();
+            }
+        }
 
         if (this.isSearchActive && focus && this.searchInput && !this.checkOpenModals()) {
             requestAnimationFrame(() => {

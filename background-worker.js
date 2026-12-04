@@ -7,7 +7,10 @@ import {
     BACKGROUND_REFRESH_REQUEST_KEY,
     createBackgroundRefreshRequest
 } from './scripts/domains/backgrounds/refresh-request.js';
-import { browserServices } from './scripts/platform/browser-services.js';
+import {
+    browserServices,
+    registerHistorySearchWorker
+} from './scripts/platform/browser-services.js';
 import { SYNC_DOC_KEYS } from './scripts/platform/storage-model.js';
 import { IS_SAFARI } from './scripts/platform/target.js';
 import { registerFaviconWorker } from './scripts/platform/favicon-worker.js';
@@ -83,6 +86,10 @@ browserServices.alarms.addListener(async (alarm) => {
 
 if (browserServices.capabilities.offscreenFavicon) {
     registerFaviconWorker();
+}
+
+if (!IS_SAFARI) {
+    registerHistorySearchWorker();
 }
 
 if (IS_SAFARI) {

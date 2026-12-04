@@ -19,6 +19,7 @@ import { normalizeLocaleForChangelog, loadChangelogData } from '../changelog/uti
 import { escapeHtml } from '../../shared/text.js';
 import { QUICKLINKS_BOUNDS, QUICKLINKS_SYNC_KEYS } from '../quicklinks/store.js';
 import { browserServices } from '../../platform/browser-services.js';
+import { ONLINE_SUGGESTIONS_KEY } from '../../platform/search-settings.js';
 
 const ONLINE_BACKGROUND_SOURCES = ['unsplash', 'pixabay', 'pexels', 'bing'];
 const BACKGROUND_UI_DEFAULTS = createBackgroundSettingsDefaults();
@@ -146,6 +147,21 @@ export function registerGeneralContent(window) {
                             storageKey: 'searchOpenInNewTab',
                             defaultValue: SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab
                         },
+                        ...(browserServices.search.suggestionsAvailable
+                            ? [
+                                  {
+                                      type: 'toggle',
+                                      id: 'macSearchOnlineSuggestions',
+                                      labelKey: 'settingsSearchSuggestions',
+                                      descKey: 'settingsSearchSuggestionsDesc',
+                                      storageArea: 'local',
+                                      storageKey: ONLINE_SUGGESTIONS_KEY,
+                                      disableUntilLoaded: true,
+                                      defaultValue: false,
+                                      toInput: (value) => value === true
+                                  }
+                              ]
+                            : []),
                         {
                             type: 'toggle',
                             id: 'macCloseSettingsOnOutsideClick',
@@ -175,7 +191,7 @@ export function registerGeneralContent(window) {
             }
         });
 
-        void builder.init();
+        return builder.init();
     });
 }
 

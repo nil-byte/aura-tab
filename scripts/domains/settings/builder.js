@@ -97,11 +97,27 @@ export class SettingsBuilder {
                 this._bindSegmentedEvents(row, control);
             }
 
+            let toggleWrites = Promise.resolve();
+            let toggleRevision = 0;
             const onChange = () => {
+                const raw = this._readInputValue(row, control);
+                if (row.type === 'toggle') {
+                    const revision = ++toggleRevision;
+                    const save = () =>
+                        this._handleChange(
+                            row,
+                            section,
+                            control,
+                            raw,
+                            () => revision === toggleRevision
+                        );
+                    toggleWrites = toggleWrites.then(save, save);
+                    return;
+                }
                 if (row.type === 'select') {
                     this._syncSelectPresentation(row, control);
                 }
-                void this._handleChange(row, section, control);
+                void this._handleChange(row, section, control, raw);
             };
 
             control.addEventListener('change', onChange);
@@ -126,19 +142,29 @@ export class SettingsBuilder {
             }
         }
 
-        const [syncData, localData] = await Promise.all([
-            Object.keys(syncDefaults).length > 0
-                ? browserServices.storage.sync.get(syncDefaults)
-                : Promise.resolve({}),
-            Object.keys(localDefaults).length > 0
-                ? browserServices.storage.local.get(localDefaults)
-                : Promise.resolve({})
+        const failedAreas = new Set();
+        let loadFailed = false;
+        const readArea = async (area, defaults) => {
+            if (Object.keys(defaults).length === 0) return {};
+            try {
+                return (await browserServices.storage[area].get(defaults)) || {};
+            } catch (error) {
+                failedAreas.add(area);
+                loadFailed = true;
+                console.error('[settings:builder] storage read failed:', { area, error });
+                return {};
+            }
+        };
+        const [sync, local] = await Promise.all([
+            readArea('sync', syncDefaults),
+            readArea('local', localDefaults)
         ]);
-
-        this.state.storage.sync = syncData || {};
-        this.state.storage.local = localData || {};
+        this.state.storage.sync = sync;
+        this.state.storage.local = local;
 
         for (const { section, row } of this._rows()) {
+            const area = row.storageArea === 'local' ? 'local' : 'sync';
+            if (row.storageKey && failedAreas.has(area)) continue;
             const context = this._ctx(row, section);
 
             if (row.type === 'custom') {
@@ -154,9 +180,14 @@ export class SettingsBuilder {
             let value;
 
             if (typeof row.read === 'function') {
-                value = await row.read(context);
+                try {
+                    value = await row.read(context);
+                } catch (error) {
+                    loadFailed = true;
+                    console.error('[settings:builder] row read failed:', { rowId: row.id, error });
+                    continue;
+                }
             } else if (row.storageKey) {
-                const area = row.storageArea === 'local' ? 'local' : 'sync';
                 value = this.state.storage?.[area]?.[row.storageKey];
             } else {
                 value = row.defaultValue;
@@ -178,10 +209,12 @@ export class SettingsBuilder {
                 section
             );
             this.state.values.set(row.id, normalized);
+            if (row.disableUntilLoaded) control.disabled = false;
 
             await this._safeCall(row.load, context, 'load');
         }
 
+        if (loadFailed) toast(t('macSettingsContentLoadError'));
         if (typeof this.onAfterLoad === 'function') {
             await this.onAfterLoad({
                 builder: this,
@@ -209,13 +242,20 @@ export class SettingsBuilder {
         return oneIn(this.container, selector);
     }
 
-    async _handleChange(row, section, control) {
-        const raw = this._readInputValue(row, control);
+    async _handleChange(row, section, control, raw, isLatest = () => true) {
         const normalized = await this._normalizeStorageValue(row, raw, section);
 
         try {
             await this._persistValue(row, normalized, section);
         } catch (error) {
+            if (row.type === 'toggle' && this.state.values.has(row.id) && isLatest()) {
+                const saved = this.state.values.get(row.id);
+                const value =
+                    typeof row.toInput === 'function'
+                        ? row.toInput(saved, this._ctx(row, section))
+                        : saved;
+                this._applyInputValue(row, control, value);
+            }
             console.error('[settings:builder] persist failed:', { rowId: row?.id, error });
             toast(t('settingsSaveFailed'));
             return;
@@ -262,9 +302,13 @@ export class SettingsBuilder {
         }
 
         if (row.type === 'toggle') {
+            const descriptionId =
+                row.id && (row.descKey || row.desc) && !row.descHtml
+                    ? `${row.id}-description`
+                    : null;
             const control = `
                 <label class="mac-toggle">
-                    <input type="checkbox" class="mac-toggle-input"${attr('id', row.id)}>
+                    <input type="checkbox" class="mac-toggle-input"${row.disableUntilLoaded ? ' disabled' : ''}${attr('id', row.id)}${attr('aria-describedby', descriptionId)}>
                     <span class="mac-toggle-track"></span>
                     <span class="mac-toggle-thumb"></span>
                 </label>
@@ -351,13 +395,15 @@ export class SettingsBuilder {
         const controlStyle = row.controlStyle ? ` style="${escapeHtml(row.controlStyle)}"` : '';
 
         const label = i18n(row.labelKey, row.label || '');
+        const isToggle = row.type === 'toggle' && row.id;
+        const titleTag = isToggle ? 'label' : 'span';
         const labelHtml = label
-            ? `<span class="mac-settings-row-title">${escapeHtml(label)}</span>`
+            ? `<${titleTag} class="mac-settings-row-title"${isToggle ? attr('for', row.id) : ''}>${escapeHtml(label)}</${titleTag}>`
             : '';
 
         const descText = row.descKey || row.desc ? i18n(row.descKey, row.desc || '') : '';
         const descTextHtml = descText
-            ? `<span class="mac-settings-row-desc">${escapeHtml(descText)}</span>`
+            ? `<span class="mac-settings-row-desc"${isToggle ? attr('id', `${row.id}-description`) : ''}>${escapeHtml(descText)}</span>`
             : '';
         const descHtml = typeof row.descHtml === 'string' ? row.descHtml : descTextHtml;
 

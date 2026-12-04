@@ -13,6 +13,7 @@
     "bookmarks",
     "offscreen"
   ],
+  "optional_permissions": ["history"],
   "host_permissions": [
     "https://*/*",
     "http://*/*"

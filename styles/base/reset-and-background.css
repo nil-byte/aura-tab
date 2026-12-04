@@ -1,34 +1,3 @@
-.engine-switcher-overlay {
-    position: relative;
-    overflow: hidden;
-    isolation: isolate;
-}
-
-.engine-switcher-overlay::before {
-    content: '';
-    position: absolute;
-    inset: calc(-1 * var(--ct-glass-overflow));
-    background-image: var(--ct-wallpaper-image);
-    background-color: var(--ct-wallpaper-color);
-    background-size: var(--ct-wallpaper-size);
-    background-position: var(--ct-wallpaper-position);
-    background-repeat: var(--ct-wallpaper-repeat);
-    filter: blur(var(--ct-glass-blur, 40px)) saturate(var(--ct-glass-saturate, 180%));
-    transform: scale(var(--ct-glass-scale-compensate));
-    transform-origin: center;
-    pointer-events: none;
-    z-index: -2;
-}
-
-.engine-switcher-overlay::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: var(--ct-glass-tint, rgba(255, 255, 255, 0.12));
-    pointer-events: none;
-    z-index: -1;
-}
-
 .sortable-ghost {
     opacity: 0 !important;
     visibility: hidden !important;

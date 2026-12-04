@@ -331,7 +331,7 @@ export class ModalLayerManager {
             const topmost = topModals[topModals.length - 1];
             if (topmost) {
                 try {
-                    topmost.onDismiss();
+                    topmost.onDismiss(e);
                 } catch (err) {
                     console.error('[ModalLayerManager] onDismiss error:', err);
                 }

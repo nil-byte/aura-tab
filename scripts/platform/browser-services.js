@@ -484,7 +484,253 @@ function openUrl(url, { newTab = false } = {}) {
     window.location.assign(url);
 }
 
+const HISTORY_SEARCH_MESSAGE = 'aura:history:search';
+const HISTORY_REMOVED_MESSAGE = 'aura:history:visits-removed';
 const DEFAULT_SEARCH_ENGINE_KEY = 'google';
+const historyPermission = { permissions: ['history'] };
+const getHistoryApi = () =>
+    globalThis.chrome?.history || globalThis.browser?.history || api.history || null;
+const supportsHistorySearch = () =>
+    !IS_SAFARI &&
+    !api.extension?.inIncognitoContext &&
+    typeof api.permissions?.contains === 'function' &&
+    typeof api.permissions?.request === 'function';
+const supportsOnlineSuggestions = () => !api.extension?.inIncognitoContext;
+
+function callExtensionAsync(target, methodName, ...args) {
+    const fn = target?.[methodName];
+    if (typeof fn !== 'function') {
+        return Promise.reject(new Error(`Extension API unavailable: ${methodName}`));
+    }
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const resolveOnce = (value) => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+        };
+        const rejectOnce = (error) => {
+            if (settled) return;
+            settled = true;
+            reject(error);
+        };
+        const done = (value) => {
+            const lastError = api.runtime?.lastError;
+            if (lastError) {
+                rejectOnce(new Error(lastError.message || String(lastError)));
+                return;
+            }
+            resolveOnce(value);
+        };
+        try {
+            const result = fn.call(target, ...args, done);
+            if (result && typeof result.then === 'function') {
+                result.then(resolveOnce, rejectOnce);
+            }
+        } catch (error) {
+            rejectOnce(error);
+        }
+    });
+}
+
+async function hasHistoryPermission() {
+    return (
+        typeof api.permissions?.contains === 'function' &&
+        (await callExtensionAsync(api.permissions, 'contains', historyPermission)) === true
+    );
+}
+
+async function hasHistoryAccess() {
+    if (!supportsHistorySearch() || !(await hasHistoryPermission())) return false;
+    return (
+        typeof getHistoryApi()?.search === 'function' ||
+        typeof api.runtime?.sendMessage === 'function'
+    );
+}
+
+async function queryHistoryViaBackground(text) {
+    if (typeof api.runtime?.sendMessage !== 'function') {
+        throw new Error('History runtime bridge unavailable');
+    }
+    const response = await api.runtime.sendMessage({
+        type: HISTORY_SEARCH_MESSAGE,
+        text
+    });
+    if (!response?.ok || !Array.isArray(response.items)) {
+        throw new Error(response?.error || 'History query unavailable');
+    }
+    return response.items;
+}
+
+export function registerHistorySearchWorker() {
+    let removalEvent;
+    const broadcastRemoval = () => {
+        // The page only needs to invalidate displayed results, never the deleted URLs.
+        void Promise.resolve()
+            .then(() => api.runtime?.sendMessage?.({ type: HISTORY_REMOVED_MESSAGE }))
+            .catch(() => {});
+    };
+    const bindRemovalEvent = () => {
+        const event = getHistoryApi()?.onVisitRemoved;
+        if (!event || removalEvent === event) return;
+        event.addListener(broadcastRemoval);
+        removalEvent = event;
+    };
+    bindRemovalEvent();
+    api.permissions?.onAdded?.addListener?.((added) => {
+        if (added?.permissions?.includes('history')) bindRemovalEvent();
+    });
+    api.permissions?.onRemoved?.addListener?.((removed) => {
+        if (!removed?.permissions?.includes('history')) return;
+        try {
+            removalEvent?.removeListener(broadcastRemoval);
+        } catch {
+            // The namespace can be unavailable after revocation.
+        }
+        removalEvent = null;
+    });
+
+    api.runtime?.onMessage?.addListener?.((message, sender, sendResponse) => {
+        if (message?.type !== HISTORY_SEARCH_MESSAGE) return false;
+        const runtimeId = api.runtime?.id;
+        const page = api.runtime?.getURL?.('newtab.html');
+        if (
+            !runtimeId ||
+            sender?.id !== runtimeId ||
+            sender.frameId !== 0 ||
+            !page ||
+            sender.url?.split(/[?#]/, 1)[0] !== page ||
+            sender.tab?.incognito ||
+            api.extension?.inIncognitoContext
+        ) {
+            sendResponse({ ok: false, error: 'Unauthorized sender' });
+            return false;
+        }
+        (async () => {
+            if (typeof message.text !== 'string') {
+                sendResponse({ ok: false, error: 'Invalid history query' });
+                return;
+            }
+            const hasPermission = await hasHistoryPermission();
+            const historyApi = getHistoryApi();
+            if (!hasPermission || typeof historyApi?.search !== 'function') {
+                sendResponse({ ok: false, error: 'History permission not granted' });
+                return;
+            }
+            const items = await callExtensionAsync(historyApi, 'search', {
+                text: message.text.trim(),
+                startTime: 0,
+                maxResults: 60
+            });
+            if (!(await hasHistoryPermission())) {
+                sendResponse({ ok: false, error: 'History permission not granted' });
+                return;
+            }
+            sendResponse({ ok: true, items: selectHistoryRows(items) });
+        })().catch((error) => {
+            sendResponse({ ok: false, error: error?.message || String(error) });
+        });
+        return true;
+    });
+}
+
+async function findBrowserHistory(query) {
+    const text = String(query || '').trim();
+    if (!(await hasHistoryAccess())) return [];
+    const historyApi = getHistoryApi();
+    let items;
+    if (typeof historyApi?.search === 'function') {
+        try {
+            items = await callExtensionAsync(historyApi, 'search', {
+                text,
+                startTime: 0,
+                maxResults: 60
+            });
+        } catch (error) {
+            if (typeof api.runtime?.sendMessage !== 'function') {
+                throw error;
+            }
+            items = await queryHistoryViaBackground(text).catch(() => {
+                throw error;
+            });
+        }
+    } else {
+        items = await queryHistoryViaBackground(text);
+    }
+    return (await hasHistoryPermission()) ? selectHistoryRows(items) : [];
+}
+
+function selectHistoryRows(items) {
+    if (!Array.isArray(items)) return [];
+    const seen = new Set();
+    return items
+        .flatMap((item) => {
+            if (typeof item?.url !== 'string') return [];
+            let normalizedUrl;
+            try {
+                const url = new URL(item.url);
+                if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+                    return [];
+                // Keep hash routes as separate destinations, but still merge document anchors.
+                const route = /^#(?:\/|!)/.test(url.hash) ? url.hash : '';
+                normalizedUrl = `${url.origin}${url.pathname}${url.search}${route}`;
+            } catch {
+                return [];
+            }
+            if (seen.has(normalizedUrl)) return [];
+            seen.add(normalizedUrl);
+            return [{ title: typeof item.title === 'string' ? item.title : '', url: item.url }];
+        })
+        .slice(0, 6);
+}
+
+async function fetchSearchSuggestions(query, signal) {
+    if (!supportsOnlineSuggestions() || signal?.aborted) return [];
+    const text = String(query || '')
+        .trim()
+        .slice(0, 200);
+    if (!text) return [];
+    const url = new URL('https://duckduckgo.com/ac/');
+    url.searchParams.set('q', text);
+    url.searchParams.set('type', 'list');
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
+    const timer = setTimeout(cancel, 2500);
+    try {
+        const response = await fetch(url, {
+            signal: controller.signal,
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            redirect: 'error',
+            cache: 'no-store'
+        });
+        if (!response.ok) return [];
+        const data = await response.json();
+        if (!Array.isArray(data)) return [];
+        const candidates = Array.isArray(data[1]) ? data[1] : data.map((item) => item?.phrase);
+        const keyFor = (item) => item.normalize('NFC').toLowerCase();
+        const seen = new Set([keyFor(text)]);
+        const suggestions = [];
+        for (const candidate of candidates) {
+            if (typeof candidate !== 'string') continue;
+            const item = candidate.trim();
+            // In Unicode mode this range matches only unpaired surrogates.
+            if (!item || item.length > 200 || /[\uD800-\uDFFF]/u.test(item)) continue;
+            const key = keyFor(item);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            suggestions.push(item);
+            if (suggestions.length === 5) break;
+        }
+        return suggestions;
+    } catch {
+        return [];
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+    }
+}
 
 export const browserServices = Object.freeze({
     api,
@@ -751,6 +997,41 @@ export const browserServices = Object.freeze({
     }),
     search: Object.freeze({
         defaultEngineKey: DEFAULT_SEARCH_ENGINE_KEY,
+        get historyAvailable() {
+            return supportsHistorySearch();
+        },
+        get suggestionsAvailable() {
+            return supportsOnlineSuggestions();
+        },
+        hasHistoryAccess,
+        requestHistoryAccess() {
+            return supportsHistorySearch()
+                ? callExtensionAsync(api.permissions, 'request', historyPermission).then((value) =>
+                      Boolean(value)
+                  )
+                : Promise.resolve(false);
+        },
+        onHistoryAccessAdded(listener) {
+            return addExtensionListener(api.permissions?.onAdded, (added) => {
+                if (added?.permissions?.includes('history')) listener();
+            });
+        },
+        onHistoryAccessRemoved(listener) {
+            return addExtensionListener(api.permissions?.onRemoved, (removed) => {
+                if (removed?.permissions?.includes('history')) listener();
+            });
+        },
+        onHistoryVisitsRemoved(listener) {
+            const event = getHistoryApi()?.onVisitRemoved;
+            if (event) return addExtensionListener(event, listener);
+            return addExtensionListener(api.runtime?.onMessage, (message, sender) => {
+                if (message?.type === HISTORY_REMOVED_MESSAGE && sender?.id === api.runtime?.id) {
+                    listener();
+                }
+            });
+        },
+        findHistory: findBrowserHistory,
+        suggest: fetchSearchSuggestions,
         async execute({ query, engineKey, engineMap, openInNewTab }) {
             const safeQuery = String(query || '').trim();
             if (!safeQuery) return;

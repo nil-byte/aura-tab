@@ -509,6 +509,21 @@ describe('macOS 27 window & control polish', () => {
     });
 
     describe('Zero-flicker compositor & performance contracts', () => {
+        it('raises an open search sheet over the bottom Dock and preserves the top Dock layer', () => {
+            const style = document.createElement('style');
+            style.textContent = readFileSync(resolve('styles/domains/layout-clock.css'), 'utf8');
+            document.body.innerHTML = '<div class="layout-container"></div><div class="quicklinks-container"></div>';
+            document.body.append(style);
+            const layout = document.querySelector('.layout-container');
+            const dock = document.querySelector('.quicklinks-container');
+            const restingLayer = getComputedStyle(layout).zIndex;
+            layout.classList.add('has-assist-open');
+            dock.dataset.position = 'bottom';
+            expect(getComputedStyle(layout).zIndex).toContain('--z-dock');
+            dock.dataset.position = 'top';
+            expect(getComputedStyle(layout).zIndex).toBe(restingLayer);
+        });
+
         it('uses opaque window/sidebar materials, safe drag isolation, and zero hidden or idle GPU passes', () => {
             const rawSettingsCss = readFileSync(
                 resolve(process.cwd(), 'styles/components/mac-window-settings.css'),
@@ -897,7 +912,30 @@ describe('macOS 27 window & control polish', () => {
                 'utf8'
             );
             expect(resetCss).not.toContain('.quicklink-dialog-overlay');
-            expect(resetCss).toContain('.engine-switcher-overlay');
+            expect(resetCss).not.toContain('.engine-switcher-overlay');
+
+            const rawSearchCss = readFileSync(
+                resolve(process.cwd(), 'styles/domains/search.css'),
+                'utf8'
+            );
+            const searchCss = rawSearchCss.replace(/\/\*[\s\S]*?\*\//g, '');
+            const searchContainerRule = searchCss.match(/^\.search-container\s*\{([\s\S]*?)^\}/m);
+            expect(searchContainerRule?.[1]).not.toContain('will-change:');
+            expect(searchContainerRule?.[1]).not.toContain('backdrop-filter:');
+            const searchBarSurfaceRule = searchCss.match(/^\.search-bar-surface\s*\{([\s\S]*?)^\}/m);
+            expect(searchBarSurfaceRule?.[1]).toContain('backdrop-filter:');
+            expect(searchBarSurfaceRule?.[1]).toContain('--search-sheet-ext');
+
+            const assistPanelRule = searchCss.match(/^\.search-assist-panel\s*\{([\s\S]*?)^\}/m);
+            expect(assistPanelRule?.[1]).toContain('backdrop-filter: none;');
+            expect(assistPanelRule?.[1]).not.toContain('--mac-popup-menu-bg');
+            expect(searchCss).not.toContain('var(--accent)');
+            expect(searchCss).not.toContain('var(--accent,');
+
+            const engineButtonsRule = searchCss.match(
+                /^\.engine-switcher-buttons\s*\{([\s\S]*?)^\}/m
+            );
+            expect(engineButtonsRule?.[1]).toContain('grid-template-columns: repeat(6');
 
             const rawDialogCss = readFileSync(
                 resolve(process.cwd(), 'styles/domains/quicklink-dialog.css'),
@@ -972,7 +1010,12 @@ describe('macOS 27 window & control polish', () => {
                 contextMenu: { init: vi.fn() }
             }));
             vi.doMock('../scripts/platform/icon-cache.js', () => ({
-                iconCache: { init: vi.fn(async () => {}), subscribeToStore: vi.fn() }
+                iconCache: {
+                    init: vi.fn(async () => {}),
+                    subscribeToStore: vi.fn(),
+                    isInNegativeCache: vi.fn(() => false),
+                    get: vi.fn(async () => null)
+                }
             }));
 
             const { ICON_PALETTE } =

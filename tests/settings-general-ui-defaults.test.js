@@ -39,6 +39,16 @@ describe('settings-general-ui-defaults', () => {
         }));
     });
 
+    it('propagates unexpected initialization failures to the window renderer', async () => {
+        const win = createWindowStub();
+        mocks.createSettingsBuilder.mockReturnValueOnce({
+            init: vi.fn().mockRejectedValue(new Error('initialization failed'))
+        });
+        registerGeneralContent(win);
+        await expect(win.getRenderer('general')(document.createElement('div')))
+            .rejects.toThrow('initialization failed');
+    });
+
     it('general page controls should declare contract defaults explicitly', async () => {
         const win = createWindowStub();
         const container = document.createElement('div');
@@ -48,8 +58,7 @@ describe('settings-general-ui-defaults', () => {
         const renderer = win.getRenderer('general');
         expect(typeof renderer).toBe('function');
 
-        renderer(container);
-        await Promise.resolve();
+        await renderer(container);
 
         expect(mocks.createSettingsBuilder).toHaveBeenCalledTimes(1);
 
@@ -69,6 +78,14 @@ describe('settings-general-ui-defaults', () => {
         expect(getRowById(rows, 'macSearchOpenNewTab')?.defaultValue).toBe(
             SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab
         );
+        const consent = getRowById(rows, 'macSearchOnlineSuggestions');
+        expect(consent.storageArea).toBe('local');
+        expect(consent.defaultValue).toBe(false);
+        expect(rows.filter(row => row.disableUntilLoaded)).toEqual([consent]);
+        for (const stored of [false, 'false', 'true', 1, null, true]) {
+            const displayed = consent.toInput ? consent.toInput(stored) : Boolean(stored);
+            expect(displayed).toBe(stored === true);
+        }
         expect(getRowById(rows, 'macShowRefreshBtn')?.defaultValue).toBe(
             bgDefaults.showRefreshButton
         );

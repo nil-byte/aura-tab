@@ -86,7 +86,8 @@ describe('settings-builder', () => {
                         {
                             type: 'toggle',
                             id: 'macToggleControl',
-                            labelKey: 'settingsToggle'
+                            labelKey: 'settingsToggle',
+                            descKey: 'toggleDescription'
                         },
                         {
                             type: 'select',
@@ -116,7 +117,9 @@ describe('settings-builder', () => {
         builder.render();
 
         expect(container.querySelector('.mac-settings-section-title')?.textContent).toBe('i18n:settingsSectionTitle');
-        expect(container.querySelector('#macToggleControl')).toBeTruthy();
+        const toggle = container.querySelector('#macToggleControl');
+        expect(Array.from(toggle.labels, label => label.textContent.trim())).toContain('i18n:settingsToggle');
+        expect(document.getElementById(toggle.getAttribute('aria-describedby'))?.textContent).toBe('i18n:toggleDescription');
 
         const select = container.querySelector('#macSelectControl');
         expect(select).toBeTruthy();
@@ -267,6 +270,135 @@ describe('settings-builder', () => {
         expect(mocks.localSet).toHaveBeenCalledTimes(1);
         expect(mocks.localSet).toHaveBeenCalledWith({ localMode: 'compact' });
     });
+
+    it('restores the enabled toggle when saving an opt-out fails', async () => {
+        const key = 'searchOnlineSuggestionsEnabled';
+        mocks.localGet.mockResolvedValue({ [key]: true });
+        mocks.localSet.mockRejectedValueOnce(new Error('storage write failed'));
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const builder = new SettingsBuilder(mountContainer(), {
+            sections: [{
+                type: 'section',
+                rows: [{ type: 'toggle', id: 'suggestions', storageArea: 'local', storageKey: key, defaultValue: false }]
+            }]
+        });
+        try {
+            await builder.init();
+            const toggle = builder.getById('suggestions');
+            expect(toggle.checked).toBe(true);
+            toggle.click();
+            await vi.waitFor(() => expect(consoleError).toHaveBeenCalled());
+            expect(mocks.localSet).toHaveBeenCalledWith({ [key]: false });
+            expect(toggle.checked).toBe(true);
+        } finally {
+            consoleError.mockRestore();
+            builder.dispose();
+        }
+    });
+
+    it('keeps the latest toggle choice when the first of three writes fails', async () => {
+        const builder = new SettingsBuilder(mountContainer(), {
+            sections: [{
+                type: 'section',
+                rows: [{ type: 'toggle', id: 'consent', storageArea: 'local', storageKey: 'consent', defaultValue: false }]
+            }]
+        });
+        let releaseLaterWrites;
+        const laterWrites = new Promise(resolve => { releaseLaterWrites = resolve; });
+        mocks.localSet.mockImplementation(() => laterWrites);
+        let rejectFirst;
+        mocks.localSet.mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; }));
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            await builder.init();
+            const toggle = builder.getById('consent');
+            toggle.click();
+            await vi.waitFor(() => expect(rejectFirst).toBeTypeOf('function'));
+            toggle.click();
+            toggle.click();
+            await flushAsync();
+            rejectFirst(new Error('write failed'));
+            await vi.waitFor(() => expect(consoleError).toHaveBeenCalled());
+            releaseLaterWrites();
+            await vi.waitFor(() => expect(builder.state.storage.local.consent).toBe(true));
+            expect(mocks.localSet.mock.calls.map(([patch]) => patch.consent)).toEqual([true, false, true]);
+            expect(toggle.checked).toBe(true);
+        } finally {
+            releaseLaterWrites();
+            consoleError.mockRestore();
+            builder.dispose();
+        }
+    });
+
+    it('cannot change the protected consent toggle before its saved value loads', async () => {
+        let finishRead;
+        mocks.localGet.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
+        const builder = new SettingsBuilder(mountContainer(), {
+            sections: [{
+                type: 'section',
+                rows: [{ type: 'toggle', id: 'consent', storageArea: 'local', storageKey: 'consent', disableUntilLoaded: true }]
+            }]
+        });
+        const ready = builder.init();
+        const toggle = builder.getById('consent');
+        toggle.click();
+        finishRead({ consent: false });
+        await ready;
+        expect(mocks.localSet).not.toHaveBeenCalled();
+        expect(toggle.checked).toBe(false);
+        expect(toggle.disabled).toBe(false);
+    });
+
+    it.each(['sync', 'local', 'row.read'])(
+        'keeps unrelated toggles usable after a %s read failure',
+        async (failure) => {
+            mockSyncDocs({ showSeconds: true });
+            mocks.localGet.mockResolvedValue({ consent: true });
+            const error = new Error('read failed');
+            if (failure === 'sync') mocks.syncGet.mockRejectedValue(error);
+            if (failure === 'local') mocks.localGet.mockRejectedValue(error);
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const builder = new SettingsBuilder(mountContainer(), {
+                sections: [{
+                    type: 'section',
+                    rows: [
+                        { type: 'toggle', id: 'custom', read: () => {
+                            if (failure === 'row.read') throw error;
+                            return false;
+                        } },
+                        { type: 'toggle', id: 'clock', storageKey: 'showSeconds' },
+                        { type: 'toggle', id: 'consent', storageArea: 'local', storageKey: 'consent', disableUntilLoaded: true }
+                    ]
+                }]
+            });
+            try {
+                const ready = builder.init();
+                const clock = builder.getById('clock');
+                const consent = builder.getById('consent');
+                const clockInitiallyDisabled = clock.disabled;
+                await ready;
+                expect(clockInitiallyDisabled).toBe(false);
+                expect(clock.disabled).toBe(false);
+                expect(consent.disabled).toBe(failure === 'local');
+                if (failure !== 'sync') {
+                    expect(clock.checked).toBe(true);
+                    clock.click();
+                    await vi.waitFor(() => expect(mocks.patchSyncSettings).toHaveBeenCalledWith({ showSeconds: false }));
+                }
+                if (failure !== 'local') {
+                    expect(consent.checked).toBe(true);
+                    consent.click();
+                    await vi.waitFor(() => expect(mocks.localSet).toHaveBeenCalledWith({ consent: false }));
+                } else {
+                    consent.click();
+                    expect(mocks.localSet).not.toHaveBeenCalled();
+                }
+            } finally {
+                consoleError.mockRestore();
+                builder.dispose();
+            }
+        }
+    );
 
     it('slider input should update percent/value UI and change should persist value', async () => {
         mocks.syncGet.mockResolvedValue({

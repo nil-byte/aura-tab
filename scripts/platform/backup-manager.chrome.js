@@ -108,36 +108,10 @@ export class BackupManager extends BaseBackupManager {
         return RESTORE_STAGES;
     }
 
-    _filterLocalDataForExport(localData) {
-        const filteredLocalData = { ...localData };
-        delete filteredLocalData.webdavConfig;
-        return filteredLocalData;
-    }
-
-    async _restoreStorageAreas(syncData, localData) {
-        const currentWebdavConfig = await this._getCurrentWebdavConfig();
-        if (currentWebdavConfig) {
-            localData.webdavConfig = currentWebdavConfig;
-        }
-        await this._smartRestoreStorage('sync', syncData);
-        await this._smartRestoreStorage('local', localData, ['webdavConfig']);
-    }
-
     _buildRestoreContext(syncData) {
         return {
             iconCacheLookup: this._buildIconCacheRestoreLookup(syncData)
         };
-    }
-
-    async _getCurrentWebdavConfig() {
-        try {
-            const { webdavConfig = null } = await browserServices.storage.local.get({
-                webdavConfig: null
-            });
-            return webdavConfig || null;
-        } catch {
-            return null;
-        }
     }
 
     async _smartRestoreStorage(areaName, newData, preservedKeys = []) {

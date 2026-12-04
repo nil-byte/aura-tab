@@ -26,18 +26,48 @@
                 <div class="date" id="date">Monday, January 01</div>
             </div>
         </div>
-        <div class="search-container" id="searchContainer">
+        <div class="search-container" id="searchContainer" inert>
+            <div class="search-bar-surface" aria-hidden="true"></div>
             <div class="search-engine-wrapper">
-                <button class="search-engine-btn" id="searchEngineBtn" data-i18n="ariaSwitchEngine"
-                    data-i18n-attr="aria-label" aria-label="" tabindex="-1">
-                    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                        <path
-                            d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+                <button type="button" class="search-engine-btn" id="searchEngineBtn" data-i18n="ariaSwitchEngine"
+                    data-i18n-attr="aria-label" aria-label="" aria-haspopup="dialog" aria-expanded="false">
+                    <svg aria-hidden="true" class="search-engine-icon" width="21" height="21" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <circle cx="10.6" cy="10.6" r="6.5" />
+                        <path d="M15.4 15.4l4.7 4.7" />
                     </svg>
                 </button>
             </div>
+            <button type="button" id="searchHistoryScope" class="search-history-scope" data-search-assist
+                data-i18n="searchHistoryExit" data-i18n-attr="aria-label" hidden>
+                <span class="search-history-scope-label" data-i18n="searchHistoryTitle"></span>
+                <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none"
+                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <path d="M3 3l6 6M9 3l-6 6" />
+                </svg>
+            </button>
             <input type="text" class="search-input" id="searchInput" data-i18n="searchPlaceholder" placeholder=""
-                autofocus>
+                autocomplete="off">
+            <button type="button" id="searchHistoryButton" class="search-history-button" data-search-assist
+                data-i18n="searchHistoryTrigger" data-i18n-attr="aria-label" aria-pressed="false" hidden>
+                <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M13.26 3C8.17 2.86 4 6.95 4 12H2.21c-.45 0-.67.54-.35.85l2.79 2.8c.2.2.51.2.71 0l2.79-2.8a.5.5 0 0 0-.36-.85H6c0-3.9 3.18-7.05 7.1-7c3.72.05 6.85 3.18 6.9 6.9c.05 3.91-3.1 7.1-7 7.1c-1.61 0-3.1-.55-4.28-1.48a.994.994 0 0 0-1.32.08c-.42.42-.39 1.13.08 1.49A8.86 8.86 0 0 0 13 21c5.05 0 9.14-4.17 9-9.26c-.13-4.69-4.05-8.61-8.74-8.74m-.51 5c-.41 0-.75.34-.75.75v3.68c0 .35.19.68.49.86l3.12 1.85c.36.21.82.09 1.03-.26c.21-.36.09-.82-.26-1.03l-2.88-1.71v-3.4c0-.4-.34-.74-.75-.74" />
+                </svg>
+            </button>
+            <div id="searchAssistPanel" class="search-assist-panel" data-search-assist hidden>
+                <div class="search-assist-heading">
+                    <span id="searchAssistTitle"></span>
+                    <kbd id="searchAssistShortcut" hidden>@history</kbd>
+                </div>
+                <ul id="searchAssistList" class="search-assist-list" role="listbox"
+                    aria-labelledby="searchAssistTitle" hidden></ul>
+                <div id="searchAssistNotice" class="search-assist-notice" hidden>
+                    <p id="searchAssistStatus" class="search-assist-status" role="status" hidden></p>
+                    <button type="button" id="searchHistoryAllow" class="search-history-allow"
+                        data-i18n="searchHistoryAllow" hidden></button>
+                </div>
+            </div>
         </div>
     </div>
     <div class="quicklinks-container" id="quicklinksContainer" data-style="medium">
@@ -95,8 +125,11 @@
         </div>
     </div>
     <div class="engine-switcher-overlay" id="engineSwitcherOverlay" data-modal="true" role="dialog" aria-modal="true"
-        data-i18n="ariaSwitchEngine" data-i18n-attr="aria-label" aria-label="" aria-hidden="true">
+        aria-labelledby="engineSwitcherTitle" aria-hidden="true">
         <div class="engine-switcher" id="engineSwitcher">
+            <div class="engine-switcher-header">
+                <span class="engine-switcher-title" id="engineSwitcherTitle" data-i18n="ariaSwitchEngine"></span>
+            </div>
             <div class="engine-switcher-buttons" id="engineSwitcherButtons" role="group">
             </div>
         </div>

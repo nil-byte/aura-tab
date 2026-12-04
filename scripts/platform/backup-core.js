@@ -8,6 +8,14 @@ import {
 } from '../../node_modules/fflate/esm/browser.js';
 import { deleteIdb, idbCursorAll, idbRequest, openIdb } from '../shared/storage.js';
 import { browserServices } from './browser-services.js';
+import { ONLINE_SUGGESTIONS_KEY } from './search-settings.js';
+
+function portableSettings(settings) {
+    const copy = { ...settings };
+    delete copy.webdavConfig;
+    delete copy[ONLINE_SUGGESTIONS_KEY];
+    return copy;
+}
 
 export const SCHEMA_VERSION = 1;
 export const SCHEMA_NAME = 'aura-tab-webdav-backup';
@@ -48,12 +56,15 @@ export class BaseBackupManager {
     }
 
     _filterLocalDataForExport(localData) {
-        return { ...localData };
+        return portableSettings(localData);
     }
 
     async _restoreStorageAreas(syncData, localData) {
-        await this._smartRestoreStorage('sync', syncData);
-        await this._smartRestoreStorage('local', localData);
+        await this._smartRestoreStorage('sync', portableSettings(syncData), ['webdavConfig']);
+        await this._smartRestoreStorage('local', portableSettings(localData), [
+            'webdavConfig',
+            ONLINE_SUGGESTIONS_KEY
+        ]);
     }
 
     async _smartRestoreStorage(_areaName, _newData, _preservedKeys = []) {
@@ -501,10 +512,11 @@ export class BaseBackupManager {
         }
 
         onProgress?.({ stage: 'storage', percent: 0 });
-        const [syncData, localData] = await Promise.all([
+        const [syncSettings, localData] = await Promise.all([
             browserServices.storage.sync.get(null),
             browserServices.storage.local.get(null)
         ]);
+        const syncData = portableSettings(syncSettings);
         const filteredLocalData = this._filterLocalDataForExport(localData);
         stats.storageSync.keys = Object.keys(syncData).length;
         stats.storageLocal.keys = Object.keys(filteredLocalData).length;

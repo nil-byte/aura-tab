@@ -127,8 +127,17 @@
     .bookmark-import-modal,
     .toast,
     .changelog-popover,
-    .engine-switcher-overlay {
+    .search-bar-surface,
+    .engine-switcher-overlay,
+    .engine-switcher,
+    .search-assist-panel {
         transition: opacity 140ms ease-out !important;
+    }
+
+    .engine-switcher,
+    .search-assist-panel {
+        transform: none !important;
+        animation: none !important;
     }
 
     .quicklinks-container {

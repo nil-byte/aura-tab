@@ -8,6 +8,7 @@
     position: absolute;
     left: 50%;
     top: 50%;
+    z-index: var(--z-raised);
 
     transform: translate(-50%, -50%);
 
@@ -18,6 +19,11 @@
 .layout-container.search-active {
 
     transform: translate(-50%, calc(-50% - 12vh));
+}
+
+/* The sheet opens downward. Keep the clock below a top-mounted Dock. */
+.layout-container.has-assist-open:has(~ .quicklinks-container[data-position="bottom"]) {
+    z-index: calc(var(--z-dock) + 20);
 }
 
 .clock-container {
