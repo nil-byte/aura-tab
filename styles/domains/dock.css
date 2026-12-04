@@ -2,13 +2,16 @@
 
     --ql-icon-size: var(--ql-base-size-medium);
     --ql-font-size: 13px;
-    --ql-tooltip-pad-y: 6px;
-    --ql-tooltip-pad-x: 14px;
-    --ql-tooltip-caret-w: 20px;
-    --ql-tooltip-caret-h: 6px;
-    --ql-tooltip-offset: 13px;
-    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 32px);
+    --ql-tooltip-pad-y: 7px;
+    --ql-tooltip-pad-x: 16px;
+    --ql-tooltip-caret-w: 22px;
+    --ql-tooltip-caret-h: 7.5px;
+    --ql-tooltip-offset: 14px;
+    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 34px);
     --ql-tooltip-max-w: 196px;
+    --ql-tooltip-shadow-filter:
+        drop-shadow(0 8px 22px rgba(0, 0, 0, 0.22))
+        drop-shadow(0 2px 6px rgba(0, 0, 0, 0.12));
 
     --ql-gap: calc(var(--ql-icon-size) * var(--ql-gap-ratio));
     --ql-icon-radius: calc(var(--ql-icon-size) * var(--ql-radius-ratio));
@@ -185,6 +188,10 @@
     --dock-glass-shadow: rgba(0, 0, 0, 0.28);
     --dock-glass-border: rgba(255, 255, 255, 0.28);
     --glass-tooltip-bg: var(--glass-tooltip-bg-light-backdrop);
+    --glass-tooltip-filter: var(--glass-tooltip-filter-light-backdrop);
+    --ql-tooltip-shadow-filter:
+        drop-shadow(0 8px 22px rgba(0, 0, 0, 0.14))
+        drop-shadow(0 2px 6px rgba(0, 0, 0, 0.07));
 }
 
 .quicklinks-container[data-backdrop-tone="dark"] {
@@ -262,24 +269,24 @@
 .quicklinks-container[data-style="large"] {
     --ql-icon-size: var(--ql-base-size-large);
     --ql-font-size: 13.5px;
-    --ql-tooltip-pad-y: 6.5px;
-    --ql-tooltip-pad-x: 15px;
-    --ql-tooltip-caret-w: 22px;
-    --ql-tooltip-caret-h: 6px;
-    --ql-tooltip-offset: 14px;
-    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 34px);
+    --ql-tooltip-pad-y: 7.5px;
+    --ql-tooltip-pad-x: 17px;
+    --ql-tooltip-caret-w: 24px;
+    --ql-tooltip-caret-h: 8px;
+    --ql-tooltip-offset: 15px;
+    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 36px);
     --ql-tooltip-max-w: 212px;
 }
 
 .quicklinks-container[data-style="small"] {
     --ql-icon-size: var(--ql-base-size-small);
     --ql-font-size: 12px;
-    --ql-tooltip-pad-y: 5px;
-    --ql-tooltip-pad-x: 12px;
-    --ql-tooltip-caret-w: 18px;
-    --ql-tooltip-caret-h: 5px;
-    --ql-tooltip-offset: 11px;
-    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 28px);
+    --ql-tooltip-pad-y: 6px;
+    --ql-tooltip-pad-x: 14px;
+    --ql-tooltip-caret-w: 19px;
+    --ql-tooltip-caret-h: 6.5px;
+    --ql-tooltip-offset: 12px;
+    --ql-tooltip-min-w: calc(var(--ql-tooltip-caret-w) + 30px);
     --ql-tooltip-max-w: 176px;
 }
 
@@ -395,15 +402,16 @@
     padding: var(--ql-tooltip-pad-y) var(--ql-tooltip-pad-x);
     font-size: var(--ql-font-size, 13px);
     font-weight: var(--font-medium);
-    line-height: 1.25;
-    letter-spacing: 0.01em;
+    line-height: 1.23;
+    letter-spacing: 0.005em;
     text-align: center;
-    color: var(--text-primary);
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
+    color: rgba(255, 255, 255, 0.96);
+    text-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.20);
 
     background: var(--glass-tooltip-bg);
     border: 0.5px solid var(--glass-tooltip-border);
-    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: var(--glass-tooltip-filter);
+    backdrop-filter: var(--glass-tooltip-filter);
     border-radius: var(--radius-full);
     white-space: nowrap;
     opacity: 0;
@@ -462,19 +470,14 @@
 }
 
 .quicklink-title-shadow-caster {
-    filter:
-        drop-shadow(0 6px 16px rgba(0, 0, 0, 0.24))
-        drop-shadow(0 1.5px 4px rgba(0, 0, 0, 0.14));
+    filter: var(--ql-tooltip-shadow-filter);
 }
 
 .quicklink-title-backdrop {
     z-index: 1;
-    background: linear-gradient(
-        180deg,
-        rgba(255, 255, 255, 0.10) 0%,
-        var(--glass-tooltip-bg) 100%
-    );
-    backdrop-filter: blur(14px) saturate(165%) brightness(1.06);
+    background: var(--glass-tooltip-bg);
+    -webkit-backdrop-filter: var(--glass-tooltip-filter);
+    backdrop-filter: var(--glass-tooltip-filter);
     mask-image: var(--ql-tooltip-mask);
     mask-size: 100% 100%;
     mask-repeat: no-repeat;
@@ -881,7 +884,12 @@
     }
 
     .quicklink-title-backdrop {
+        -webkit-backdrop-filter: none;
         backdrop-filter: none;
         background: rgba(28, 30, 36, 0.96);
+    }
+
+    .quicklink-title-rim-glow {
+        display: none;
     }
 }

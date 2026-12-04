@@ -56,6 +56,83 @@ describe('background cache governor', () => {
         vi.useRealTimers();
     });
 
+    it('paints both the downloaded and offline cached wallpaper when the index lock rejects', async () => {
+        const { backgroundApplyMethods, blobUrlManager } = await loadPipelineModule();
+        const lock = vi.spyOn(navigator.locks, 'request').mockRejectedValue(new Error('lock denied'));
+        const url = 'https://example.com/offline.jpg';
+        vi.stubGlobal('Image', class {
+            set src(value) {
+                queueMicrotask(() => value.startsWith('blob:') ? this.onload?.() : this.onerror?.());
+            }
+        });
+        const media = document.createElement('div');
+        document.body.append(media);
+        const ctx = {
+            ...backgroundApplyMethods, mediaContainer: media, wrapper: document.createElement('div'),
+            settings: { type: 'bing', fadein: 0 }, _emitBackgroundApplied() {}
+        };
+        try {
+            const wallpaper = { id: 'offline', color: '#112233', urls: { full: url } };
+            await ctx._applyBackgroundInternal(wallpaper);
+            const downloaded = media.lastElementChild;
+            expect(downloaded.classList.contains('ready')).toBe(true);
+            expect(cacheStore.has(url)).toBe(true);
+            global.fetch.mockRejectedValue(new Error('offline'));
+            await ctx._applyBackgroundInternal(wallpaper);
+            expect(media.lastElementChild).not.toBe(downloaded);
+            expect(media.lastElementChild.classList.contains('ready')).toBe(true);
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+            expect(lock).toHaveBeenCalled();
+        } finally {
+            lock.mockRestore();
+            blobUrlManager.releaseAll();
+            media.remove();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('can warm the cache after a temporary CacheStorage.open rejection', async () => {
+        const { warmCacheUrl } = await loadPipelineModule();
+        global.caches.open.mockRejectedValueOnce(new Error('temporarily unavailable'));
+        const url = 'https://example.com/retry.jpg';
+        expect(await warmCacheUrl(url)).toBe(false);
+        expect(await warmCacheUrl(url)).toBe(true);
+        expect(cacheStore.has(url)).toBe(true);
+    });
+
+    it('shares an in-flight warmup with foreground loads and gives each layer its own URL', async () => {
+        const { warmCacheUrl, fetchAndCacheObjectUrl, blobUrlManager } = await loadPipelineModule();
+        const url = 'https://example.com/shared.jpg';
+        let finish;
+        const network = new Promise(resolve => { finish = resolve; });
+        global.fetch.mockImplementation(() => network.then(() => new Response('image')));
+        try {
+            const warming = warmCacheUrl(url);
+            await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledOnce());
+            const first = fetchAndCacheObjectUrl(url, 'first');
+            const second = fetchAndCacheObjectUrl(url, 'second');
+            finish();
+            const [cached, firstUrl, secondUrl] = await Promise.all([warming, first, second]);
+            expect(cached).toBe(true);
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+            expect(firstUrl).not.toBe(secondUrl);
+            expect(cacheMock.put).toHaveBeenCalledTimes(1);
+        } finally {
+            blobUrlManager.releaseAll();
+        }
+    });
+
+    it('keeps another tab’s warm cache entries when updating the shared index', async () => {
+        const firstTab = await loadPipelineModule();
+        const secondTab = await loadPipelineModule();
+        const urls = ['a', 'b', 'c'].map(id => `https://example.com/${id}.jpg`);
+        await firstTab.warmCacheUrl(urls[0]);
+        await secondTab.warmCacheUrl(urls[1]);
+        await firstTab.warmCacheUrl(urls[2]);
+        const stored = JSON.parse(localStorage.getItem('aura:bgCacheIndex:v1'));
+        expect(Object.keys(stored.entries).sort()).toEqual(urls);
+    });
+
     it('records cache index metadata on fetch and cache hit', async () => {
         const { fetchAndCacheObjectUrl, getCachedObjectUrl } = await loadPipelineModule();
         const targetUrl = 'https://example.com/background-1.jpg';

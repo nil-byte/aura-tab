@@ -1,4 +1,5 @@
 import { createSvelteSpring } from '../../shared/animation.js';
+import { colorLuminance } from '../../shared/color.js';
 import { syncDockTooltipBubble } from './dock-tooltip-shape.js';
 
 const MAGNIFIER_DEFAULTS = {
@@ -26,32 +27,6 @@ function readNumber(style, prop, fallback) {
     if (!raw) return fallback;
     const val = parseFloat(raw);
     return Number.isFinite(val) ? val : fallback;
-}
-
-/** Relative luminance (0–1) of a #rgb/#rrggbb/rgb() color, or null if it cannot be read. */
-function colorLuminance(value) {
-    const text = String(value || '').trim();
-    let rgb = null;
-    const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-    if (hex) {
-        const h =
-            hex[1].length === 3
-                ? hex[1]
-                      .split('')
-                      .map((c) => c + c)
-                      .join('')
-                : hex[1];
-        rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-    } else {
-        const m = text.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
-        if (m) rgb = [m[1], m[2], m[3]].map(Number);
-    }
-    if (!rgb || rgb.some((v) => !Number.isFinite(v))) return null;
-    const [r, g, b] = rgb.map((v) => {
-        const c = v / 255;
-        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 /** Dock fisheye magnifier spring physics, backdrop tone, and liquid-glass sync methods. */

@@ -667,50 +667,52 @@ export const browserServices = Object.freeze({
                     return;
                 }
                 if (areaName === 'local') {
+                    const passthroughChanges = Object.fromEntries(
+                        Object.entries(changes).filter(
+                            ([key]) => !LOCAL_MANAGED_DOC_KEYS.includes(key)
+                        )
+                    );
                     /** @type {Record<string, any>} */
-                    const translated = {
-                        ...Object.fromEntries(
-                            Object.entries(changes).filter(
-                                ([key]) => !LOCAL_MANAGED_DOC_KEYS.includes(key)
-                            )
-                        ),
-                        ...translateLocalDocChange(changes)
-                    };
-                    if (Object.keys(translated).length > 0) {
-                        const libraryItemsChange = translated.libraryItems;
-                        if (libraryItemsChange && api.storage?.sync) {
-                            const sequence = ++localLibraryItemsChangeSequence;
-                            (async () => {
-                                const remoteItems = await loadCurrentRemoteFavorites(
-                                    api.storage.sync
-                                );
-                                if (sequence !== localLibraryItemsChangeSequence) return;
-                                listener(
-                                    {
-                                        ...translated,
-                                        libraryItems: {
-                                            oldValue: mergeLibraryItems(
-                                                libraryItemsChange.oldValue,
-                                                remoteItems
-                                            ),
-                                            newValue: mergeLibraryItems(
-                                                libraryItemsChange.newValue,
-                                                remoteItems
-                                            )
-                                        }
-                                    },
-                                    areaName
-                                );
-                            })().catch((error) => {
-                                if (sequence !== localLibraryItemsChangeSequence) return;
-                                console.warn(
-                                    '[browserServices] Failed to merge remote favorites into local libraryItems change:',
-                                    error
-                                );
-                                listener(translated, areaName);
-                            });
-                            return;
+                    const managedChanges = translateLocalDocChange(changes);
+                    const libraryItemsChange = managedChanges.libraryItems;
+                    if (libraryItemsChange && api.storage?.sync) {
+                        // Keep the library write ID paired with the merged items. Unrelated
+                        // local settings must be delivered immediately and in order.
+                        const sequence = ++localLibraryItemsChangeSequence;
+                        if (Object.keys(passthroughChanges).length > 0) {
+                            listener(passthroughChanges, areaName);
                         }
+                        (async () => {
+                            const remoteItems = await loadCurrentRemoteFavorites(api.storage.sync);
+                            if (sequence !== localLibraryItemsChangeSequence) return;
+                            listener(
+                                {
+                                    ...managedChanges,
+                                    libraryItems: {
+                                        oldValue: mergeLibraryItems(
+                                            libraryItemsChange.oldValue,
+                                            remoteItems
+                                        ),
+                                        newValue: mergeLibraryItems(
+                                            libraryItemsChange.newValue,
+                                            remoteItems
+                                        )
+                                    }
+                                },
+                                areaName
+                            );
+                        })().catch((error) => {
+                            if (sequence !== localLibraryItemsChangeSequence) return;
+                            console.warn(
+                                '[browserServices] Failed to merge remote favorites into local libraryItems change:',
+                                error
+                            );
+                            listener(managedChanges, areaName);
+                        });
+                        return;
+                    }
+                    const translated = { ...passthroughChanges, ...managedChanges };
+                    if (Object.keys(translated).length > 0) {
                         listener(translated, areaName);
                     }
                     return;

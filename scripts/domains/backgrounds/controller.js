@@ -21,6 +21,7 @@ import {
 import { localFilesManager } from './source-local.js';
 import { getProvider } from './source-remote.js';
 import { DEFAULT_SETTINGS } from './types.js';
+import { syncFirstPaintFilters } from './first-paint-snapshot.js';
 import { resolveEffectiveFrequency } from './refresh-policy.js';
 import { BACKGROUND_SYNC_METHODS, RUNTIME_KEYS } from './controller-sync.js';
 import { browserServices } from '../../platform/browser-services.js';
@@ -89,21 +90,10 @@ class BackgroundSystem {
 
         this.createDOMStructure();
 
-        // Show cached average color immediately (eliminates black-screen gap).
-        try {
-            const { lastBackgroundColor } = await browserServices.storage.local.get({
-                lastBackgroundColor: null
-            });
-            if (lastBackgroundColor) {
-                document.documentElement.style.setProperty(
-                    '--solid-background',
-                    lastBackgroundColor
-                );
-            }
-        } catch {
-            /* non-critical */
-        }
-
+        // Listen before the initial reads. Replay changes after the warm layer is mounted.
+        const startupGeneration = this._loadGeneration;
+        this._startupStorageChanges = [];
+        this.initStorageListener();
         await this.loadSettings();
         // Kick off local-files metadata init early so it can overlap with startup work.
         const localFilesInitPromise = localFilesManager.init();
@@ -114,15 +104,17 @@ class BackgroundSystem {
         textureManager.init(this.textureContainer);
         this.applyFilters();
 
-        try {
-            await browserServices.storage.session.set({
-                [RUNTIME_KEYS.overlay]: this.settings.overlay,
-                [RUNTIME_KEYS.blur]: this.settings.blur,
-                [RUNTIME_KEYS.brightness]: this.settings.brightness
+        const sessionSyncPromise = Promise.resolve()
+            .then(() =>
+                browserServices.storage.session?.set({
+                    [RUNTIME_KEYS.overlay]: this.settings.overlay,
+                    [RUNTIME_KEYS.blur]: this.settings.blur,
+                    [RUNTIME_KEYS.brightness]: this.settings.brightness
+                })
+            )
+            .catch((e) => {
+                console.warn('[Background] Session storage unavailable:', e.message);
             });
-        } catch (e) {
-            console.warn('[Background] Session storage unavailable:', e.message);
-        }
 
         textureManager.apply(this.settings.texture);
         const startupNeedRefresh = needsBackgroundChange(
@@ -162,18 +154,33 @@ class BackgroundSystem {
                     suppressRecoverableErrors: true
                 });
             }
-        } else {
+        } else if (this.settings.type === 'color' || startupGeneration === this._loadGeneration) {
             await this.loadBackground({
                 phase: 'startup',
                 suppressRecoverableErrors: true
             });
         }
 
-        await localFilesInitPromise;
+        await Promise.all([localFilesInitPromise, sessionSyncPromise]);
 
         this.initMessageListener();
         this.initVisibilityListener();
-        this.initStorageListener();
+        const startupChanges = this._startupStorageChanges;
+        this._startupStorageChanges = null;
+        await Promise.all(
+            startupChanges.map(([changes, area]) => this._storageChangeHandler(changes, area))
+        );
+        if (
+            !this.currentBackground &&
+            this.settings.type !== 'color' &&
+            startupGeneration !== this._loadGeneration &&
+            startupChanges.some(
+                ([changes, area]) => area === 'local' && changes.currentBackground?.newValue
+            )
+        ) {
+            // The newer stored selection could no longer be hydrated.
+            await this.loadBackground({ phase: 'startup', suppressRecoverableErrors: true });
+        }
 
         this.initialized = true;
         if (this._readyResolve) {
@@ -251,19 +258,63 @@ class BackgroundSystem {
         root.style.setProperty('--bg-brightness', (this.settings.brightness / 100).toString());
         root.style.setProperty('--bg-overlay', (this.settings.overlay / 100).toString());
         root.style.setProperty('--bg-fade-in', `${this.settings.fadein}ms`);
+        this._syncFilterAttributes({
+            blur: this.settings.blur,
+            brightness: this.settings.brightness / 100,
+            overlay: this.settings.overlay / 100
+        });
     }
 
     applyRuntimeValues(values) {
         const root = document.documentElement;
+        const nextFilters = {};
         if (typeof values.blur === 'number' && Number.isFinite(values.blur)) {
             root.style.setProperty('--bg-blur', `${values.blur}px`);
+            nextFilters.blur = values.blur;
         }
         if (typeof values.brightness === 'number' && Number.isFinite(values.brightness)) {
-            root.style.setProperty('--bg-brightness', (values.brightness / 100).toString());
+            const ratio = values.brightness / 100;
+            root.style.setProperty('--bg-brightness', ratio.toString());
+            nextFilters.brightness = ratio;
         }
         if (typeof values.overlay === 'number' && Number.isFinite(values.overlay)) {
-            root.style.setProperty('--bg-overlay', (values.overlay / 100).toString());
+            const ratio = values.overlay / 100;
+            root.style.setProperty('--bg-overlay', ratio.toString());
+            nextFilters.overlay = ratio;
         }
+        this._syncFilterAttributes(nextFilters);
+    }
+
+    _syncFilterAttributes({ blur, brightness, overlay } = {}) {
+        const rootStyle = document.documentElement?.style;
+        const effectiveBlur =
+            typeof blur === 'number' && Number.isFinite(blur)
+                ? blur
+                : Number.parseFloat(rootStyle?.getPropertyValue('--bg-blur') || '0') || 0;
+        const effectiveBrightness =
+            typeof brightness === 'number' && Number.isFinite(brightness)
+                ? brightness
+                : Number.parseFloat(rootStyle?.getPropertyValue('--bg-brightness') || '1') || 1;
+        const effectiveOverlay =
+            typeof overlay === 'number' && Number.isFinite(overlay)
+                ? overlay
+                : Number.parseFloat(rootStyle?.getPropertyValue('--bg-overlay') || '0') || 0;
+
+        if (this.wrapper) {
+            const isFiltered = effectiveBlur > 0 || Math.abs(effectiveBrightness - 1) > 0.001;
+            this.wrapper.dataset.filtered = isFiltered ? 'true' : 'false';
+        }
+
+        syncFirstPaintFilters({
+            blur: effectiveBlur,
+            brightness: effectiveBrightness,
+            overlay: effectiveOverlay
+        });
+        window.dispatchEvent(
+            new CustomEvent('background:filters-changed', {
+                detail: { overlay: effectiveOverlay }
+            })
+        );
     }
 
     _normalizeLoadBackgroundOptions(forceOrOptions = false) {
@@ -300,11 +351,15 @@ class BackgroundSystem {
             if (loadGeneration !== this._loadGeneration) return;
 
             const requestedType = this.settings.type;
+            if (requestedType === 'color') {
+                this.applyColorBackground(this.settings.color);
+                return;
+            }
             const needNew =
                 force ||
                 needsBackgroundChange(this.settings.frequency, this.lastChange, requestedType);
 
-            if (needNew && requestedType !== 'color') {
+            if (needNew) {
                 this._ensurePlaceholderBackground();
             }
 
@@ -327,9 +382,6 @@ class BackgroundSystem {
                 case 'files':
                     background = await this.getLocalFileBackground();
                     break;
-                case 'color':
-                    this.applyColorBackground(this.settings.color);
-                    return;
                 case 'unsplash':
                 case 'pixabay':
                 case 'pexels':
@@ -583,6 +635,10 @@ class BackgroundSystem {
     }
 
     destroy() {
+        this._startupRefreshToken = null;
+        this._preloadToken = null;
+        this._loadGeneration += 1;
+        this._storageApplyGeneration += 1;
         blobUrlManager.releaseAll();
         this._metadataCache.clear();
         clearCropAnalysisCache();

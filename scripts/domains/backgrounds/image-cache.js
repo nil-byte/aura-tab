@@ -10,7 +10,24 @@ let _cachePromise = null;
 let _cacheCleanupScheduled = false;
 let _cacheCleanupTask = null;
 let _cacheStartupCleanupPlanned = false;
-let _cacheIndexMemo = null;
+const pendingDownloads = new Map();
+let memoryIndex = createEmptyCacheIndex();
+
+async function withIndexLock(task) {
+    const locks = globalThis.navigator?.locks;
+    if (!locks?.request) return task();
+    let acquired = false;
+    try {
+        return await locks.request(CACHE_INDEX_STORAGE_KEY, { mode: 'exclusive' }, () => {
+            acquired = true;
+            return task();
+        });
+    } catch (error) {
+        if (acquired) throw error;
+        // Some contexts expose Web Locks but reject acquisition. Use the lockless path there.
+        return task();
+    }
+}
 
 function getCacheLimits() {
     const maxEntries =
@@ -50,19 +67,9 @@ function sanitizeCacheEntry(entry) {
 }
 
 function loadCacheIndex() {
-    if (_cacheIndexMemo) return _cacheIndexMemo;
-
     try {
-        if (typeof localStorage === 'undefined') {
-            _cacheIndexMemo = createEmptyCacheIndex();
-            return _cacheIndexMemo;
-        }
-
         const raw = localStorage.getItem(CACHE_INDEX_STORAGE_KEY);
-        if (!raw) {
-            _cacheIndexMemo = createEmptyCacheIndex();
-            return _cacheIndexMemo;
-        }
+        if (!raw) return createEmptyCacheIndex();
 
         const parsed = JSON.parse(raw);
         const index = createEmptyCacheIndex();
@@ -76,18 +83,15 @@ function loadCacheIndex() {
                 }
             }
         }
-        _cacheIndexMemo = index;
-        return _cacheIndexMemo;
+        return index;
     } catch {
-        _cacheIndexMemo = createEmptyCacheIndex();
-        return _cacheIndexMemo;
+        return memoryIndex;
     }
 }
 
-function persistCacheIndex() {
+function persistCacheIndex(index) {
+    memoryIndex = index;
     try {
-        if (typeof localStorage === 'undefined') return;
-        const index = loadCacheIndex();
         localStorage.setItem(CACHE_INDEX_STORAGE_KEY, JSON.stringify(index));
     } catch {}
 }
@@ -105,7 +109,7 @@ function touchCacheIndex(url, size, { keepCreatedAt = true } = {}) {
         createdAt,
         lastAccess: now
     };
-    persistCacheIndex();
+    persistCacheIndex(index);
 }
 
 function removeCacheIndexEntries(urls) {
@@ -120,7 +124,7 @@ function removeCacheIndexEntries(urls) {
         }
     }
     if (changed) {
-        persistCacheIndex();
+        persistCacheIndex(index);
     }
 }
 
@@ -130,7 +134,7 @@ function scheduleCacheCleanup() {
     const { cleanupDebounceMs } = getCacheLimits();
     const run = () => {
         _cacheCleanupScheduled = false;
-        void runCacheCleanup();
+        void runCacheCleanup().catch(() => {});
     };
     if (typeof requestIdleCallback === 'function') {
         requestIdleCallback(() => run(), {
@@ -144,7 +148,7 @@ function scheduleCacheCleanup() {
 async function runCacheCleanup() {
     if (_cacheCleanupTask) return _cacheCleanupTask;
 
-    _cacheCleanupTask = (async () => {
+    _cacheCleanupTask = withIndexLock(async () => {
         const cache = await getCache();
         const { ttlMs, maxEntries, maxBytes } = getCacheLimits();
         const index = loadCacheIndex();
@@ -183,7 +187,7 @@ async function runCacheCleanup() {
             await Promise.all(urls.map((url) => cache.delete(url).catch(() => false)));
             removeCacheIndexEntries(urls);
         }
-    })().finally(() => {
+    }).finally(() => {
         _cacheCleanupTask = null;
     });
 
@@ -192,11 +196,19 @@ async function runCacheCleanup() {
 
 function getCache() {
     if (!_cachePromise) {
-        _cachePromise = caches.open(CACHE_CONFIG.name);
-        if (!_cacheStartupCleanupPlanned) {
-            _cacheStartupCleanupPlanned = true;
-            scheduleCacheCleanup();
-        }
+        _cachePromise = caches
+            .open(CACHE_CONFIG.name)
+            .then((cache) => {
+                if (!_cacheStartupCleanupPlanned) {
+                    _cacheStartupCleanupPlanned = true;
+                    scheduleCacheCleanup();
+                }
+                return cache;
+            })
+            .catch((error) => {
+                _cachePromise = null;
+                throw error;
+            });
     }
     return _cachePromise;
 }
@@ -207,36 +219,68 @@ async function _matchCacheFirst(url) {
     return { cache, response: cached || null };
 }
 
+// Share the response bytes, while keeping object URL lifetimes independent per layer.
+function downloadToCache(cache, url, timeout) {
+    if (pendingDownloads.has(url)) return pendingDownloads.get(url);
+    const download = (async () => {
+        const response = await fetchWithTimeout(url, {}, timeout);
+        if (!response.ok || response.type === 'opaque') {
+            throw new Error(t('imageRequestFailed', { status: response.status }));
+        }
+        const writing = cache.put(url, response.clone()).then(
+            () => true,
+            () => false
+        );
+        const blob = await response.blob();
+        const stored = writing.then(async (ok) => {
+            if (ok) {
+                await withIndexLock(() =>
+                    touchCacheIndex(url, blob.size, { keepCreatedAt: false })
+                );
+                scheduleCacheCleanup();
+            }
+            return ok;
+        });
+        return { blob, stored };
+    })();
+    pendingDownloads.set(url, download);
+    const forget = () => pendingDownloads.delete(url);
+    download.then(({ stored }) => stored).then(forget, forget);
+    return download;
+}
+
+export async function warmCacheUrl(url) {
+    if (!url || !/^https?:\/\//i.test(url)) return false;
+    try {
+        const { cache, response } = await _matchCacheFirst(url);
+        if (response && response.type !== 'opaque') return true;
+        const { stored } = await downloadToCache(cache, url, 15000);
+        return await stored;
+    } catch {
+        return false;
+    }
+}
+
+async function cachedObjectUrl(response, url, scope) {
+    const blob = await response.blob();
+    // Cache accounting must never hold the decoded bytes behind a busy index lock.
+    void withIndexLock(() => touchCacheIndex(url, blob.size)).then(scheduleCacheCleanup, () => {});
+    return blobUrlManager.create(blob, scope);
+}
+
 export async function getCachedObjectUrl(url, scope = 'cache') {
     try {
         const { response } = await _matchCacheFirst(url);
         if (!response || response.type === 'opaque') return null;
-        const blob = await response.blob();
-        touchCacheIndex(url, blob.size, { keepCreatedAt: true });
-        scheduleCacheCleanup();
-        return blobUrlManager.create(blob, scope);
+        return await cachedObjectUrl(response, url, scope);
     } catch {
         return null;
     }
 }
 
 export async function fetchAndCacheObjectUrl(url, scope = 'cache') {
-    const { response: cached } = await _matchCacheFirst(url);
-    if (cached && cached.type !== 'opaque') {
-        const blob = await cached.blob();
-        touchCacheIndex(url, blob.size, { keepCreatedAt: true });
-        scheduleCacheCleanup();
-        return blobUrlManager.create(blob, scope);
-    }
-    const cache = await getCache();
-    const response = await fetchWithTimeout(url, {}, 10000);
-    if (!response.ok) {
-        throw new Error(t('imageRequestFailed', { status: response.status }));
-    }
-    const responseForCache = response.clone();
-    cache.put(url, responseForCache).catch(() => {});
-    const blob = await response.blob();
-    touchCacheIndex(url, blob.size, { keepCreatedAt: false });
-    scheduleCacheCleanup();
+    const { cache, response } = await _matchCacheFirst(url);
+    if (response && response.type !== 'opaque') return cachedObjectUrl(response, url, scope);
+    const { blob } = await downloadToCache(cache, url, 10000);
     return blobUrlManager.create(blob, scope);
 }

@@ -278,20 +278,15 @@ img {
     inset: 0;
     z-index: var(--elevation-bg-wrapper);
     overflow: hidden;
-    transition: opacity var(--bg-fade-in) ease-out;
+    transition: opacity var(--bg-fade-in) var(--bg-ease-fade);
 }
 
-html[data-first-paint='armed'] #background-wrapper,
-html[data-first-paint='armed'] #background-color,
-html[data-first-paint='armed'] #background-media .background-image {
-    transition: none !important;
-}
-
-/* Keep transitions suppressed during overlay fade-out so the wallpaper
-   (already opacity:1) doesn't re-animate while the overlay dissolves. */
-html[data-first-paint='disarming'] #background-wrapper,
-html[data-first-paint='disarming'] #background-color,
-html[data-first-paint='disarming'] #background-media .background-image {
+html[data-first-paint='armed'] #background-wrapper[data-phase='startup'],
+html[data-first-paint='armed'] #background-wrapper[data-phase='startup'] #background-color,
+html[data-first-paint='armed'] #background-wrapper[data-phase='startup'] #background-media .background-image,
+html[data-first-paint='disarming'] #background-wrapper[data-phase='startup'],
+html[data-first-paint='disarming'] #background-wrapper[data-phase='startup'] #background-color,
+html[data-first-paint='disarming'] #background-wrapper[data-phase='startup'] #background-media .background-image {
     transition: none !important;
 }
 
@@ -312,25 +307,24 @@ html[data-first-paint='disarming'] #background-media .background-image {
 #background-media .background-image {
     position: absolute;
     inset: 0;
+    z-index: 1;
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
-
-    filter: blur(var(--bg-blur)) brightness(var(--bg-brightness));
 
     transform: scale(var(--scale-lift));
     transform-origin: center;
 
     opacity: 0;
-    transition: opacity var(--bg-fade-in) ease-out;
+    transition: opacity var(--bg-fade-in) var(--bg-ease-fade);
+}
+
+#background-wrapper[data-filtered='true'] #background-media .background-image {
+    filter: blur(var(--bg-blur)) brightness(var(--bg-brightness));
 }
 
 #background-media .background-image.ready {
     opacity: 1;
-}
-
-#background-media .background-image.hiding {
-    opacity: 0;
 }
 
 #background-color {
@@ -339,7 +333,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
     z-index: var(--elevation-bg-media);
     background-color: var(--solid-background);
     opacity: 1;
-    transition: opacity var(--bg-fade-in) ease-out;
+    transition: opacity var(--bg-fade-in) var(--bg-ease-fade);
 }
 
 #background-wrapper[data-type='color'] #background-color {
@@ -370,7 +364,7 @@ html[data-first-paint='disarming'] #background-media .background-image {
             rgba(0, 0, 0, calc(var(--bg-overlay) * 0.8)),
             rgba(0, 0, 0, var(--bg-overlay)),
             rgba(0, 0, 0, calc(var(--bg-overlay) * 0.8)));
-    z-index: var(--elevation-bg-overlay);
+    z-index: 2;
     pointer-events: none;
 }
 
@@ -405,4 +399,13 @@ html[data-first-paint='disarming'] #background-media .background-image {
             var(--texture-color) 1px,
             transparent 1px,
             transparent var(--texture-size));
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+    #background-wrapper,
+    #background-color,
+    #background-media .background-image {
+        transition: opacity 180ms ease-out;
+    }
 }

@@ -133,7 +133,18 @@ describe('Background load resilience', () => {
         warnSpy.mockRestore();
     });
 
-    it('does not apply a provider result after the selected source changes', async () => {
+    it('restores solid color directly when an earlier image is still in storage', async () => {
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+        backgroundSystem.settings = { ...backgroundSystem.settings, type: 'color', color: '#abcdef' };
+        backgroundSystem.currentBackground = { id: 'old-image', urls: { full: 'blob:old' } };
+        const { needsBackgroundChange } = await import('../scripts/domains/backgrounds/image-pipeline.js');
+        needsBackgroundChange.mockReturnValueOnce(false);
+        await backgroundSystem.loadBackground({ phase: 'startup' });
+        expect(applyColorBackgroundMock).toHaveBeenCalledWith('#abcdef');
+        expect(runBackgroundTransitionMock).not.toHaveBeenCalled();
+    });
+
+    it.each(['pexels', 'color'])('does not apply a provider result after switching to %s', async (type) => {
         let resolveProvider;
         providerFetchRandomMock.mockImplementationOnce(() => new Promise((resolve) => {
             resolveProvider = resolve;
@@ -152,7 +163,7 @@ describe('Background load resilience', () => {
 
         backgroundSystem._handleSettingsChange({
             ...backgroundSystem.settings,
-            type: 'pexels'
+            type
         });
         resolveProvider({
             format: 'image',

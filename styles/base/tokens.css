@@ -217,10 +217,12 @@
     --launchpad-page-inactive-scale: 0.985;
     --launchpad-page-inactive-opacity: 0.92;
 
-    /* Smoked glass & accessible focus tokens */
-    --glass-tooltip-bg: rgba(38, 40, 46, 0.24);
-    --glass-tooltip-bg-light-backdrop: rgba(24, 26, 32, 0.36);
-    --glass-tooltip-border: rgba(255, 255, 255, 0.34);
+    /* Smoked Liquid Glass & accessible focus tokens */
+    --glass-tooltip-bg: rgba(74, 74, 78, 0.24);
+    --glass-tooltip-bg-light-backdrop: rgba(32, 34, 40, 0.68);
+    --glass-tooltip-filter: blur(24px) saturate(185%) contrast(0.74) brightness(1.04);
+    --glass-tooltip-filter-light-backdrop: blur(24px) saturate(190%) contrast(0.80) brightness(0.90);
+    --glass-tooltip-border: rgba(255, 255, 255, 0.36);
     --glass-folder-panel-bg: rgba(30, 32, 40, 0.66);
     --glass-folder-panel-border: rgba(255, 255, 255, 0.15);
     --focus-ring-outer: 0 0 0 2px rgba(10, 132, 255, 0.55);
@@ -295,9 +297,10 @@
 
     --bg-blur: 0px;
     --bg-brightness: 1;
-    --bg-overlay: 0.3;
+    --bg-overlay: 0;
     --bg-fade-in: 400ms;
-    --bg-startup-fade-in: 120ms;
+    --bg-startup-fade-in: 320ms;
+    --bg-ease-fade: cubic-bezier(0.4, 0, 0.2, 1);
 
     --solid-background: #1a1a2e;
 

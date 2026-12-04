@@ -22,17 +22,36 @@ export const RUNTIME_KEYS = {
 export const BACKGROUND_SYNC_METHODS = {
     async loadSettings() {
         try {
+            const [syncResult, localResult] = await Promise.all([
+                browserServices.storage
+                    .readRawBackgroundSettings()
+                    .then((raw) => ({ ok: true, raw }))
+                    .catch((syncError) => ({ ok: false, error: syncError })),
+                browserServices.storage.local
+                    .get({
+                        currentBackground: null,
+                        lastBackgroundChange: null,
+                        lastBackgroundColor: null
+                    })
+                    .catch((localError) => {
+                        console.error('[Background] Failed to load local state:', localError);
+                        return {};
+                    })
+            ]);
+
             let backgroundSettings = undefined;
             let hasBackgroundSettings = false;
             let syncReadFailed = false;
 
-            try {
-                const rawResult = await browserServices.storage.readRawBackgroundSettings();
-                backgroundSettings = rawResult.value;
-                hasBackgroundSettings = rawResult.exists;
-            } catch (syncError) {
+            if (syncResult.ok) {
+                backgroundSettings = syncResult.raw.value;
+                hasBackgroundSettings = syncResult.raw.exists;
+            } else {
                 syncReadFailed = true;
-                console.error('[Background] Failed to read sync backgroundSettings:', syncError);
+                console.error(
+                    '[Background] Failed to read sync backgroundSettings:',
+                    syncResult.error
+                );
             }
 
             if (
@@ -60,10 +79,18 @@ export const BACKGROUND_SYNC_METHODS = {
                 }
             }
 
-            const localData = await browserServices.storage.local.get({
-                currentBackground: null,
-                lastBackgroundChange: null
-            });
+            const localData = localResult || {};
+            if (localData.lastBackgroundColor && typeof document !== 'undefined') {
+                const firstPaint = globalThis.__AURA_FIRST_PAINT__;
+                if (typeof firstPaint?.applyFallbackColor === 'function') {
+                    firstPaint.applyFallbackColor(localData.lastBackgroundColor);
+                } else {
+                    document.documentElement.style.setProperty(
+                        '--solid-background',
+                        localData.lastBackgroundColor
+                    );
+                }
+            }
 
             if (localData.currentBackground) {
                 this.currentBackground = await this._hydrateStoredBackground(
@@ -321,9 +348,17 @@ export const BACKGROUND_SYNC_METHODS = {
 
     _scheduleStartupRefresh() {
         this._pendingStartupRefreshOnVisible = false;
+        const token = Symbol();
+        this._startupRefreshToken = token;
         const refreshInBackground = () => {
+            if (token !== this._startupRefreshToken) return;
             if (document.hidden || document.visibilityState !== 'visible') {
                 this._pendingStartupRefreshOnVisible = true;
+                return;
+            }
+            const fpState = document.documentElement?.dataset?.firstPaint;
+            if (fpState === 'armed' || fpState === 'disarming') {
+                setTimeout(refreshInBackground, 180);
                 return;
             }
             if (this._getEffectiveFrequency() === 'tabs') {
@@ -339,7 +374,7 @@ export const BACKGROUND_SYNC_METHODS = {
                 () => {
                     refreshInBackground();
                 },
-                { timeout: 1200 }
+                { timeout: 450 }
             );
         } else {
             setTimeout(refreshInBackground, 0);
@@ -358,6 +393,17 @@ export const BACKGROUND_SYNC_METHODS = {
         if (this._storageChangeHandler) return;
 
         this._storageChangeHandler = (changes, areaName) => {
+            if (this._startupStorageChanges) {
+                if (
+                    areaName === 'local' &&
+                    changes.currentBackground?.newValue &&
+                    changes._writeSource?.newValue !== this._instanceId
+                ) {
+                    this._loadGeneration += 1;
+                }
+                this._startupStorageChanges.push([changes, areaName]);
+                return;
+            }
             if (areaName === 'session') {
                 const runtime = {};
                 if (changes[RUNTIME_KEYS.overlay]) {
@@ -381,7 +427,7 @@ export const BACKGROUND_SYNC_METHODS = {
             }
 
             if (areaName === 'local') {
-                void this._handleLocalStorageChange(changes).catch((error) => {
+                return this._handleLocalStorageChange(changes).catch((error) => {
                     logWithDedup(
                         'error',
                         '[Background] Failed to handle local storage change:',
@@ -439,6 +485,11 @@ export const BACKGROUND_SYNC_METHODS = {
         }
 
         const typeChanged = oldType !== this.settings.type;
+        if (typeChanged) {
+            this._loadGeneration += 1;
+            this._preloadToken = null;
+            this.nextBackground = null;
+        }
 
         if (this.settings.type === 'color') {
             if (typeChanged || oldColor !== this.settings.color) {
@@ -448,9 +499,6 @@ export const BACKGROUND_SYNC_METHODS = {
         }
 
         if (typeChanged) {
-            // Invalidate any provider result fetched for the previous source.
-            this._loadGeneration += 1;
-            this.nextBackground = null;
             const isOnlineSource = this._isOnlineBackgroundType(this.settings.type);
             if (!isOnlineSource) {
                 this.loadBackground(true);

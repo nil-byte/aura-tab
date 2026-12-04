@@ -1,5 +1,8 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+const DEFAULT_TAIL_WIDTH = 22;
+const DEFAULT_TAIL_HEIGHT = 7.5;
+
 let nextShapeId = 0;
 
 function fmt(n) {
@@ -14,13 +17,102 @@ function createSvgElement(tag, attrs = {}) {
     return el;
 }
 
+function createGradient(id, className, stopCount) {
+    const grad = createSvgElement('linearGradient', {
+        id,
+        class: className,
+        x1: '0',
+        y1: '0',
+        x2: '0',
+        y2: '1'
+    });
+    for (let i = 0; i < stopCount; i += 1) {
+        grad.appendChild(createSvgElement('stop', { offset: '0%', 'stop-color': 'transparent' }));
+    }
+    return grad;
+}
+
+function applyGradientStops(gradEl, stops) {
+    if (!gradEl) return;
+    const stopEls = gradEl.querySelectorAll('stop');
+    for (let i = 0; i < stops.length; i += 1) {
+        const stopEl = stopEls[i];
+        const [offset, color] = stops[i];
+        if (!stopEl) continue;
+        stopEl.setAttribute('offset', offset);
+        stopEl.setAttribute('stop-color', color);
+    }
+}
+
+function pct(px, totalH) {
+    const ratio = totalH > 0 ? Math.max(0, Math.min(1, px / totalH)) : 0;
+    return `${(ratio * 100).toFixed(2)}%`;
+}
+
+function computeRimStopSets(height, tailHeight, direction) {
+    const totalH = height + tailHeight;
+    if (direction === 'up') {
+        const yPillTop = tailHeight;
+        const yUpper = tailHeight + height * 0.24;
+        const yGlowUpper = tailHeight + height * 0.22;
+        const yMid = tailHeight + height * 0.5;
+        const yLower = tailHeight + height * 0.76;
+        const yGlowLower = tailHeight + height * 0.78;
+
+        return {
+            rimStops: [
+                ['0%', 'rgba(255, 255, 255, 0.25)'],
+                [pct(yPillTop, totalH), 'rgba(255, 255, 255, 0.21)'],
+                [pct(yUpper, totalH), 'rgba(255, 255, 255, 0.10)'],
+                [pct(yMid, totalH), 'rgba(255, 255, 255, 0.055)'],
+                [pct(yLower, totalH), 'rgba(255, 255, 255, 0.11)'],
+                ['100%', 'rgba(255, 255, 255, 0.23)']
+            ],
+            glowStops: [
+                ['0%', 'rgba(255, 255, 255, 0.22)'],
+                [pct(yPillTop, totalH), 'rgba(255, 255, 255, 0.18)'],
+                [pct(yGlowUpper, totalH), 'rgba(255, 255, 255, 0.06)'],
+                [pct(yMid, totalH), 'rgba(255, 255, 255, 0.015)'],
+                [pct(yGlowLower, totalH), 'rgba(255, 255, 255, 0.05)'],
+                ['100%', 'rgba(255, 255, 255, 0.19)']
+            ]
+        };
+    }
+
+    const yUpper = height * 0.24;
+    const yGlowUpper = height * 0.22;
+    const yMid = height * 0.5;
+    const yGlowLower = height * 0.78;
+    const yLower = height * 0.76;
+    const yPillBottom = height;
+
+    return {
+        rimStops: [
+            ['0%', 'rgba(255, 255, 255, 0.23)'],
+            [pct(yUpper, totalH), 'rgba(255, 255, 255, 0.11)'],
+            [pct(yMid, totalH), 'rgba(255, 255, 255, 0.055)'],
+            [pct(yLower, totalH), 'rgba(255, 255, 255, 0.10)'],
+            [pct(yPillBottom, totalH), 'rgba(255, 255, 255, 0.21)'],
+            ['100%', 'rgba(255, 255, 255, 0.25)']
+        ],
+        glowStops: [
+            ['0%', 'rgba(255, 255, 255, 0.19)'],
+            [pct(yGlowUpper, totalH), 'rgba(255, 255, 255, 0.05)'],
+            [pct(yMid, totalH), 'rgba(255, 255, 255, 0.015)'],
+            [pct(yGlowLower, totalH), 'rgba(255, 255, 255, 0.06)'],
+            [pct(yPillBottom, totalH), 'rgba(255, 255, 255, 0.18)'],
+            ['100%', 'rgba(255, 255, 255, 0.22)']
+        ]
+    };
+}
+
 /**
  * Builds a closed SVG path for a full-pill tooltip seamlessly joined to a smooth macOS Tahoe beak.
  * @param {object} params
  * @param {number} params.width
  * @param {number} params.height
- * @param {number} [params.tailWidth=20]
- * @param {number} [params.tailHeight=6]
+ * @param {number} [params.tailWidth=22]
+ * @param {number} [params.tailHeight=7.5]
  * @param {'down' | 'up'} [params.direction='down']
  * @param {number} [params.inset=0]
  * @returns {string}
@@ -28,15 +120,15 @@ function createSvgElement(tag, attrs = {}) {
 export function buildTooltipBubblePath({
     width,
     height,
-    tailWidth = 20,
-    tailHeight = 6,
+    tailWidth = DEFAULT_TAIL_WIDTH,
+    tailHeight = DEFAULT_TAIL_HEIGHT,
     direction = 'down',
     inset = 0
 }) {
     const w = Math.max(24, Number(width) || 0);
     const h = Math.max(16, Number(height) || 0);
-    const tw = Math.max(12, Number(tailWidth) || 20);
-    const th = Math.max(4, Number(tailHeight) || 6);
+    const tw = Math.max(12, Number(tailWidth) || DEFAULT_TAIL_WIDTH);
+    const th = Math.max(4, Number(tailHeight) || DEFAULT_TAIL_HEIGHT);
     const totalH = h + th;
     const isUp = direction === 'up';
     const y = (rawY) => (isUp ? fmt(totalH - rawY) : fmt(rawY));
@@ -53,8 +145,8 @@ export function buildTooltipBubblePath({
     const flatHalf = Math.max(0, innerW / 2 - r);
     const halfTail = Math.min(tw / 2, Math.max(Math.min(6, flatHalf), flatHalf));
     const tipY = totalH - inset;
-    const c1 = halfTail * 0.54;
-    const c2 = halfTail * 0.24;
+    const c1 = halfTail * 0.52;
+    const c2 = halfTail * 0.28;
 
     return [
         `M ${fmt(x0 + r)} ${y(py0)}`,
@@ -75,13 +167,13 @@ export function buildTooltipBubblePath({
 export function buildTooltipMaskDataUrl({
     width,
     height,
-    tailWidth = 20,
-    tailHeight = 6,
+    tailWidth = DEFAULT_TAIL_WIDTH,
+    tailHeight = DEFAULT_TAIL_HEIGHT,
     direction = 'down'
 }) {
     const w = Math.max(24, Number(width) || 0);
     const h = Math.max(16, Number(height) || 0);
-    const th = Math.max(4, Number(tailHeight) || 6);
+    const th = Math.max(4, Number(tailHeight) || DEFAULT_TAIL_HEIGHT);
     const totalH = h + th;
     const d = buildTooltipBubblePath({
         width: w,
@@ -169,82 +261,70 @@ function ensureBubbleLayers(titleEl) {
     let rimSvg = titleEl.querySelector(':scope > .quicklink-title-rim');
     if (!rimSvg) {
         nextShapeId += 1;
-        const sheenId = `dock-tip-sheen-${nextShapeId}`;
-        const rimId = `dock-tip-rim-${nextShapeId}`;
+        const clipId = `dock-tip-clip-${nextShapeId}`;
+        const glowFilterId = `dock-tip-glow-filter-${nextShapeId}`;
+        const glowGradId = `dock-tip-glow-${nextShapeId}`;
+        const rimGradId = `dock-tip-rim-${nextShapeId}`;
 
         rimSvg = createSvgElement('svg', {
             class: 'quicklink-title-rim',
             'aria-hidden': 'true',
-            'data-sheen-id': sheenId,
-            'data-rim-id': rimId
+            'data-clip-id': clipId,
+            'data-glow-id': glowGradId,
+            'data-rim-id': rimGradId
         });
 
         const defs = createSvgElement('defs');
-        const sheenGrad = createSvgElement('linearGradient', {
-            id: sheenId,
-            x1: '0',
-            y1: '0',
-            x2: '0',
-            y2: '1'
+
+        const rimClip = createSvgElement('clipPath', {
+            id: clipId,
+            class: 'quicklink-title-rim-clip'
         });
-        sheenGrad.append(
-            createSvgElement('stop', {
-                offset: '0%',
-                'stop-color': 'rgba(255, 255, 255, 0.16)'
-            }),
-            createSvgElement('stop', {
-                offset: '52%',
-                'stop-color': 'rgba(255, 255, 255, 0.03)'
-            }),
-            createSvgElement('stop', {
-                offset: '100%',
-                'stop-color': 'rgba(255, 255, 255, 0)'
+        const rimClipPath = createSvgElement('path', {
+            class: 'quicklink-title-rim-clip-path'
+        });
+        rimClip.appendChild(rimClipPath);
+
+        const glowFilter = createSvgElement('filter', {
+            id: glowFilterId,
+            filterUnits: 'objectBoundingBox',
+            x: '-15%',
+            y: '-15%',
+            width: '130%',
+            height: '130%'
+        });
+        glowFilter.appendChild(
+            createSvgElement('feGaussianBlur', {
+                stdDeviation: '0.75'
             })
         );
 
-        const rimGrad = createSvgElement('linearGradient', {
-            id: rimId,
-            x1: '0',
-            y1: '0',
-            x2: '0',
-            y2: '1'
+        const glowGrad = createGradient(glowGradId, 'quicklink-title-glow-grad', 6);
+        const rimGrad = createGradient(rimGradId, 'quicklink-title-rim-grad', 6);
+
+        defs.append(rimClip, glowFilter, glowGrad, rimGrad);
+
+        // Apply clip-path on the group so the inner Gaussian blur is trimmed flush to the silhouette.
+        const innerGroup = createSvgElement('g', {
+            class: 'quicklink-title-rim-inner',
+            'clip-path': `url(#${clipId})`
         });
-        rimGrad.append(
-            createSvgElement('stop', {
-                offset: '0%',
-                'stop-color': 'rgba(255, 255, 255, 0.56)'
-            }),
-            createSvgElement('stop', {
-                offset: '48%',
-                'stop-color': 'rgba(255, 255, 255, 0.22)'
-            }),
-            createSvgElement('stop', {
-                offset: '100%',
-                'stop-color': 'rgba(255, 255, 255, 0.36)'
-            })
-        );
-
-        defs.append(sheenGrad, rimGrad);
-
-        const outerHairline = createSvgElement('path', {
-            class: 'quicklink-title-rim-outer',
+        const innerGlow = createSvgElement('path', {
+            class: 'quicklink-title-rim-glow',
             fill: 'none',
-            stroke: 'rgba(0, 0, 0, 0.12)',
-            'stroke-width': '1'
-        });
-        const innerSheen = createSvgElement('path', {
-            class: 'quicklink-title-rim-sheen',
-            fill: `url(#${sheenId})`,
-            stroke: 'none'
+            stroke: `url(#${glowGradId})`,
+            'stroke-width': '1.6',
+            filter: `url(#${glowFilterId})`
         });
         const specularStroke = createSvgElement('path', {
             class: 'quicklink-title-rim-stroke',
             fill: 'none',
-            stroke: `url(#${rimId})`,
-            'stroke-width': '1.15'
+            stroke: `url(#${rimGradId})`,
+            'stroke-width': '1.0'
         });
+        innerGroup.append(innerGlow, specularStroke);
 
-        rimSvg.append(defs, outerHairline, innerSheen, specularStroke);
+        rimSvg.append(defs, innerGroup);
         backdropEl.after(rimSvg);
     }
 
@@ -256,8 +336,10 @@ function ensureBubbleLayers(titleEl) {
         shadowCaster,
         backdropEl,
         rimSvg,
-        outerHairline: rimSvg.querySelector('.quicklink-title-rim-outer'),
-        innerSheen: rimSvg.querySelector('.quicklink-title-rim-sheen'),
+        rimClipPath: rimSvg.querySelector('.quicklink-title-rim-clip-path'),
+        glowGrad: rimSvg.querySelector('.quicklink-title-glow-grad'),
+        rimGrad: rimSvg.querySelector('.quicklink-title-rim-grad'),
+        innerGlow: rimSvg.querySelector('.quicklink-title-rim-glow'),
         specularStroke: rimSvg.querySelector('.quicklink-title-rim-stroke')
     };
 }
@@ -281,10 +363,10 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(titleEl) : null;
     const tw = Number.isFinite(tailWidth)
         ? tailWidth
-        : readCssPx(style, '--ql-tooltip-caret-w', 20);
+        : readCssPx(style, '--ql-tooltip-caret-w', DEFAULT_TAIL_WIDTH);
     const th = Number.isFinite(tailHeight)
         ? tailHeight
-        : readCssPx(style, '--ql-tooltip-caret-h', 6);
+        : readCssPx(style, '--ql-tooltip-caret-h', DEFAULT_TAIL_HEIGHT);
     const dir = direction === 'up' ? 'up' : 'down';
     const key = `${width}x${height}|${tw}x${th}|${dir}`;
 
@@ -302,13 +384,13 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
         direction: dir,
         inset: 0
     });
-    const outerPath = buildTooltipBubblePath({
+    const shadowPath = buildTooltipBubblePath({
         width,
         height,
         tailWidth: tw,
         tailHeight: th,
         direction: dir,
-        inset: 0.4
+        inset: 0.5
     });
     const innerPath = buildTooltipBubblePath({
         width,
@@ -316,7 +398,15 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
         tailWidth: tw,
         tailHeight: th,
         direction: dir,
-        inset: 0.75
+        inset: 0.5
+    });
+    const glowPath = buildTooltipBubblePath({
+        width,
+        height,
+        tailWidth: tw,
+        tailHeight: th,
+        direction: dir,
+        inset: 1.0
     });
     const maskUrl = buildTooltipMaskDataUrl({
         width,
@@ -334,8 +424,10 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
         shadowCaster,
         backdropEl,
         rimSvg,
-        outerHairline,
-        innerSheen,
+        rimClipPath,
+        glowGrad,
+        rimGrad,
+        innerGlow,
         specularStroke
     } = layers;
 
@@ -359,13 +451,17 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
         shadowMaskBg.setAttribute('height', maskHeight);
     }
     shadowHole?.setAttribute('d', fullPath);
-    shadowCaster?.setAttribute('d', outerPath);
+    shadowCaster?.setAttribute('d', shadowPath);
 
     backdropEl.style.setProperty('--ql-tooltip-mask', maskUrl);
 
+    const { rimStops, glowStops } = computeRimStopSets(height, th, dir);
+    applyGradientStops(rimGrad, rimStops);
+    applyGradientStops(glowGrad, glowStops);
+
     rimSvg.setAttribute('viewBox', viewBox);
-    outerHairline?.setAttribute('d', outerPath);
-    innerSheen?.setAttribute('d', innerPath);
+    rimClipPath?.setAttribute('d', fullPath);
+    innerGlow?.setAttribute('d', glowPath);
     specularStroke?.setAttribute('d', innerPath);
 
     titleEl.dataset.bubbleReady = 'true';

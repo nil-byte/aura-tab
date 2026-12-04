@@ -62,6 +62,28 @@
         return value;
     }
 
+    function normalizeBlur(input) {
+        if (input === null || input === undefined || input === '') return 0;
+        const n = Number(input);
+        if (!Number.isFinite(n)) return 0;
+        return Math.min(50, Math.max(0, n));
+    }
+
+    function normalizeBrightness(input) {
+        if (input === null || input === undefined || input === '') return 1;
+        const n = Number(input);
+        if (!Number.isFinite(n)) return 1;
+        const ratio = n > 3 ? n / 100 : n;
+        return Math.min(2, Math.max(0.2, ratio));
+    }
+
+    function normalizeOverlay(input) {
+        if (input === null || input === undefined || input === '') return 0;
+        const n = Number(input);
+        if (!Number.isFinite(n)) return 0;
+        return Math.min(1, Math.max(0, n));
+    }
+
     function normalizeSnapshot(input) {
         if (!input || typeof input !== 'object') return null;
 
@@ -70,6 +92,9 @@
         const size = normalizeStyleString(input.size, 'cover');
         const position = normalizeStyleString(input.position, '50% 50%');
         const repeat = normalizeStyleString(input.repeat, 'no-repeat');
+        const blur = normalizeBlur(input.blur);
+        const brightness = normalizeBrightness(input.brightness);
+        const overlay = normalizeOverlay(input.overlay);
         const tsRaw = Number(input.ts);
         const ts = Number.isFinite(tsRaw) && tsRaw > 0 ? tsRaw : Date.now();
 
@@ -80,6 +105,9 @@
             size,
             position,
             repeat,
+            blur,
+            brightness,
+            overlay,
             ts
         };
     }
@@ -124,25 +152,43 @@
 
         const overlay = document.createElement('div');
         overlay.id = 'first-paint-overlay';
+        overlay.style.cssText =
+            'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden';
+        overlay.style.backgroundColor = snapshot.color || FALLBACK_COLOR;
 
-        const styles = [
-            'position:fixed',
-            'inset:0',
-            'z-index:0',
-            'pointer-events:none',
-            `background-color:${snapshot.color || FALLBACK_COLOR}`
-        ];
+        const image = document.createElement('div');
+        image.className = 'first-paint-image';
+        image.style.cssText =
+            'position:absolute;inset:0;transform:scale(1.06);transform-origin:center';
 
-        if (snapshot.previewDataUrl) {
-            styles.push(
-                `background-image:url(${snapshot.previewDataUrl})`,
-                `background-size:${snapshot.size || 'cover'}`,
-                `background-position:${snapshot.position || '50% 50%'}`,
-                `background-repeat:${snapshot.repeat || 'no-repeat'}`
-            );
+        const blur = normalizeBlur(snapshot.blur);
+        const brightness = normalizeBrightness(snapshot.brightness);
+        if (blur > 0 || Math.abs(brightness - 1) > 0.001) {
+            image.style.filter = `blur(${blur}px) brightness(${brightness})`;
         }
 
-        overlay.style.cssText = styles.join(';');
+        if (snapshot.previewDataUrl) {
+            image.style.backgroundImage = `url(${snapshot.previewDataUrl})`;
+            image.style.backgroundSize = snapshot.size || 'cover';
+            image.style.backgroundPosition = snapshot.position || '50% 50%';
+            image.style.backgroundRepeat = snapshot.repeat || 'no-repeat';
+        }
+        overlay.appendChild(image);
+
+        const scrimOpacity = normalizeOverlay(snapshot.overlay);
+        if (scrimOpacity > 0) {
+            const scrim = document.createElement('div');
+            scrim.className = 'first-paint-scrim';
+            const edge = scrimOpacity * 0.8;
+            scrim.style.cssText = [
+                'position:absolute',
+                'inset:0',
+                'pointer-events:none',
+                `background:linear-gradient(to bottom,rgba(0,0,0,${edge}),rgba(0,0,0,${scrimOpacity}),rgba(0,0,0,${edge}))`
+            ].join(';');
+            overlay.appendChild(scrim);
+        }
+
         document.documentElement.appendChild(overlay);
     }
 
@@ -174,6 +220,13 @@
             return applyColor(readStoredColor(), { armed });
         }
 
+        const root = typeof document !== 'undefined' ? document.documentElement : null;
+        if (root?.style) {
+            root.style.setProperty('--bg-blur', `${normalized.blur}px`);
+            root.style.setProperty('--bg-brightness', String(normalized.brightness));
+            root.style.setProperty('--bg-overlay', String(normalized.overlay));
+        }
+
         // Solid color still goes on html/body for fastest first paint
         const appliedColor = applyColor(normalized.color, { armed });
 
@@ -193,6 +246,28 @@
             return applySnapshot(snapshot, { armed: true });
         }
         return applyColor(readStoredColor(), { armed: true });
+    }
+
+    function applyFallbackColor(color) {
+        const fallback = normalizeColor(color);
+        if (!fallback || readStoredSnapshot() || normalizeColor(readStoredColor())) return;
+        const root = document.documentElement;
+        if (root.dataset.firstPaint === 'armed') {
+            applyColor(fallback);
+        } else {
+            root.style.setProperty('--solid-background', fallback);
+        }
+    }
+
+    function prefersReducedMotion() {
+        try {
+            return Boolean(
+                typeof global.matchMedia === 'function' &&
+                global.matchMedia('(prefers-reduced-motion: reduce)')?.matches
+            );
+        } catch {
+            return false;
+        }
     }
 
     function disarmFirstPaint() {
@@ -232,10 +307,14 @@
             root.dataset.firstPaint = 'done';
         };
 
+        const transition = prefersReducedMotion()
+            ? 'opacity 120ms ease-out'
+            : 'opacity 220ms cubic-bezier(0.4, 0, 0.2, 1)';
+
         // Wait one frame so the browser applies the new data-first-paint
         // attribute (disarming) before starting the overlay fade-out.
         requestAnimationFrame(() => {
-            overlay.style.transition = 'opacity 180ms ease-out';
+            overlay.style.transition = transition;
             overlay.style.opacity = '0';
 
             overlay.addEventListener(
@@ -248,7 +327,7 @@
 
             // Safety net: ensure cleanup even if transitionend never fires
             // (e.g. prefers-reduced-motion, timing edge cases).
-            setTimeout(cleanup, 300);
+            setTimeout(cleanup, 320);
         });
     }
 
@@ -260,6 +339,18 @@
         return writeStoredSnapshot(snapshot);
     }
 
+    function updateFirstPaintFilters(filters = {}) {
+        const snapshot = readStoredSnapshot();
+        if (!snapshot) return false;
+        return writeStoredSnapshot({
+            ...snapshot,
+            ...(filters.blur !== undefined ? { blur: filters.blur } : {}),
+            ...(filters.brightness !== undefined ? { brightness: filters.brightness } : {}),
+            ...(filters.overlay !== undefined ? { overlay: filters.overlay } : {}),
+            ts: Date.now()
+        });
+    }
+
     const api = {
         STORAGE_KEY,
         SNAPSHOT_STORAGE_KEY,
@@ -268,9 +359,11 @@
         normalizeSnapshot,
         readStoredSnapshot,
         armFirstPaint,
+        applyFallbackColor,
         disarmFirstPaint,
         persistFirstPaintColor,
-        persistFirstPaintSnapshot
+        persistFirstPaintSnapshot,
+        updateFirstPaintFilters
     };
 
     global[API_KEY] = api;

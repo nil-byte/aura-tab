@@ -78,14 +78,15 @@ export class AppShell {
         setTimeout(disarmFirstPaint, FIRST_PAINT_DISARM_TIMEOUT_MS);
 
         await whenDomReady();
+        const themeReady = this.#initTheme();
         await initLanguage();
-        await this.#initTheme();
         initHtmlI18n();
-        void initChangelog();
         void initBackgroundSystem().catch((error) => {
             console.error('[Aura Tab] background init failed:', error);
             disarmFirstPaint();
         });
+        await themeReady;
+        void initChangelog();
 
         initLayout({ backgroundSystem });
         initClock();

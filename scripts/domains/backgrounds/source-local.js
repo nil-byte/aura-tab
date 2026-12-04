@@ -51,23 +51,19 @@ export async function saveLocalFileBlobs(id, { full, small }) {
     await idbRequest(db, STORE_NAME, 'readwrite', (store) => store.put(entry));
 }
 
-async function getLocalFileUrl(id, size = 'full', scope = 'local-files') {
-    if (!id) return null;
-    const entry = await _getEntry(id);
-    if (!entry) return null;
-
-    const blob = size === 'small' ? entry.smallBlob : entry.fullBlob;
-    if (!blob) return null;
-
-    return blobUrlManager.create(blob, scope);
-}
-
 async function resolveLocalFileUrls(id, scope, { includeFull = true, includeSmall = true } = {}) {
-    const [full, small] = await Promise.all([
-        includeFull ? getLocalFileUrl(id, 'full', scope) : null,
-        includeSmall ? getLocalFileUrl(id, 'small', scope) : null
-    ]);
-    return { full, small };
+    if (!id || (!includeFull && !includeSmall)) {
+        return { full: null, small: null };
+    }
+    const entry = await _getEntry(id);
+    if (!entry) {
+        return { full: null, small: null };
+    }
+    return {
+        full: includeFull && entry.fullBlob ? blobUrlManager.create(entry.fullBlob, scope) : null,
+        small:
+            includeSmall && entry.smallBlob ? blobUrlManager.create(entry.smallBlob, scope) : null
+    };
 }
 
 function createLocalFileBackground(id, file, urls) {

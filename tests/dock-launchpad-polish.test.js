@@ -38,6 +38,20 @@ describe('Dock & Launchpad polish', () => {
     });
 
     describe('Dock magnifier and tooltips', () => {
+        it('sets the tooltip palette when a bright wallpaper painted before dock initialization', async () => {
+            mountDockDom();
+            const rootStyle = document.documentElement.style;
+            rootStyle.setProperty('--ct-wallpaper-color', '#eeeeee');
+            const { dock } = await freshDockWithMocks({ silenceConsole: true });
+            try {
+                dock.init();
+                expect(dock.container.dataset.backdropTone).toBe('light');
+            } finally {
+                dock.destroy();
+                rootStyle.removeProperty('--ct-wallpaper-color');
+            }
+        });
+
         it('does not overwrite --ql-font-size per frame during magnification', async () => {
             mountDockDom();
             const { dock } = await freshDockWithMocks({
@@ -171,8 +185,8 @@ describe('Dock & Launchpad polish', () => {
             const downPath = buildTooltipBubblePath({
                 width: 78,
                 height: 28,
-                tailWidth: 20,
-                tailHeight: 6,
+                tailWidth: 22,
+                tailHeight: 7.5,
                 direction: 'down'
             });
             expect(downPath).toMatch(/^M .+ Z$/);
@@ -182,8 +196,8 @@ describe('Dock & Launchpad polish', () => {
             const upPath = buildTooltipBubblePath({
                 width: 78,
                 height: 28,
-                tailWidth: 20,
-                tailHeight: 6,
+                tailWidth: 22,
+                tailHeight: 7.5,
                 direction: 'up'
             });
             expect(upPath).toMatch(/^M .+ Z$/);
@@ -193,8 +207,8 @@ describe('Dock & Launchpad polish', () => {
             const narrowPath = buildTooltipBubblePath({
                 width: 44,
                 height: 28,
-                tailWidth: 20,
-                tailHeight: 6,
+                tailWidth: 22,
+                tailHeight: 7.5,
                 direction: 'down'
             });
             expect(narrowPath).toMatch(/^M .+ Z$/);
@@ -217,7 +231,7 @@ describe('Dock & Launchpad polish', () => {
             const synced = syncDockTooltipBubble(titleEl, { direction: 'down' });
             expect(synced).toBe(true);
             expect(titleEl.dataset.bubbleReady).toBe('true');
-            expect(titleEl.dataset.bubbleKey).toBe('78x28|20x6|down');
+            expect(titleEl.dataset.bubbleKey).toBe('78x28|22x7.5|down');
             expect(titleEl.textContent).toBe('Devin');
 
             const shadowSvg = titleEl.querySelector(':scope > .quicklink-title-shadow');
@@ -228,6 +242,10 @@ describe('Dock & Launchpad polish', () => {
             const shadowCaster = shadowSvg?.querySelector('.quicklink-title-shadow-caster');
             const backdropEl = titleEl.querySelector(':scope > .quicklink-title-backdrop');
             const rimSvg = titleEl.querySelector(':scope > .quicklink-title-rim');
+            const outerRim = rimSvg?.querySelector('.quicklink-title-rim-outer');
+            const innerGroup = rimSvg?.querySelector('.quicklink-title-rim-inner');
+            const innerGlow = rimSvg?.querySelector('.quicklink-title-rim-glow');
+            const specularStroke = rimSvg?.querySelector('.quicklink-title-rim-stroke');
             const textEl = titleEl.querySelector(':scope > .quicklink-title-text');
             expect(shadowSvg).toBeTruthy();
             expect(shadowMask?.getAttribute('id')).toMatch(/^dock-tip-cutout-\d+$/);
@@ -240,18 +258,44 @@ describe('Dock & Launchpad polish', () => {
             expect(shadowCaster?.getAttribute('d')).toMatch(/^M .+ Z$/);
             expect(backdropEl).toBeTruthy();
             expect(rimSvg).toBeTruthy();
+            expect(outerRim).toBeNull();
+            expect(innerGroup?.getAttribute('clip-path')).toMatch(/^url\(#dock-tip-clip-\d+\)$/);
+            expect(innerGlow).toBeTruthy();
+            expect(specularStroke).toBeTruthy();
+            expect(rimSvg?.querySelector('.quicklink-title-rim-sheen')).toBeNull();
+
+            const downRimStops = Array.from(
+                rimSvg.querySelectorAll('.quicklink-title-rim-grad stop')
+            ).map((s) => [s.getAttribute('offset'), s.getAttribute('stop-color')]);
+            expect(downRimStops[0]).toEqual(['0%', 'rgba(255, 255, 255, 0.23)']);
+            expect(downRimStops[2]).toEqual(['39.44%', 'rgba(255, 255, 255, 0.055)']);
+            expect(downRimStops[4]).toEqual(['78.87%', 'rgba(255, 255, 255, 0.21)']);
+            expect(downRimStops[5]).toEqual(['100%', 'rgba(255, 255, 255, 0.25)']);
+
             expect(textEl?.textContent).toBe('Devin');
             expect(backdropEl.style.getPropertyValue('--ql-tooltip-mask')).toContain('data:image/svg+xml,');
 
             // Repeating sync with unchanged geometry should preserve exact child instances
             expect(syncDockTooltipBubble(titleEl, { direction: 'down' })).toBe(true);
             expect(titleEl.querySelector(':scope > .quicklink-title-rim')).toBe(rimSvg);
+            expect(titleEl.querySelector(':scope > .quicklink-title-rim .quicklink-title-rim-glow')).toBe(innerGlow);
             expect(titleEl.querySelector(':scope > .quicklink-title-shadow .quicklink-title-shadow-caster')).toBe(shadowCaster);
+
+            // Switching direction to 'up' mirrors specular gradient stops cleanly
+            expect(syncDockTooltipBubble(titleEl, { direction: 'up' })).toBe(true);
+            expect(titleEl.dataset.bubbleKey).toBe('78x28|22x7.5|up');
+            const upRimStops = Array.from(
+                rimSvg.querySelectorAll('.quicklink-title-rim-grad stop')
+            ).map((s) => [s.getAttribute('offset'), s.getAttribute('stop-color')]);
+            expect(upRimStops[0]).toEqual(['0%', 'rgba(255, 255, 255, 0.25)']);
+            expect(upRimStops[1]).toEqual(['21.13%', 'rgba(255, 255, 255, 0.21)']);
+            expect(upRimStops[3]).toEqual(['60.56%', 'rgba(255, 255, 255, 0.055)']);
+            expect(upRimStops[5]).toEqual(['100%', 'rgba(255, 255, 255, 0.23)']);
 
             // Re-syncing after geometry changes updates bubbleKey while preserving layers
             mockedWidth = 112;
             expect(syncDockTooltipBubble(titleEl, { direction: 'down' })).toBe(true);
-            expect(titleEl.dataset.bubbleKey).toBe('112x28|20x6|down');
+            expect(titleEl.dataset.bubbleKey).toBe('112x28|22x7.5|down');
             expect(titleEl.querySelector(':scope > .quicklink-title-rim')).toBe(rimSvg);
 
             // updateItemTitle updates inner label text and invalidates bubbleKey without wiping layers
@@ -491,8 +535,8 @@ describe('Dock & Launchpad polish', () => {
             expect(contextMenuCss).toContain('prefers-reduced-transparency: reduce');
 
             const dockCss = fs.readFileSync(`${process.cwd()}/styles/domains/dock.css`, 'utf8');
-            expect(dockCss).toContain('--ql-tooltip-caret-w: 20px;');
-            expect(dockCss).toContain('--ql-tooltip-caret-h: 6px;');
+            expect(dockCss).toContain('--ql-tooltip-caret-w: 22px;');
+            expect(dockCss).toContain('--ql-tooltip-caret-h: 7.5px;');
             expect(dockCss).toContain('--ql-font-size: 13px;');
             expect(dockCss).toContain('--ql-tooltip-max-w: 196px;');
             const titleTextRule = dockCss.match(/\.quicklink-title-text\s*\{([^}]*)\}/);
@@ -500,7 +544,11 @@ describe('Dock & Launchpad polish', () => {
             expect(titleTextRule[1]).toContain('text-overflow: ellipsis;');
             expect(dockCss).toContain('.quicklink-title-shadow-caster');
             expect(dockCss).toContain('.quicklink-title-backdrop');
-            expect(dockCss).toContain('rgba(255, 255, 255, 0.10) 0%');
+            const backdropRule = dockCss.match(/\.quicklink-title-backdrop\s*\{([^}]*)\}/);
+            expect(backdropRule).not.toBeNull();
+            expect(backdropRule[1]).toContain('background: var(--glass-tooltip-bg);');
+            expect(backdropRule[1]).toContain('backdrop-filter: var(--glass-tooltip-filter);');
+            expect(dockCss).not.toContain('rgba(255, 255, 255, 0.10) 0%');
             const shadowRule = dockCss.match(/\.quicklink-title-shadow\s*\{([^}]*)\}/);
             expect(shadowRule).not.toBeNull();
             expect(shadowRule[1]).not.toContain('filter: drop-shadow');

@@ -1,18 +1,32 @@
 const FIRST_PAINT_API_KEY = '__AURA_FIRST_PAINT__';
 const FIRST_PAINT_STORAGE_KEY = 'aura:firstPaintColor';
 const FIRST_PAINT_SNAPSHOT_STORAGE_KEY = 'aura:firstPaintSnapshot';
-const FIRST_PAINT_PREVIEW_WIDTH = 48;
-const FIRST_PAINT_PREVIEW_HEIGHT = 27;
+const FIRST_PAINT_PREVIEW_MAX_EDGE = 192;
 const FIRST_PAINT_SNAPSHOT_VERSION = 1;
 const FIRST_PAINT_IMAGE_LOAD_TIMEOUT_MS = 5000;
 
-let _firstPaintSnapshotChain = Promise.resolve();
+const FIRST_PAINT_REVISION_KEY = 'aura:firstPaintRevision';
+let latestRevision;
 
 function sanitizeStyleValue(value, fallback) {
     if (typeof value !== 'string') return fallback;
     const trimmed = value.trim();
     if (!trimmed || trimmed.length > 64) return fallback;
     return trimmed;
+}
+
+function resolveVisualFilterValue(cssVarName, fallback) {
+    try {
+        const root = typeof document !== 'undefined' ? document.documentElement : null;
+        if (root) {
+            const raw =
+                root.style?.getPropertyValue(cssVarName) ||
+                getComputedStyle(root).getPropertyValue(cssVarName);
+            const parsed = Number.parseFloat(String(raw || '').trim());
+            if (Number.isFinite(parsed)) return parsed;
+        }
+    } catch {}
+    return fallback;
 }
 
 function extractCssImageUrl(input) {
@@ -73,18 +87,45 @@ function loadImageForPreview(url, timeoutMs = FIRST_PAINT_IMAGE_LOAD_TIMEOUT_MS)
     });
 }
 
-async function createFirstPaintPreviewDataUrl(sourceImageUrl) {
+function encodePreviewFromImage(img) {
+    const naturalWidth = img?.naturalWidth || img?.width || 0;
+    const naturalHeight = img?.naturalHeight || img?.height || 0;
+    if (naturalWidth <= 0 || naturalHeight <= 0) return null;
+
+    const scale = Math.min(FIRST_PAINT_PREVIEW_MAX_EDGE / Math.max(naturalWidth, naturalHeight), 1);
+    const width = Math.max(1, Math.round(naturalWidth * scale));
+    const height = Math.max(1, Math.round(naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return null;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const webpUrl = canvas.toDataURL('image/webp', 0.74);
+    if (typeof webpUrl === 'string' && webpUrl.startsWith('data:image/webp')) {
+        return webpUrl;
+    }
+    return canvas.toDataURL('image/jpeg', 0.74);
+}
+
+async function createFirstPaintPreviewDataUrl(sourceImageUrl, sourceImg = null) {
     if (!sourceImageUrl) return null;
+
+    if (sourceImg?.complete && (sourceImg.naturalWidth || sourceImg.width) > 0) {
+        try {
+            const directPreview = encodePreviewFromImage(sourceImg);
+            if (directPreview) return directPreview;
+        } catch {}
+    }
 
     try {
         const img = await loadImageForPreview(sourceImageUrl, FIRST_PAINT_IMAGE_LOAD_TIMEOUT_MS);
-        const canvas = document.createElement('canvas');
-        canvas.width = FIRST_PAINT_PREVIEW_WIDTH;
-        canvas.height = FIRST_PAINT_PREVIEW_HEIGHT;
-        const ctx = canvas.getContext('2d', { alpha: false });
-        if (!ctx) return null;
-        ctx.drawImage(img, 0, 0, FIRST_PAINT_PREVIEW_WIDTH, FIRST_PAINT_PREVIEW_HEIGHT);
-        return canvas.toDataURL('image/jpeg', 0.62);
+        return encodePreviewFromImage(img);
     } catch {
         return null;
     }
@@ -112,8 +153,22 @@ export function queueFirstPaintSnapshot(detail) {
     if (!color) return;
 
     const imageUrl = extractCssImageUrl(detail.image);
-    const task = async () => {
-        const previewDataUrl = imageUrl ? await createFirstPaintPreviewDataUrl(imageUrl) : null;
+    const sourceImg = detail?.sourceImg || null;
+    const revision = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+    latestRevision = revision;
+    try {
+        localStorage.setItem(FIRST_PAINT_REVISION_KEY, revision);
+    } catch {}
+    const isCurrent = () => {
+        if (revision !== latestRevision) return false;
+        try {
+            const stored = localStorage.getItem(FIRST_PAINT_REVISION_KEY);
+            return !stored || stored === revision;
+        } catch {
+            return true;
+        }
+    };
+    const commit = (previewDataUrl) => {
         const snapshot = {
             v: FIRST_PAINT_SNAPSHOT_VERSION,
             color,
@@ -121,19 +176,64 @@ export function queueFirstPaintSnapshot(detail) {
             size: sanitizeStyleValue(detail.size, 'cover'),
             position: sanitizeStyleValue(detail.position, '50% 50%'),
             repeat: sanitizeStyleValue(detail.repeat, 'no-repeat'),
+            // The filters can change while image decoding or the idle callback is pending.
+            blur: resolveVisualFilterValue('--bg-blur', 0),
+            brightness: resolveVisualFilterValue('--bg-brightness', 1),
+            overlay: resolveVisualFilterValue('--bg-overlay', 0),
             ts: Date.now()
         };
         persistFirstPaintSnapshot(snapshot);
     };
 
-    const enqueueTask = () => {
-        _firstPaintSnapshotChain = _firstPaintSnapshotChain.then(task).catch(() => {});
+    if (!imageUrl) {
+        commit(null);
+        return;
+    }
+    const savePreview = async () => {
+        if (!isCurrent()) return;
+        const preview = await createFirstPaintPreviewDataUrl(imageUrl, sourceImg);
+        if (isCurrent()) commit(preview);
     };
-
     if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(() => enqueueTask(), { timeout: 1200 });
+        requestIdleCallback(savePreview, { timeout: 1200 });
     } else {
-        setTimeout(enqueueTask, 0);
+        setTimeout(savePreview, 0);
+    }
+}
+
+export function syncFirstPaintFilters(filters = {}) {
+    const firstPaintApi = globalThis[FIRST_PAINT_API_KEY];
+    if (firstPaintApi && typeof firstPaintApi.updateFirstPaintFilters === 'function') {
+        try {
+            return firstPaintApi.updateFirstPaintFilters(filters);
+        } catch {
+            return false;
+        }
+    }
+
+    try {
+        if (typeof localStorage === 'undefined') return false;
+        const raw = localStorage.getItem(FIRST_PAINT_SNAPSHOT_STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return false;
+        const next = {
+            ...parsed,
+            ...(filters.blur !== undefined && Number.isFinite(Number(filters.blur))
+                ? { blur: Number(filters.blur) }
+                : {}),
+            ...(filters.brightness !== undefined && Number.isFinite(Number(filters.brightness))
+                ? { brightness: Number(filters.brightness) }
+                : {}),
+            ...(filters.overlay !== undefined && Number.isFinite(Number(filters.overlay))
+                ? { overlay: Number(filters.overlay) }
+                : {}),
+            ts: Date.now()
+        };
+        localStorage.setItem(FIRST_PAINT_SNAPSHOT_STORAGE_KEY, JSON.stringify(next));
+        return true;
+    } catch {
+        return false;
     }
 }
 

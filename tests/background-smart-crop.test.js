@@ -22,6 +22,32 @@ vi.mock('../scripts/domains/backgrounds/image-pipeline.js', async (importOrigina
 import { backgroundSystem } from '../scripts/domains/backgrounds/controller.js';
 import { analyzeCropForBackground } from '../scripts/domains/backgrounds/image-pipeline.js';
 
+it('uses the original image for crop analysis if only the cached image is unreadable', async () => {
+    const imageCache = await import('../scripts/domains/backgrounds/image-cache.js');
+    const { analyzeCropForBackground: analyze, clearCropAnalysisCache } = await import(
+        '../scripts/domains/backgrounds/smart-crop.js'
+    );
+    const url = 'https://example.test/crop-fixture.jpg';
+    const cached = vi.spyOn(imageCache, 'getCachedObjectUrl').mockResolvedValue('blob:corrupt');
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.stubGlobal('Image', class {
+        set src(src) {
+            if (src !== url) return queueMicrotask(() => this.onerror?.());
+            this.naturalWidth = 900;
+            this.naturalHeight = 600;
+            queueMicrotask(() => this.onload?.());
+        }
+    });
+    try {
+        expect(await analyze(url, 1)).toMatchObject({ width: 900, height: 600 });
+    } finally {
+        clearCropAnalysisCache();
+        cached.mockRestore();
+        canvas.mockRestore();
+        vi.unstubAllGlobals();
+    }
+});
+
 describe('Background smart crop integration', () => {
     const setViewport = (width, height) => {
         Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });

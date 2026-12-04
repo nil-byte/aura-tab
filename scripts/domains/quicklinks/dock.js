@@ -145,6 +145,9 @@ class Dock extends DisposableComponent {
             });
         }
         // Liquid glass adapts its density to the wallpaper behind it.
+        this._applyBackdropTone(
+            getComputedStyle(document.documentElement).getPropertyValue('--ct-wallpaper-color')
+        );
         this._events.add(window, 'background:applied', (e) =>
             this._applyBackdropTone(e?.detail?.color)
         );

@@ -55,6 +55,23 @@ describe('Background metadata prefetch source lock', () => {
         expect(count).toBe(2);
     });
 
+    it('preserves the new provider’s preloaded wallpaper when older preparation finishes late', async () => {
+        const old = { id: 'old', urls: { full: 'https://example.com/old.jpg' } };
+        vi.spyOn(backgroundSystem._metadataCache, 'pop').mockReturnValueOnce(old);
+        let finish;
+        vi.spyOn(backgroundSystem, '_prepareBackgroundForDisplay').mockImplementationOnce(
+            () => new Promise(resolve => { finish = resolve; })
+        );
+        const pending = backgroundSystem.preloadNextBackground();
+        const latest = { type: 'pexels', background: { id: 'new' } };
+        backgroundSystem.settings.type = 'pexels';
+        backgroundSystem.nextBackground = latest;
+        finish(old);
+        await pending;
+        expect(backgroundSystem.nextBackground).toBe(latest);
+        expect(scheduledIdleTask).toBeNull();
+    });
+
     it('should skip metadata prefetch for tabs frequency on online sources', async () => {
         const prefetchSpy = vi
             .spyOn(backgroundSystem._metadataCache, 'prefetch')

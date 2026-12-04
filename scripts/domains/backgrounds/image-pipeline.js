@@ -6,7 +6,7 @@ export {
     compressImage,
     preloadImage
 } from './image-utils.js';
-export { getCachedObjectUrl, fetchAndCacheObjectUrl } from './image-cache.js';
+export { getCachedObjectUrl, fetchAndCacheObjectUrl, warmCacheUrl } from './image-cache.js';
 export {
     getAverageColor,
     analyzeCropForBackground,

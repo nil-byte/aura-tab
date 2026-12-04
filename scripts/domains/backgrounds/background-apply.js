@@ -6,14 +6,32 @@ import { getProvider } from './source-remote.js';
 import {
     getApplyOptions,
     getPrepareTimeoutMs,
+    resolveRenderMode,
     shouldPreloadNextBackground
 } from './controller-actions.js';
 import { shouldRefreshBackground } from './refresh-policy.js';
 import { blobUrlManager } from './blob-url-manager.js';
 import { persistFirstPaintColor, queueFirstPaintSnapshot } from './first-paint-snapshot.js';
-import { getCachedObjectUrl, fetchAndCacheObjectUrl } from './image-cache.js';
+import { getCachedObjectUrl, fetchAndCacheObjectUrl, warmCacheUrl } from './image-cache.js';
 import { detectBackgroundSize, preloadImage } from './image-utils.js';
 import { getAverageColor } from './smart-crop.js';
+
+function isLocalMediaUrl(url) {
+    if (typeof url !== 'string') return false;
+    return /^(?:blob:|data:|chrome-extension:|safari-web-extension:)/i.test(url);
+}
+
+function trackBackgroundSource(system) {
+    const source = system.settings.type;
+    const generation = system._loadGeneration;
+    return () => source === system.settings.type && generation === system._loadGeneration;
+}
+
+function releasePreloadedUrls(background) {
+    for (const url of new Set(Object.values(background?.urls || {}))) {
+        if (url?.startsWith('blob:')) blobUrlManager.release(url, true);
+    }
+}
 
 function canFetchFromProvider(provider, apiKey) {
     return Boolean(provider) && (provider.requiresApiKey === false || Boolean(apiKey));
@@ -58,10 +76,12 @@ export async function runBackgroundTransition(system, options = {}) {
 
     if (!system || !background) return null;
 
+    const isCurrent = trackBackgroundSource(system);
     const timeoutMs = getPrepareTimeoutMs(system.settings, basePrepareTimeoutMs, type);
     const prepared = await system._prepareBackgroundForDisplay(background, {
         timeoutMs
     });
+    if (!isCurrent()) return null;
     const applyOptions = {
         ...getApplyOptions(system.settings, type),
         ...(Number.isFinite(imageLoadTimeoutMs) && imageLoadTimeoutMs > 0
@@ -74,6 +94,7 @@ export async function runBackgroundTransition(system, options = {}) {
     };
     await system._applyBackgroundInternal(prepared, applyOptions);
 
+    if (!isCurrent()) return null;
     system.currentBackground = prepared;
 
     if (updateTimestamp) {
@@ -82,6 +103,7 @@ export async function runBackgroundTransition(system, options = {}) {
 
     if (typeof afterApply === 'function') {
         await afterApply(prepared);
+        if (!isCurrent()) return null;
     }
 
     if (save) {
@@ -97,6 +119,7 @@ export async function runBackgroundTransition(system, options = {}) {
 
 export const backgroundApplyMethods = {
     async _applyBackgroundInternal(background, options = {}) {
+        const isCurrent = trackBackgroundSource(this);
         const baseScope = `bg-${background.id || Date.now()}`;
         const applyToken =
             globalThis.crypto?.randomUUID?.() ??
@@ -125,17 +148,20 @@ export const backgroundApplyMethods = {
         const getBlobUrl = async (targetUrl, scope) => {
             if (!/^https?:\/\//i.test(targetUrl)) return targetUrl;
             try {
-                const cachedUrl = await getCachedObjectUrl(targetUrl, scope);
-                return cachedUrl || (await fetchAndCacheObjectUrl(targetUrl, scope));
+                return await fetchAndCacheObjectUrl(targetUrl, scope);
             } catch {
                 return targetUrl;
             }
         };
 
-        const mountLayer = (url, scope) => {
+        const mountLayer = (url, scope, sourceImg = null) => {
+            if (!isCurrent()) {
+                blobUrlManager.releaseScope(scope);
+                return null;
+            }
             const item = this.createImageElement(url, background);
             this._attachBlobMetadata(item, url, scope);
-            this._commitBackgroundLayer(item, background, phase);
+            this._commitBackgroundLayer(item, background, phase, sourceImg);
             return item;
         };
 
@@ -143,32 +169,59 @@ export const backgroundApplyMethods = {
         // is handled by _cleanupOldBackgrounds() with independent blob scopes.
         let previewItem = null;
         let primaryBlobUrl = null;
-        let fallbackScope = null;
+        let pendingPreview;
+        let primaryMounted = false;
+        const isProgressive = renderMode === 'progressive' && primaryUrl !== fallbackUrl;
+        let useProgressive = isProgressive;
+
+        const mountPreview = async () => {
+            const scope = `${baseScope}-f-${applyToken}`;
+            let url;
+            try {
+                url = await getBlobUrl(fallbackUrl, scope);
+                const img = await preloadImage(url, previewLoadTimeoutMs);
+                if (primaryMounted) {
+                    blobUrlManager.releaseScope(scope);
+                    return null;
+                }
+                return mountLayer(url, scope, img);
+            } catch (error) {
+                if (url?.startsWith('blob:')) blobUrlManager.release(url, true);
+                blobUrlManager.releaseScope(scope);
+                logWithDedup('warn', '[Background] Preview load failed:', error, {
+                    skipIfRecoverable: true,
+                    dedupeKey: 'background.preview-load-failed'
+                });
+                return null;
+            }
+        };
 
         try {
-            const isProgressive = renderMode === 'progressive' && primaryUrl !== fallbackUrl;
+            const primaryIsRemote = /^https?:\/\//i.test(primaryUrl);
+            let precheckedPrimaryBlob = null;
 
-            if (isProgressive) {
-                // --- Progressive path: show low-res preview first, then swap to full-res ---
+            if (useProgressive && phase === 'startup' && isLocalMediaUrl(primaryUrl)) {
+                useProgressive = false;
+            }
+
+            if (useProgressive && primaryIsRemote) {
                 try {
-                    fallbackScope = `${baseScope}-f-${applyToken}`;
-                    const fallbackBlobUrl = await getBlobUrl(fallbackUrl, fallbackScope);
-                    await preloadImage(fallbackBlobUrl, previewLoadTimeoutMs);
-                    previewItem = mountLayer(fallbackBlobUrl, fallbackScope);
-                } catch (fallbackError) {
-                    logWithDedup(
-                        'warn',
-                        '[Background] Preview load failed, waiting for primary...',
-                        fallbackError,
-                        {
-                            skipIfRecoverable: true,
-                            dedupeKey: 'background.preview-load-failed'
-                        }
-                    );
+                    precheckedPrimaryBlob = await getCachedObjectUrl(primaryUrl, primaryScope);
+                } catch {
+                    precheckedPrimaryBlob = null;
+                }
+                if (precheckedPrimaryBlob) {
+                    useProgressive = false;
+                } else {
+                    pendingPreview = mountPreview();
                 }
             }
 
-            primaryBlobUrl = await getBlobUrl(primaryUrl, primaryScope);
+            if (useProgressive && !pendingPreview) {
+                previewItem = await mountPreview();
+            }
+
+            primaryBlobUrl = precheckedPrimaryBlob || (await getBlobUrl(primaryUrl, primaryScope));
             const img = await preloadImage(primaryBlobUrl, imageLoadTimeoutMs);
 
             // Extract average color if missing.
@@ -178,8 +231,18 @@ export const backgroundApplyMethods = {
                 } catch {}
             }
 
-            mountLayer(primaryBlobUrl, primaryScope);
+            mountLayer(primaryBlobUrl, primaryScope, img);
+            primaryMounted = true;
         } catch (error) {
+            if (primaryBlobUrl?.startsWith('blob:')) {
+                blobUrlManager.release(primaryBlobUrl, true);
+            }
+            if (!isCurrent()) return;
+            if (pendingPreview) previewItem = await pendingPreview;
+
+            // Skipping the preview is a fast path, not a reason to drop the fallback.
+            if (isProgressive && !useProgressive) previewItem = await mountPreview();
+
             // If preview is already visible, keep it and suppress the error.
             if (previewItem && this.mediaContainer && this.mediaContainer.contains(previewItem)) {
                 logWithDedup(
@@ -191,13 +254,8 @@ export const backgroundApplyMethods = {
                         dedupeKey: 'background.primary-load-failed-with-preview'
                     }
                 );
-                if (primaryBlobUrl?.startsWith('blob:'))
-                    blobUrlManager.release(primaryBlobUrl, true);
                 return;
             }
-
-            if (fallbackScope) blobUrlManager.releaseScope(fallbackScope);
-            if (primaryBlobUrl?.startsWith('blob:')) blobUrlManager.release(primaryBlobUrl, true);
             throw error;
         }
     },
@@ -208,14 +266,38 @@ export const backgroundApplyMethods = {
         item.dataset.blobScope = scope;
     },
 
-    _commitBackgroundLayer(item, background, phase = 'normal') {
-        this.mediaContainer.prepend(item);
-        this.wrapper.dataset.type = this.settings.type;
-        this.wrapper.dataset.phase = phase;
+    _commitBackgroundLayer(item, background, phase = 'normal', sourceImg = null) {
+        this.mediaContainer.append(item);
+        if (this.wrapper) {
+            this.wrapper.dataset.type = this.settings.type;
+            this.wrapper.dataset.phase = phase;
+        }
 
-        requestAnimationFrame(() => {
+        let fpState;
+        let hasFirstPaintOverlay;
+        try {
+            fpState = document.documentElement?.dataset?.firstPaint;
+            hasFirstPaintOverlay = Boolean(document.getElementById('first-paint-overlay'));
+        } catch {
+            fpState = undefined;
+            hasFirstPaintOverlay = false;
+        }
+        const isFirstPaintMasked =
+            phase === 'startup' &&
+            hasFirstPaintOverlay &&
+            (fpState === 'armed' || fpState === 'disarming');
+
+        if (isFirstPaintMasked || Number(this.settings.fadein) === 0) {
             item.classList.add('ready');
-        });
+        } else {
+            // Flush initial opacity:0 state before transitioning to opacity:1 on next frame.
+            void item.offsetWidth;
+            requestAnimationFrame(() => {
+                if (item.isConnected) {
+                    item.classList.add('ready');
+                }
+            });
+        }
 
         if (phase === 'startup') {
             if (this._startupPhaseResetTimer) {
@@ -226,7 +308,7 @@ export const backgroundApplyMethods = {
                     this.wrapper.dataset.phase = 'normal';
                 }
                 this._startupPhaseResetTimer = null;
-            }, 180);
+            }, 380);
         } else if (this.wrapper?.dataset?.phase !== 'normal') {
             this.wrapper.dataset.phase = 'normal';
         }
@@ -235,9 +317,10 @@ export const backgroundApplyMethods = {
             type: this.settings.type,
             background,
             element: item,
-            color: background?.color || null
+            color: background?.color || null,
+            sourceImg
         });
-        this._cleanupOldBackgrounds();
+        this._cleanupOldBackgrounds(item, { immediate: isFirstPaintMasked });
     },
 
     _emitBackgroundApplied(payload) {
@@ -259,7 +342,8 @@ export const backgroundApplyMethods = {
                 repeat: el
                     ? el.style.backgroundRepeat || getComputedStyle(el).backgroundRepeat
                     : null,
-                color: explicitColor || fallbackColor || null
+                color: explicitColor || fallbackColor || null,
+                sourceImg: payload?.sourceImg || null
             };
 
             const root = document.documentElement;
@@ -285,22 +369,32 @@ export const backgroundApplyMethods = {
         } catch {}
     },
 
-    _cleanupOldBackgrounds() {
-        const oldItems = this.mediaContainer.querySelectorAll(
-            '.background-image:not(:first-child)'
-        );
-        const maxWait = this.settings.fadein + 500;
+    _cleanupOldBackgrounds(incomingItem = null, { immediate = false } = {}) {
+        const getOlderItems = () => {
+            if (incomingItem) {
+                if (incomingItem.parentElement !== this.mediaContainer) return [];
+                const older = [];
+                let prev = incomingItem.previousElementSibling;
+                while (prev) {
+                    if (prev.classList.contains('background-image')) older.push(prev);
+                    prev = prev.previousElementSibling;
+                }
+                return older;
+            }
+            return Array.from(
+                this.mediaContainer.querySelectorAll('.background-image:not(:last-child)')
+            );
+        };
 
-        oldItems.forEach((oldItem) => {
-            oldItem.classList.add('hiding');
+        if (getOlderItems().length === 0) return;
 
-            const blobUrl = oldItem.dataset.blobUrl;
-            const blobScope = oldItem.dataset.blobScope;
+        const fadeinMs = Number(this.settings?.fadein);
+        const effectiveFadein = Number.isFinite(fadeinMs) ? fadeinMs : 400;
 
-            let cleaned = false;
-            const cleanup = () => {
-                if (cleaned) return;
-                cleaned = true;
+        const cleanupAll = () => {
+            for (const oldItem of getOlderItems()) {
+                const blobUrl = oldItem.dataset.blobUrl;
+                const blobScope = oldItem.dataset.blobScope;
 
                 if (blobUrl) {
                     blobUrlManager.release(blobUrl, true);
@@ -309,17 +403,25 @@ export const backgroundApplyMethods = {
                     blobUrlManager.releaseScope(blobScope);
                 }
                 oldItem.remove();
-            };
+            }
+        };
 
-            const onTransitionEnd = (e) => {
-                if (e.propertyName !== 'opacity') return;
-                oldItem.removeEventListener('transitionend', onTransitionEnd);
-                cleanup();
-            };
-            oldItem.addEventListener('transitionend', onTransitionEnd);
+        if (immediate || effectiveFadein <= 0 || !incomingItem) {
+            cleanupAll();
+            return;
+        }
 
-            setTimeout(cleanup, maxWait);
-        });
+        const maxWait = Math.max(effectiveFadein, 320) + 300;
+        const finish = () => {
+            clearTimeout(timer);
+            incomingItem.removeEventListener('transitionend', onTransitionEnd);
+            cleanupAll();
+        };
+        const onTransitionEnd = (e) => {
+            if (e.target === incomingItem && e.propertyName === 'opacity') finish();
+        };
+        incomingItem.addEventListener('transitionend', onTransitionEnd);
+        const timer = setTimeout(finish, maxWait);
     },
 
     _ensurePlaceholderBackground() {
@@ -338,7 +440,7 @@ export const backgroundApplyMethods = {
 
         const placeholderUrl = browserServices.runtime.getUrl(this.localDefaultPath);
         const item = this.createImageElement(placeholderUrl, { file: null });
-        this.mediaContainer.prepend(item);
+        this.mediaContainer.append(item);
 
         // Show placeholder immediately (no fade-in delay for structural placeholder).
         item.classList.add('ready');
@@ -392,33 +494,28 @@ export const backgroundApplyMethods = {
     },
 
     async preloadNextBackground() {
-        if (this.settings.type === 'color') return;
-        if (!shouldPreloadNextBackground(this.settings, this.settings.type)) {
-            this.nextBackground = null;
-            return;
-        }
+        const source = this.settings.type;
+        const token = Symbol();
+        this._preloadToken = token;
+        releasePreloadedUrls(this.nextBackground?.background);
+        this.nextBackground = null;
+        if (source === 'color' || !shouldPreloadNextBackground(this.settings, source)) return;
+        const isCurrent = () =>
+            this._preloadToken === token &&
+            this.settings.type === source &&
+            shouldPreloadNextBackground(this.settings, source);
 
         try {
-            if (this.nextBackground?.background?.urls) {
-                const oldUrls = this.nextBackground.background.urls;
-                if (oldUrls.full?.startsWith('blob:')) {
-                    blobUrlManager.release(oldUrls.full, true);
-                }
-                if (oldUrls.small?.startsWith('blob:')) {
-                    blobUrlManager.release(oldUrls.small, true);
-                }
-            }
-
             let nextBg = null;
 
-            if (this.settings.type === 'files') {
+            if (source === 'files') {
                 nextBg = await this._localFilesManager?.getRandomFile?.();
             } else {
-                nextBg = this._metadataCache.pop(this.settings.type);
+                nextBg = this._metadataCache.pop(source);
 
                 if (!nextBg) {
-                    const provider = getProvider(this.settings.type);
-                    const apiKey = this.settings.apiKeys[this.settings.type];
+                    const provider = getProvider(source);
+                    const apiKey = this.settings.apiKeys[source];
                     if (canFetchFromProvider(provider, apiKey)) {
                         nextBg = await provider.fetchRandom(apiKey);
                     }
@@ -427,32 +524,54 @@ export const backgroundApplyMethods = {
 
             if (nextBg) {
                 nextBg = await this._prepareBackgroundForDisplay(nextBg, {
-                    timeoutMs: getPrepareTimeoutMs(this.settings, 700, this.settings.type)
+                    timeoutMs: getPrepareTimeoutMs(this.settings, 700, source)
                 });
-                this.nextBackground = { background: nextBg, type: this.settings.type };
+                if (!isCurrent()) {
+                    releasePreloadedUrls(nextBg);
+                    return;
+                }
+                this.nextBackground = { background: nextBg, type: source };
 
                 const smallUrl = nextBg.urls.small;
-                await preloadImage(smallUrl, 5000).catch(() => {});
+                const fullUrl = nextBg.urls.full;
+                const isRemote = /^https?:\/\//i.test(fullUrl || smallUrl || '');
 
-                if (typeof requestIdleCallback === 'function') {
-                    requestIdleCallback(
-                        () => {
-                            const fullUrl = nextBg.urls.full;
-                            preloadImage(fullUrl, 30000).catch(() => {});
-                        },
-                        { timeout: 10000 }
-                    );
+                if (isRemote) {
+                    const runWarmup = () => {
+                        if (!isCurrent()) return;
+                        if (fullUrl) void warmCacheUrl(fullUrl);
+                        if (
+                            smallUrl &&
+                            smallUrl !== fullUrl &&
+                            resolveRenderMode(this.settings, source) === 'progressive'
+                        ) {
+                            void warmCacheUrl(smallUrl);
+                        }
+                    };
+                    if (typeof requestIdleCallback === 'function') {
+                        requestIdleCallback(runWarmup, { timeout: 3000 });
+                    } else {
+                        setTimeout(runWarmup, 50);
+                    }
                 } else {
-                    preloadImage(nextBg.urls.full).catch(() => {});
+                    await preloadImage(smallUrl, 5000).catch(() => {});
+
+                    if (typeof requestIdleCallback === 'function') {
+                        requestIdleCallback(
+                            () => {
+                                preloadImage(fullUrl, 30000).catch(() => {});
+                            },
+                            { timeout: 10000 }
+                        );
+                    } else {
+                        preloadImage(fullUrl).catch(() => {});
+                    }
                 }
-            } else {
-                this.nextBackground = null;
             }
 
-            this._refillMetadataCache();
+            if (isCurrent()) this._refillMetadataCache();
         } catch (error) {
             console.warn('[Background] Preload failed:', error.message);
-            this.nextBackground = null;
         }
     },
 

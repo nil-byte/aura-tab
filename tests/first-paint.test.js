@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { backgroundApplyMethods } from '../scripts/domains/backgrounds/image-pipeline.js';
+import { BACKGROUND_SYNC_METHODS } from '../scripts/domains/backgrounds/controller-sync.js';
+import { setStorageData } from './setup.js';
 
 async function loadFirstPaintScript() {
     vi.resetModules();
@@ -19,6 +21,9 @@ describe('first paint boot script', () => {
         localStorage.clear();
         delete globalThis.__AURA_FIRST_PAINT__;
         document.documentElement.style.removeProperty('--solid-background');
+        document.documentElement.style.removeProperty('--bg-blur');
+        document.documentElement.style.removeProperty('--bg-brightness');
+        document.documentElement.style.removeProperty('--bg-overlay');
         document.documentElement.style.backgroundColor = '';
         document.documentElement.style.backgroundImage = '';
         document.documentElement.removeAttribute('data-first-paint');
@@ -105,7 +110,7 @@ describe('first paint boot script', () => {
         // Image should be on the overlay, NOT on html element
         const overlay = document.getElementById('first-paint-overlay');
         expect(overlay).toBeTruthy();
-        expect(overlay.style.backgroundImage).toContain('data:image/jpeg;base64,ZmFrZQ==');
+        expect(overlay.querySelector('.first-paint-image').style.backgroundImage).toContain('data:image/jpeg;base64,ZmFrZQ==');
 
         // html element should NOT have background-image (only color)
         expect(document.documentElement.style.backgroundImage).toBe('');
@@ -127,6 +132,19 @@ describe('first paint boot script', () => {
 
         expect(document.documentElement.style.getPropertyValue('--solid-background')).toBe('#334455');
         expect(document.getElementById('first-paint-overlay')).toBeNull();
+    });
+
+    it('uses the last known wallpaper color when the snapshot is expired', async () => {
+        localStorage.setItem('aura:firstPaintSnapshot', JSON.stringify({
+            color: '#102039',
+            ts: Date.now() - 31 * 24 * 60 * 60 * 1000
+        }));
+        setStorageData({ backgroundSettings: { type: 'files' } }, 'sync');
+        setStorageData({ lastBackgroundColor: '#abcdef' }, 'local');
+        const api = await loadFirstPaintScript();
+        expect(api.readStoredSnapshot()).toBeNull();
+        await BACKGROUND_SYNC_METHODS.loadSettings.call({});
+        expect(document.documentElement.style.getPropertyValue('--solid-background')).toBe('#abcdef');
     });
 
     it('disarmFirstPaint with overlay enters disarming state and schedules cleanup', async () => {
@@ -211,6 +229,80 @@ describe('first paint boot script', () => {
         expect(parsed.color).toBe('#556677');
         expect(parsed.previewDataUrl).toBe('data:image/jpeg;base64,AAAA');
     });
+
+    it('restores blur, brightness, overlay variables and matched scrim on first-paint overlay', async () => {
+        const snapshot = {
+            v: 1,
+            color: '#224466',
+            previewDataUrl: 'data:image/jpeg;base64,ZmFrZQ==',
+            size: 'cover',
+            position: '50% 50%',
+            repeat: 'no-repeat',
+            blur: 8,
+            brightness: 0.85,
+            overlay: 0.35,
+            ts: Date.now()
+        };
+        localStorage.setItem('aura:firstPaintSnapshot', JSON.stringify(snapshot));
+
+        await loadFirstPaintScript();
+
+        expect(document.documentElement.style.getPropertyValue('--bg-blur')).toBe('8px');
+        expect(document.documentElement.style.getPropertyValue('--bg-brightness')).toBe('0.85');
+        expect(document.documentElement.style.getPropertyValue('--bg-overlay')).toBe('0.35');
+
+        const overlay = document.getElementById('first-paint-overlay');
+        expect(overlay).toBeTruthy();
+        const image = overlay.querySelector('.first-paint-image');
+        expect(image.style.transform).toContain('scale(1.06)');
+        expect(image.style.filter).toContain('blur(8px)');
+        expect(image.style.filter).toContain('brightness(0.85)');
+
+        const scrim = overlay.querySelector('.first-paint-scrim');
+        expect(scrim).toBeTruthy();
+        expect(scrim.style.background).toContain('rgba(0, 0, 0, 0.35)');
+    });
+
+    it('keeps the viewport scrim outside the scaled, filtered preview layer', async () => {
+        localStorage.setItem('aura:firstPaintSnapshot', JSON.stringify({
+            color: '#224466', previewDataUrl: 'data:image/jpeg;base64,ZmFrZQ==',
+            blur: 9, brightness: 0.8, overlay: 0.3, ts: Date.now()
+        }));
+        await loadFirstPaintScript();
+        const scrim = document.querySelector('.first-paint-scrim');
+        expect(scrim).not.toBeNull();
+        expect(scrim.parentElement.style.filter).toBe('');
+        expect(scrim.parentElement.style.transform).toBe('');
+        expect(scrim.previousElementSibling.style.filter).toBe('blur(9px) brightness(0.8)');
+    });
+
+    it('updateFirstPaintFilters updates filter fields without wiping preview image', async () => {
+        const api = await loadFirstPaintScript();
+        api.persistFirstPaintSnapshot({
+            color: '#556677',
+            previewDataUrl: 'data:image/webp;base64,AAAA',
+            size: 'cover',
+            position: '50% 50%',
+            repeat: 'no-repeat',
+            blur: 0,
+            brightness: 1,
+            overlay: 0,
+            ts: Date.now()
+        });
+
+        const updated = api.updateFirstPaintFilters({
+            blur: 12,
+            brightness: 0.9,
+            overlay: 0.25
+        });
+
+        expect(updated).toBe(true);
+        const stored = api.readStoredSnapshot();
+        expect(stored.previewDataUrl).toBe('data:image/webp;base64,AAAA');
+        expect(stored.blur).toBe(12);
+        expect(stored.brightness).toBe(0.9);
+        expect(stored.overlay).toBe(0.25);
+    });
 });
 
 describe('background first-paint color persistence', () => {
@@ -283,6 +375,57 @@ describe('background first-paint color persistence', () => {
         const persistedSnapshot = persistSnapshotSpy.mock.calls[0][0];
         expect(persistedSnapshot.color).toBe('#ccddee');
         expect(persistedSnapshot.previewDataUrl).toBeNull();
+    });
+
+    it('boots into a newly selected solid color before idle snapshot work runs', async () => {
+        const api = await loadFirstPaintScript();
+        api.persistFirstPaintSnapshot({
+            color: '#123456', previewDataUrl: 'data:image/jpeg;base64,AAAA'
+        });
+        backgroundApplyMethods._emitBackgroundApplied.call({}, { type: 'color', color: '#abcdef' });
+        const nextTab = await loadFirstPaintScript();
+        expect(nextTab.readStoredSnapshot()).toMatchObject({ color: '#abcdef', previewDataUrl: null });
+    });
+
+    it('ignores an older tab’s idle preview after another tab commits a solid color', async () => {
+        const olderTab = await import('../scripts/domains/backgrounds/first-paint-snapshot.js');
+        const idleTasks = [];
+        vi.stubGlobal('requestIdleCallback', cb => idleTasks.push(cb));
+        try {
+            olderTab.queueFirstPaintSnapshot({ color: '#112233', image: 'url(blob:old)' });
+            vi.resetModules();
+            const newerTab = await import('../scripts/domains/backgrounds/first-paint-snapshot.js');
+            newerTab.queueFirstPaintSnapshot({ type: 'color', color: '#abcdef' });
+            for (const task of idleTasks.reverse()) task();
+            await vi.runAllTimersAsync();
+            expect(JSON.parse(localStorage.getItem('aura:firstPaintSnapshot')).color).toBe('#abcdef');
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('persists the live filters when they change before a queued snapshot is written', async () => {
+        const rootStyle = document.documentElement.style;
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+        try {
+            backgroundApplyMethods._emitBackgroundApplied.call(
+                { settings: { blur: 0, brightness: 100, overlay: 0 } },
+                { type: 'color', color: '#aabbcc' }
+            );
+            backgroundSystem.applyRuntimeValues({ blur: 12, brightness: 83, overlay: 36 });
+            await vi.runAllTimersAsync();
+
+            expect(JSON.parse(localStorage.getItem('aura:firstPaintSnapshot'))).toMatchObject({
+                color: '#aabbcc',
+                blur: 12,
+                brightness: 0.83,
+                overlay: 0.36
+            });
+        } finally {
+            rootStyle.removeProperty('--bg-blur');
+            rootStyle.removeProperty('--bg-brightness');
+            rootStyle.removeProperty('--bg-overlay');
+        }
     });
 });
 

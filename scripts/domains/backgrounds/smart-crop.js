@@ -1,5 +1,7 @@
 import { runWithTimeout } from '../../shared/net.js';
 import { clamp } from '../../shared/text.js';
+import { blobUrlManager } from './blob-url-manager.js';
+import { getCachedObjectUrl } from './image-cache.js';
 
 export function getAverageColor(img) {
     try {
@@ -73,7 +75,9 @@ function loadImage(url, timeoutMs = ANALYSIS_TIMEOUT_MS) {
             settle(() => reject(new Error('crop-image-timeout')));
         }, timeoutMs);
 
-        img.crossOrigin = 'anonymous';
+        if (/^https?:\/\//i.test(url)) {
+            img.crossOrigin = 'anonymous';
+        }
         img.decoding = 'async';
 
         img.onload = async () => {
@@ -208,7 +212,21 @@ function computeCoverPosition(focalPoint, imageWidth, imageHeight, targetAspect)
 }
 
 async function analyzeImageForCrop(url, targetAspect) {
-    const img = await loadImage(url);
+    let img;
+    if (/^https?:\/\//i.test(url)) {
+        const cropScope = `smartcrop-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const cachedUrl = await getCachedObjectUrl(url, cropScope).catch(() => null);
+        if (cachedUrl) {
+            try {
+                img = await loadImage(cachedUrl);
+            } catch {
+                // A cache hit is not proof that the contents can be decoded.
+            } finally {
+                blobUrlManager.releaseScope(cropScope);
+            }
+        }
+    }
+    img ??= await loadImage(url);
 
     const originalWidth = img.naturalWidth || img.width || 0;
     const originalHeight = img.naturalHeight || img.height || 0;

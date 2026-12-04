@@ -123,6 +123,61 @@ describe('Background startup warm render path', () => {
         await Promise.resolve();
     }
 
+    it('delivers a wallpaper changed in another tab during the warm render', async () => {
+        seedFreshOnlineStorage();
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+        const latest = { id: 'another-tab', urls: { full: 'https://example.com/new.jpg' } };
+        runBackgroundTransitionMock.mockImplementationOnce(async () => {
+            triggerStorageChange({ currentBackground: { newValue: latest } }, 'local');
+        });
+        try {
+            await backgroundSystem.init();
+            await flushAsyncStorageWork();
+            expect(backgroundSystem.currentBackground?.id).toBe(latest.id);
+            expect(backgroundSystem._applyBackgroundInternal).toHaveBeenCalledWith(
+                latest, expect.any(Object)
+            );
+        } finally {
+            backgroundSystem.destroy();
+        }
+    });
+
+    it('does not publish a cold-start fetch over a wallpaper selected in another tab', async () => {
+        seedFreshOnlineStorage({ currentBackground: null });
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+        const latest = { id: 'other-tab', urls: { full: 'https://example.com/latest.jpg' } };
+        vi.spyOn(backgroundSystem, 'getProviderBackground').mockImplementationOnce(async () => {
+            triggerStorageChange({ currentBackground: { newValue: latest } }, 'local');
+            return { id: 'old-fetch', urls: { full: 'https://example.com/old.jpg' } };
+        });
+        try {
+            await backgroundSystem.init();
+            await flushAsyncStorageWork();
+            expect(backgroundSystem.currentBackground?.id).toBe(latest.id);
+            expect(runBackgroundTransitionMock).not.toHaveBeenCalledWith(
+                backgroundSystem, expect.objectContaining({ save: true })
+            );
+        } finally {
+            backgroundSystem.destroy();
+        }
+    });
+
+    it('cancels the deferred startup refresh when destroyed during first paint', async () => {
+        seedTabsWarmStorage();
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+        document.documentElement.dataset.firstPaint = 'armed';
+        try {
+            await backgroundSystem.init();
+            await vi.advanceTimersByTimeAsync(200);
+            backgroundSystem.destroy();
+            document.documentElement.dataset.firstPaint = 'done';
+            await vi.runAllTimersAsync();
+            expect(refreshMock).not.toHaveBeenCalled();
+        } finally {
+            delete document.documentElement.dataset.firstPaint;
+        }
+    });
+
     it('applies stored background first and refreshes asynchronously when frequency is tabs', async () => {
         seedTabsWarmStorage();
 
@@ -139,6 +194,28 @@ describe('Background startup warm render path', () => {
         expect(refreshMock).toHaveBeenCalledTimes(1);
 
         backgroundSystem.destroy();
+    });
+
+    it('applies the warm wallpaper and completes startup without session storage', async () => {
+        seedFreshOnlineStorage();
+        const session = chrome.storage.session;
+        delete chrome.storage.session;
+        const { backgroundSystem } = await import('../scripts/domains/backgrounds/controller.js');
+
+        try {
+            await backgroundSystem.init();
+            expect(backgroundSystem.initialized).toBe(true);
+            expect(runBackgroundTransitionMock).toHaveBeenCalledWith(
+                backgroundSystem,
+                expect.objectContaining({
+                    phase: 'startup',
+                    background: expect.objectContaining({ id: 'fresh-bg-1' })
+                })
+            );
+        } finally {
+            chrome.storage.session = session;
+            backgroundSystem.destroy();
+        }
     });
 
     it('consumes persisted refresh requests after startup', async () => {
