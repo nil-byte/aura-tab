@@ -102,13 +102,29 @@ echo -e "  Web extension version: ${GREEN}v${WEB_VERSION}${NC}"
 
 PBXPROJ_PATH="$SAFARI_PROJ/project.pbxproj"
 PBXPROJ_BACKUP=""
-BUILD_EXIT_CODE=0
+BUILD_LOG=""
+BUILD_EXIT_CODE=1
+KEEP_BUILD_LOG=false
+cleanup() {
+    if [ -n "$PBXPROJ_BACKUP" ] && [ -f "$PBXPROJ_BACKUP" ]; then
+        if [ "$BUILD_EXIT_CODE" -ne 0 ]; then
+            cp "$PBXPROJ_BACKUP" "$PBXPROJ_PATH"
+        fi
+        rm -f "$PBXPROJ_BACKUP"
+    fi
+
+    if [ -n "$BUILD_LOG" ] && [ "$KEEP_BUILD_LOG" != true ]; then
+        rm -f "$BUILD_LOG"
+    fi
+}
+trap cleanup EXIT
 
 # ---- Sync version to Xcode project ----
 if [ "$SYNC_VERSION" = true ]; then
     echo -e "  ${YELLOW}Syncing version to Xcode project...${NC}"
-    PBXPROJ_BACKUP=$(mktemp)
-    cp "$PBXPROJ_PATH" "$PBXPROJ_BACKUP"
+    backup_path=$(mktemp)
+    cp "$PBXPROJ_PATH" "$backup_path"
+    PBXPROJ_BACKUP="$backup_path"
 
     # Read current Xcode versions for info
     CURRENT_MARKETING=$(grep -m1 'MARKETING_VERSION' "$PBXPROJ_PATH" | sed 's/.*MARKETING_VERSION = \([^;]*\);/\1/' | tr -d ' ')
@@ -117,14 +133,11 @@ if [ "$SYNC_VERSION" = true ]; then
     echo -e "    Xcode MARKETING_VERSION: ${CURRENT_MARKETING} → ${WEB_VERSION}"
     echo -e "    Xcode CURRENT_PROJECT_VERSION: ${CURRENT_BUILD} (auto-incremented)"
 
-    # Update MARKETING_VERSION in all build configurations
-    sed -i '' "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = ${WEB_VERSION};/g" \
-        "$PBXPROJ_PATH"
-
-    # Increment CURRENT_PROJECT_VERSION (build number)
+    # Keep the edit portable across macOS and Linux CI.
     NEW_BUILD=$((CURRENT_BUILD + 1))
-    sed -i '' "s/CURRENT_PROJECT_VERSION = ${CURRENT_BUILD};/CURRENT_PROJECT_VERSION = ${NEW_BUILD};/g" \
-        "$PBXPROJ_PATH"
+    sed -e "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = ${WEB_VERSION};/g" \
+        -e "s/CURRENT_PROJECT_VERSION = ${CURRENT_BUILD};/CURRENT_PROJECT_VERSION = ${NEW_BUILD};/g" \
+        "$PBXPROJ_BACKUP" > "$PBXPROJ_PATH"
 
     echo -e "    ${GREEN}✓ Version synced${NC}"
 else
@@ -138,20 +151,6 @@ echo -e "  ${CYAN}Building Safari extension (${CONFIG})...${NC}"
 echo ""
 
 BUILD_LOG=$(mktemp)
-KEEP_BUILD_LOG=false
-cleanup() {
-    if [ -n "$PBXPROJ_BACKUP" ] && [ -f "$PBXPROJ_BACKUP" ]; then
-        if [ "$BUILD_EXIT_CODE" -ne 0 ]; then
-            cp "$PBXPROJ_BACKUP" "$PBXPROJ_PATH"
-        fi
-        rm -f "$PBXPROJ_BACKUP"
-    fi
-
-    if [ "$KEEP_BUILD_LOG" != true ]; then
-        rm -f "$BUILD_LOG"
-    fi
-}
-trap cleanup EXIT
 
 # ---- Noise patterns to filter ----
 NOISE_PATTERNS=(

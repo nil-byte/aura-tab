@@ -172,6 +172,7 @@ describe("build_safari.sh", () => {
     const after = fs.readFileSync(pbxprojPath, "utf8");
 
     expect(result.status).toBe(1);
+    expect(stripAnsi(result.stdout)).toContain("CompileSwift failed: actual build failure");
     expect(after).toBe(before);
   });
 });
