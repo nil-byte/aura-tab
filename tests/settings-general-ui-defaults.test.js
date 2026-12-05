@@ -80,12 +80,15 @@ describe('settings-general-ui-defaults', () => {
         );
         const consent = getRowById(rows, 'macSearchOnlineSuggestions');
         expect(consent.storageArea).toBe('local');
-        expect(consent.defaultValue).toBe(false);
+        expect(consent.defaultValue).toBe('off');
+        expect(consent.options.map(option => option.value)).toEqual(['off', 'duckduckgo', 'google']);
         expect(rows.filter(row => row.disableUntilLoaded)).toEqual([consent]);
-        for (const stored of [false, 'false', 'true', 1, null, true]) {
-            const displayed = consent.toInput ? consent.toInput(stored) : Boolean(stored);
-            expect(displayed).toBe(stored === true);
-        }
+        for (const stored of [false, 'false', 'true', 1, null]) expect(consent.toInput(stored)).toBe('off');
+        expect(consent.toInput(true)).toBe('duckduckgo');
+        expect(consent.toInput('google')).toBe('google');
+        expect(consent.fromInput('duckduckgo')).toBe(true);
+        expect(consent.fromInput('google')).toBe('google');
+        expect(consent.fromInput('off')).toBe(false);
         expect(getRowById(rows, 'macShowRefreshBtn')?.defaultValue).toBe(
             bgDefaults.showRefreshButton
         );

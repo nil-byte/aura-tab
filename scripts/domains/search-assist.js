@@ -1,4 +1,6 @@
 import { t } from '../platform/i18n.js';
+import { getSearchSuggestionProvider } from '../platform/search-settings.js';
+import { getOnlineSuggestionQuery, SearchSuggestionError } from '../platform/search-suggestions.js';
 
 const HISTORY_COMMAND = /^@history(?:\s+(.*))?$/isu;
 const INPUT_DELAY_MS = 180;
@@ -44,7 +46,7 @@ function createSvgIcon(paths, { size = 15, strokeWidth = 1.8 } = {}) {
 }
 
 function appendSuggestionTitle(container, titleText, queryText) {
-    const query = queryText.trim();
+    const query = queryText.trimStart();
     if (
         query &&
         titleText.length > query.length &&
@@ -78,22 +80,16 @@ function parseHistoryCommand(input) {
     return HISTORY_COMMAND.exec(input.trimStart());
 }
 
-function canSuggest(query) {
-    // Browsers also accept these three dot variants between DNS labels.
-    const address = query.normalize('NFC').replace(/[\u3002\uFF0E\uFF61]/gu, '.');
-    // Addresses, @ commands and email-like input are not web search phrases.
-    return (
-        query.length >= 2 &&
-        !/^(?:@|[\\/]|~\/|[a-z][a-z\d+.-]*:(?:\S|$))/iu.test(query) &&
-        !/^\[[^\s\]]*:|^[\da-f]*:[\da-f]*:/iu.test(query) &&
-        !/^(?:[^\s@]+@[^\s@]*|(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[\p{L}\p{M}\d-]+\.)+\p{L}[\p{L}\p{M}\d-]*)\.?(?:[:/?#]\S*)?)$/iu.test(
-            address
-        )
-    );
-}
-
 export class SearchAssist {
-    constructor({ container, input, events, search, onSelect, onSheetChange = null }) {
+    constructor({
+        container,
+        input,
+        events,
+        search,
+        onSelect,
+        onSheetChange = null,
+        awaitingOnlineConsent = false
+    }) {
         this.container = container;
         this.input = input;
         this.search = search;
@@ -124,7 +120,12 @@ export class SearchAssist {
         this.rows = [];
         this.activeIndex = -1;
         this.revision = 0;
-        this.online = false;
+        this.suggestionProvider = null;
+        this.awaitingOnlineConsent = awaitingOnlineConsent;
+        this.earlySuggestionDraft = null;
+        this.suggestionDraft = null;
+        this.suggestionsDismissed = false;
+        this.lastSuggestionOutcome = null;
         this.history = false;
         this.webDraft = '';
         this.composing = false;
@@ -152,9 +153,16 @@ export class SearchAssist {
         events.add(input, 'input', (event) => {
             if (!this.composing && !event.isComposing) this.handleInput();
         });
+        events.add(input, 'click', () => this.reopenSuggestions());
         events.add(input, 'compositionstart', () => {
             this.composing = true;
-            this.closePanel();
+            this.earlySuggestionDraft = null;
+            if (!this.history && !this.panel.hidden) {
+                this.cancelPending();
+                this.markLoading();
+            } else {
+                this.closePanel();
+            }
         });
         events.add(input, 'compositionend', () => {
             this.composing = false;
@@ -183,7 +191,12 @@ export class SearchAssist {
             ) {
                 return;
             }
-            if (!container.contains(event.relatedTarget)) this.dismiss();
+            if (
+                !container.contains(event.relatedTarget) ||
+                (event.target === this.input && !this.history)
+            ) {
+                this.dismiss();
+            }
         });
         events.add(container, 'keydown', (event) => {
             if (
@@ -242,11 +255,31 @@ export class SearchAssist {
 
     setOnline(value) {
         if (!this.panel) return;
-        const next = value === true && this.search.suggestionsAvailable === true;
-        if (next === this.online) return;
-        this.online = next;
-        // Changing a setting must not send text already sitting in the search box.
-        if (!next && !this.history) this.closePanel();
+        this.awaitingOnlineConsent = false;
+        this.earlySuggestionDraft = null;
+        const next = this.search.suggestionsAvailable ? getSearchSuggestionProvider(value) : null;
+        if (next === this.suggestionProvider) return;
+        this.suggestionProvider = next;
+        // A new provider must not receive a draft typed before it was selected.
+        this.suggestionDraft = null;
+        this.lastSuggestionOutcome = null;
+        if (!this.history) this.closePanel();
+    }
+
+    finishOnlineInitialization(value) {
+        if (!this.awaitingOnlineConsent) return;
+        const draft = this.earlySuggestionDraft;
+        this.setOnline(value);
+        if (
+            this.suggestionProvider &&
+            draft !== null &&
+            draft === this.input.value &&
+            this.input.ownerDocument.activeElement === this.input &&
+            !this.history &&
+            !this.composing
+        ) {
+            this.handleInput();
+        }
     }
 
     handleInput() {
@@ -258,11 +291,38 @@ export class SearchAssist {
                 return;
             }
         }
+        if (!this.history) {
+            const draft = this.input.value;
+            const eligible = Boolean(draft.trim());
+            this.suggestionsDismissed = false;
+            this.suggestionDraft = this.suggestionProvider && eligible ? draft : null;
+            this.earlySuggestionDraft = this.awaitingOnlineConsent && eligible ? draft : null;
+        }
         this.refresh();
+    }
+
+    reopenSuggestions({ explicit = false } = {}) {
+        if (
+            !this.suggestionProvider ||
+            this.history ||
+            this.composing ||
+            !this.isVisible() ||
+            !this.panel.hidden ||
+            this.timer != null ||
+            this.controller ||
+            this.suggestionDraft !== this.input.value ||
+            (this.suggestionsDismissed && !explicit)
+        ) {
+            return false;
+        }
+        this.suggestionsDismissed = false;
+        this.refresh();
+        return true;
     }
 
     enterHistory(query, draft = this.input.value) {
         if (!this.isVisible()) return;
+        this.earlySuggestionDraft = null;
         this.historySession++;
         this.history = true;
         this.permissionDenied = false;
@@ -288,6 +348,7 @@ export class SearchAssist {
 
     cancelPending() {
         clearTimeout(this.timer);
+        this.timer = null;
         this.controller?.abort();
         this.controller = null;
         return ++this.revision;
@@ -348,6 +409,7 @@ export class SearchAssist {
 
     dismiss() {
         if (!this.panel) return;
+        this.earlySuggestionDraft = null;
         this.closePanel();
         if (!this.history) return;
         this.historySession++;
@@ -359,40 +421,61 @@ export class SearchAssist {
         this.setScope();
     }
 
+    markLoading() {
+        this.highlight(-1, { scroll: false });
+        this.panel.dataset.loading = 'true';
+        this.list.setAttribute('aria-busy', 'true');
+    }
+
+    renderTypedQuery(statusKey = '') {
+        this.rows = [{ kind: 'query', title: this.input.value.trim() }];
+        this.render(statusKey);
+    }
+
     refresh({ immediate = false } = {}) {
         if (!this.panel) return;
         if (!this.isVisible()) {
             this.closePanel();
             return;
         }
-        const query = this.input.value.trim();
         const history = this.history;
-        if (!history && (!this.online || !canSuggest(query))) {
-            this.closePanel();
-            return;
+        const query = history
+            ? this.input.value.trim()
+            : getOnlineSuggestionQuery(this.input.value);
+        if (!history) {
+            if (!this.suggestionProvider || !this.input.value.trim()) {
+                this.closePanel();
+                return;
+            }
+            if (!query) {
+                this.cancelPending();
+                this.highlight(-1, { scroll: false });
+                this.lastSuggestionOutcome = 'local-only';
+                this.renderTypedQuery();
+                return;
+            }
         }
         const kind = history ? 'history' : 'suggestion';
         const keepOpen =
             !this.panel.hidden &&
             this.panel.dataset.assistKind === kind &&
-            (this.rows.length > 0 || this.showAllow);
+            (!history || this.rows.length > 0 || this.showAllow);
 
         const scheduleLoad = (revision) => {
             if (immediate) {
                 void this.loadResults(query, history, revision);
                 return;
             }
-            this.timer = setTimeout(
-                () => void this.loadResults(query, history, revision),
-                INPUT_DELAY_MS
-            );
+            this.timer = setTimeout(() => {
+                this.timer = null;
+                void this.loadResults(query, history, revision);
+            }, INPUT_DELAY_MS);
         };
 
         if (keepOpen) {
             const revision = this.cancelPending();
-            this.highlight(-1, { scroll: false });
-            this.panel.dataset.loading = 'true';
-            this.list.setAttribute('aria-busy', 'true');
+            if (!history && this.rows[0]?.kind === 'query') this.renderTypedQuery();
+            this.markLoading();
             scheduleLoad(revision);
             return;
         }
@@ -400,6 +483,10 @@ export class SearchAssist {
         this.closePanel();
         const revision = this.revision;
         if (history) this.render('searchHistoryChecking');
+        else {
+            this.render('searchAssistLoading');
+            this.markLoading();
+        }
         scheduleLoad(revision);
     }
 
@@ -435,10 +522,9 @@ export class SearchAssist {
                     url: item.url
                 }));
             } else {
-                rows = (await this.search.suggest(query, controller.signal)).map((title) => ({
-                    kind: 'suggestion',
-                    title
-                }));
+                rows = (
+                    await this.search.suggest(query, controller.signal, this.suggestionProvider)
+                ).map((title) => ({ kind: 'suggestion', title }));
             }
         } catch (error) {
             if (revision !== this.revision) return;
@@ -447,19 +533,23 @@ export class SearchAssist {
                 this.rows = [];
                 this.render('searchHistoryUnavailable');
             } else {
-                this.closePanel();
+                this.lastSuggestionOutcome =
+                    error instanceof SearchSuggestionError ? error.code : 'unexpected-error';
+                this.renderTypedQuery('searchAssistUnavailable');
             }
             return;
+        } finally {
+            if (this.controller === controller) this.controller = null;
         }
         if (revision !== this.revision || !this.isVisible()) return;
         this.rows = rows;
         if (history) {
             const emptyKey = query ? 'searchHistoryEmpty' : 'searchHistoryPrompt';
             this.render(rows.length ? '' : emptyKey);
-        } else if (rows.length) {
-            this.render('');
         } else {
-            this.closePanel();
+            this.lastSuggestionOutcome = rows.length ? 'results' : 'empty';
+            if (rows.length) this.render('');
+            else this.renderTypedQuery();
         }
     }
 
@@ -513,7 +603,15 @@ export class SearchAssist {
             delete this.panel.dataset.loading;
             this.list.removeAttribute('aria-busy');
         }
-        this.title.textContent = t(this.history ? 'searchHistoryTitle' : 'searchSuggestionsSource');
+        this.title.textContent = t(
+            this.history
+                ? 'searchHistoryTitle'
+                : this.rows[0]?.kind === 'suggestion'
+                  ? this.suggestionProvider === 'google'
+                      ? 'searchSuggestionsSourceGoogle'
+                      : 'searchSuggestionsSource'
+                  : 'searchAssistSearchCurrent'
+        );
         this.shortcut.hidden = !this.history;
         this.status.hidden = !statusKey;
         this.status.textContent = statusKey ? t(statusKey) : '';
@@ -598,7 +696,10 @@ export class SearchAssist {
         const row = this.rows[index];
         if (!row) return;
         this.dismiss();
-        if (row.kind === 'suggestion') this.input.value = row.title;
+        if (row.kind !== 'history') {
+            this.suggestionDraft = null;
+            this.input.value = row.title;
+        }
         this.onSelect(row);
     }
 
@@ -613,8 +714,15 @@ export class SearchAssist {
         )
             return false;
 
-        if (key === 'Escape' && (this.history || !this.panel.hidden || this.online)) {
+        if (
+            key === 'Escape' &&
+            (this.history ||
+                !this.panel.hidden ||
+                this.suggestionProvider ||
+                this.awaitingOnlineConsent)
+        ) {
             const visible = this.history || !this.panel.hidden;
+            if (!this.history) this.suggestionsDismissed = true;
             this.dismiss();
             if (!visible) return false;
         } else if (
@@ -625,6 +733,8 @@ export class SearchAssist {
             const direction = key === 'ArrowDown' ? 1 : -1;
             const next = this.activeIndex + direction;
             this.highlight(next < -1 ? this.rows.length - 1 : next >= this.rows.length ? -1 : next);
+        } else if (key === 'ArrowDown' && this.reopenSuggestions({ explicit: true })) {
+            // An explicit request can reopen suggestions even after Escape.
         } else if (key === 'Enter' && this.activeIndex >= 0) {
             this.select(this.activeIndex);
         } else if (key === 'Enter' && this.history) {
@@ -632,7 +742,11 @@ export class SearchAssist {
         } else if (key === 'Enter' && this.search.historyAvailable && this.openHistoryCommand()) {
             // History commands are never passed to the web search handler.
         } else {
-            if (key === 'Enter') this.closePanel();
+            if (key === 'Enter') {
+                this.suggestionDraft = null;
+                this.earlySuggestionDraft = null;
+                this.closePanel();
+            }
             return false;
         }
 

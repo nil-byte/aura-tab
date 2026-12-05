@@ -14,6 +14,8 @@ describe('Backup of search suggestion consent', () => {
     it.each([
         [false, true],
         [true, false],
+        [true, 'google'],
+        ['google', true],
         [undefined, true]
     ])('keeps current consent %s when the backup says %s', async (current, imported) => {
         const manager = new BackupManager();

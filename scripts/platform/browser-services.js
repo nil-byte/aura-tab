@@ -28,6 +28,8 @@ import {
 } from './storage-model.js';
 import { assertSyncBudget } from './sync-budget.js';
 import { fetchWithTimeout } from '../shared/net.js';
+import { getOnlineSuggestionQuery, SearchSuggestionError } from './search-suggestions.js';
+import { getSearchSuggestionProvider } from './search-settings.js';
 import { IS_SAFARI, PLATFORM } from './target.js';
 
 // Safari stores settings as sharded documents behind a legacy-key facade.
@@ -684,19 +686,68 @@ function selectHistoryRows(items) {
         .slice(0, 6);
 }
 
-async function fetchSearchSuggestions(query, signal) {
-    if (!supportsOnlineSuggestions() || signal?.aborted) return [];
-    const text = String(query || '')
-        .trim()
-        .slice(0, 200);
-    if (!text) return [];
-    const url = new URL('https://duckduckgo.com/ac/');
+const DUCKDUCKGO_SUGGESTION_URLS = ['https://duckduckgo.com/ac/', 'https://ac.duckduckgo.com/ac/'];
+const SUGGESTION_TIMEOUT_MS = 2500;
+const DUCKDUCKGO_PRIMARY_PROBE_MS = 1750;
+const DUCKDUCKGO_ROUTE_RECOVERY_MS = 60_000;
+let preferDuckDuckGoAlternateUntil = 0;
+
+async function fetchSearchSuggestions(query, signal, configuredProvider = 'duckduckgo') {
+    if (signal?.aborted) throw new SearchSuggestionError('aborted');
+    if (!supportsOnlineSuggestions()) return [];
+    const text = getOnlineSuggestionQuery(query);
+    const provider = getSearchSuggestionProvider(configuredProvider);
+    if (!text || !provider) return [];
+    if (provider === 'google') {
+        return requestSearchSuggestions(
+            'https://suggestqueries.google.com/complete/search',
+            text,
+            provider,
+            signal,
+            SUGGESTION_TIMEOUT_MS
+        );
+    }
+
+    // Recover a failing connection without sending the query to a different provider.
+    const preferred = Date.now() < preferDuckDuckGoAlternateUntil ? 1 : 0;
+    try {
+        return await requestSearchSuggestions(
+            DUCKDUCKGO_SUGGESTION_URLS[preferred],
+            text,
+            provider,
+            signal,
+            preferred ? SUGGESTION_TIMEOUT_MS : DUCKDUCKGO_PRIMARY_PROBE_MS
+        );
+    } catch (error) {
+        if (signal?.aborted) throw new SearchSuggestionError('aborted');
+        if (!(error instanceof SearchSuggestionError) || !error.retryable) throw error;
+    }
+    const alternate = 1 - preferred;
+    const suggestions = await requestSearchSuggestions(
+        DUCKDUCKGO_SUGGESTION_URLS[alternate],
+        text,
+        provider,
+        signal,
+        alternate ? SUGGESTION_TIMEOUT_MS : DUCKDUCKGO_PRIMARY_PROBE_MS
+    );
+    preferDuckDuckGoAlternateUntil = alternate ? Date.now() + DUCKDUCKGO_ROUTE_RECOVERY_MS : 0;
+    return suggestions;
+}
+
+async function requestSearchSuggestions(endpoint, text, provider, signal, timeout) {
+    if (signal?.aborted) throw new SearchSuggestionError('aborted');
+    const url = new URL(endpoint);
     url.searchParams.set('q', text);
-    url.searchParams.set('type', 'list');
+    if (provider === 'google') {
+        url.searchParams.set('client', 'firefox');
+        url.searchParams.set('ie', 'UTF-8');
+    } else {
+        url.searchParams.set('type', 'list');
+    }
     const controller = new AbortController();
     const cancel = () => controller.abort();
     signal?.addEventListener('abort', cancel, { once: true });
-    const timer = setTimeout(cancel, 2500);
+    const timer = setTimeout(cancel, timeout);
     try {
         const response = await fetch(url, {
             signal: controller.signal,
@@ -705,12 +756,41 @@ async function fetchSearchSuggestions(query, signal) {
             redirect: 'error',
             cache: 'no-store'
         });
-        if (!response.ok) return [];
-        const data = await response.json();
-        if (!Array.isArray(data)) return [];
-        const candidates = Array.isArray(data[1]) ? data[1] : data.map((item) => item?.phrase);
+        if (controller.signal.aborted) throw controller.signal.reason;
+        if (!response.ok) {
+            throw new SearchSuggestionError(
+                'http-error',
+                [500, 502, 503, 504].includes(response.status)
+            );
+        }
+        if (response.status === 204) return [];
+        let data;
+        try {
+            data = await response.json();
+        } catch {
+            throw new SearchSuggestionError('invalid-response');
+        }
+        if (controller.signal.aborted) throw controller.signal.reason;
+        if (!Array.isArray(data)) throw new SearchSuggestionError('invalid-response');
+        let candidates;
+        if (provider === 'google' || typeof data[0] === 'string' || Array.isArray(data[1])) {
+            if (
+                typeof data[0] !== 'string' ||
+                data[0].normalize('NFC') !== text.normalize('NFC') ||
+                !Array.isArray(data[1])
+            ) {
+                throw new SearchSuggestionError('invalid-response');
+            }
+            candidates = data[1];
+        } else {
+            // The legacy object format has no query echo to compare.
+            candidates = data.map((item) => item?.phrase);
+            if (data.length && !candidates.some((item) => typeof item === 'string')) {
+                throw new SearchSuggestionError('invalid-response');
+            }
+        }
         const keyFor = (item) => item.normalize('NFC').toLowerCase();
-        const seen = new Set([keyFor(text)]);
+        const seen = new Set([keyFor(text.trimEnd())]);
         const suggestions = [];
         for (const candidate of candidates) {
             if (typeof candidate !== 'string') continue;
@@ -724,8 +804,14 @@ async function fetchSearchSuggestions(query, signal) {
             if (suggestions.length === 5) break;
         }
         return suggestions;
-    } catch {
-        return [];
+    } catch (error) {
+        if (controller.signal.aborted) {
+            throw signal?.aborted
+                ? new SearchSuggestionError('aborted')
+                : new SearchSuggestionError('timeout', true);
+        }
+        if (error instanceof SearchSuggestionError) throw error;
+        throw new SearchSuggestionError('network-error', true);
     } finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort', cancel);

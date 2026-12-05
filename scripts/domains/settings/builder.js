@@ -317,6 +317,10 @@ export class SettingsBuilder {
         }
 
         if (row.type === 'select') {
+            const descriptionId =
+                row.id && (row.descKey || row.desc) && !row.descHtml
+                    ? `${row.id}-description`
+                    : null;
             const optionList = Array.isArray(row.options) ? row.options : [];
             const options = optionList
                 .map((option) => {
@@ -351,7 +355,7 @@ export class SettingsBuilder {
 
             const control = `
                 <div class="mac-select">
-                    <select class="mac-select-input"${attr('id', row.id)}>${options}</select>
+                    <select class="mac-select-input"${row.disableUntilLoaded ? ' disabled' : ''}${attr('id', row.id)}${attr('aria-describedby', descriptionId)}>${options}</select>
                     <span class="mac-select-arrow" aria-hidden="true">
                         ${POPUP_CHEVRONS_SVG}
                     </span>
@@ -395,15 +399,17 @@ export class SettingsBuilder {
         const controlStyle = row.controlStyle ? ` style="${escapeHtml(row.controlStyle)}"` : '';
 
         const label = i18n(row.labelKey, row.label || '');
-        const isToggle = row.type === 'toggle' && row.id;
-        const titleTag = isToggle ? 'label' : 'span';
+        const hasNativeLabel =
+            row.id &&
+            (row.type === 'toggle' || (row.type === 'select' && row.presentation !== 'segmented'));
+        const titleTag = hasNativeLabel ? 'label' : 'span';
         const labelHtml = label
-            ? `<${titleTag} class="mac-settings-row-title"${isToggle ? attr('for', row.id) : ''}>${escapeHtml(label)}</${titleTag}>`
+            ? `<${titleTag} class="mac-settings-row-title"${hasNativeLabel ? attr('for', row.id) : ''}>${escapeHtml(label)}</${titleTag}>`
             : '';
 
         const descText = row.descKey || row.desc ? i18n(row.descKey, row.desc || '') : '';
         const descTextHtml = descText
-            ? `<span class="mac-settings-row-desc"${isToggle ? attr('id', `${row.id}-description`) : ''}>${escapeHtml(descText)}</span>`
+            ? `<span class="mac-settings-row-desc"${hasNativeLabel ? attr('id', `${row.id}-description`) : ''}>${escapeHtml(descText)}</span>`
             : '';
         const descHtml = typeof row.descHtml === 'string' ? row.descHtml : descTextHtml;
 

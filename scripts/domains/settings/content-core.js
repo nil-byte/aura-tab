@@ -19,7 +19,10 @@ import { normalizeLocaleForChangelog, loadChangelogData } from '../changelog/uti
 import { escapeHtml } from '../../shared/text.js';
 import { QUICKLINKS_BOUNDS, QUICKLINKS_SYNC_KEYS } from '../quicklinks/store.js';
 import { browserServices } from '../../platform/browser-services.js';
-import { ONLINE_SUGGESTIONS_KEY } from '../../platform/search-settings.js';
+import {
+    getSearchSuggestionProvider,
+    ONLINE_SUGGESTIONS_KEY
+} from '../../platform/search-settings.js';
 
 const ONLINE_BACKGROUND_SOURCES = ['unsplash', 'pixabay', 'pexels', 'bing'];
 const BACKGROUND_UI_DEFAULTS = createBackgroundSettingsDefaults();
@@ -150,15 +153,26 @@ export function registerGeneralContent(window) {
                         ...(browserServices.search.suggestionsAvailable
                             ? [
                                   {
-                                      type: 'toggle',
+                                      type: 'select',
                                       id: 'macSearchOnlineSuggestions',
                                       labelKey: 'settingsSearchSuggestions',
                                       descKey: 'settingsSearchSuggestionsDesc',
                                       storageArea: 'local',
                                       storageKey: ONLINE_SUGGESTIONS_KEY,
                                       disableUntilLoaded: true,
-                                      defaultValue: false,
-                                      toInput: (value) => value === true
+                                      defaultValue: 'off',
+                                      options: [
+                                          {
+                                              value: 'off',
+                                              labelKey: 'settingsSearchSuggestionsOff'
+                                          },
+                                          { value: 'duckduckgo', label: 'DuckDuckGo' },
+                                          { value: 'google', label: 'Google' }
+                                      ],
+                                      toInput: (value) =>
+                                          getSearchSuggestionProvider(value) ?? 'off',
+                                      fromInput: (value) =>
+                                          value === 'google' ? 'google' : value === 'duckduckgo'
                                   }
                               ]
                             : []),

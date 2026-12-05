@@ -11,7 +11,7 @@ import { triggerStorageChange } from './setup.js';
 const template = new DOMParser().parseFromString(readFileSync('newtab.html', 'utf8'), 'text/html');
 let instance;
 
-function mount({ history = true, allowed = true, online = false } = {}) {
+function mount({ history = true, allowed = true, online = false, onlineRead } = {}) {
     document.body.replaceChildren(
         template.querySelector('.layout-container').cloneNode(true),
         template.querySelector('#engineSwitcherOverlay').cloneNode(true)
@@ -35,7 +35,7 @@ function mount({ history = true, allowed = true, online = false } = {}) {
         ...browserServices,
         storage: {
             ...browserServices.storage,
-            local: { get: vi.fn(async () => ({ searchOnlineSuggestionsEnabled: online })) }
+            local: { get: vi.fn(onlineRead ?? (async () => ({ [ONLINE_SUGGESTIONS_KEY]: online }))) }
         },
         search: {
             execute,
@@ -165,6 +165,33 @@ describe('New-tab search assistance', () => {
         ui.press('Enter');
         expect(ui.execute).toHaveBeenCalledWith(expect.objectContaining({ query: '@history' }));
         expect(ui.requestHistoryAccess).not.toHaveBeenCalled();
+    });
+
+    it('replays only the latest early edit once saved consent becomes available', async () => {
+        let finishConsentRead;
+        const onlineRead = () => new Promise((resolve) => { finishConsentRead = resolve; });
+        const ui = mount({ onlineRead });
+        ui.type('first');
+        ui.type('first draft ');
+        expect(ui.suggest).not.toHaveBeenCalled();
+        finishConsentRead({ [ONLINE_SUGGESTIONS_KEY]: true });
+        await vi.waitFor(() => expect(ui.rows()).toHaveLength(1));
+        expect(ui.suggest).toHaveBeenCalledExactlyOnceWith('first draft ', expect.any(AbortSignal), 'duckduckgo');
+    });
+
+    it('does not replay startup input after a newer opt-out', async () => {
+        let finishConsentRead;
+        const onlineRead = () => new Promise((resolve) => { finishConsentRead = resolve; });
+        const ui = mount({ onlineRead });
+        ui.type('early draft');
+        triggerStorageChange({
+            [ONLINE_SUGGESTIONS_KEY]: { oldValue: true, newValue: false }
+        }, 'local');
+        finishConsentRead({ [ONLINE_SUGGESTIONS_KEY]: true });
+        await Promise.resolve();
+        ui.type('next draft');
+        await new Promise((resolve) => setTimeout(resolve, 220));
+        expect(ui.suggest).not.toHaveBeenCalled();
     });
 
     it('uses the chosen search engine for a selected online suggestion and never queries online from history mode', async () => {
@@ -530,7 +557,7 @@ describe('Search assistance boundaries', () => {
 
         ui.type('3.14');
         await vi.waitFor(() =>
-            expect(ui.suggest).toHaveBeenCalledWith('3.14', expect.any(AbortSignal))
+            expect(ui.suggest).toHaveBeenCalledWith('3.14', expect.any(AbortSignal), 'duckduckgo')
         );
     });
 

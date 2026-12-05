@@ -93,6 +93,7 @@ class Search extends DisposableComponent {
             input: this.searchInput,
             events: this._events,
             search: this.services.search,
+            awaitingOnlineConsent: this.services.search.suggestionsAvailable === true,
             onSelect: (row) => {
                 if (row.kind === 'history') {
                     this.services.openUrl(row.url, { newTab: this.openInNewTab });
@@ -125,14 +126,15 @@ class Search extends DisposableComponent {
         }
         if (this.assist.panel && this.services.search.suggestionsAvailable) {
             const revision = (this._assistPreferenceVersion ??= 0);
-            void this.services.storage.local
-                .get({ [ONLINE_SUGGESTIONS_KEY]: false })
-                .then((settings) => {
-                    if (!this.isDestroyed && revision === this._assistPreferenceVersion) {
-                        this.assist.setOnline(settings?.[ONLINE_SUGGESTIONS_KEY]);
-                    }
-                })
-                .catch(() => {});
+            const finishOnlineInitialization = (value) => {
+                if (!this.isDestroyed && revision === this._assistPreferenceVersion) {
+                    this.assist.finishOnlineInitialization(value);
+                }
+            };
+            void this.services.storage.local.get({ [ONLINE_SUGGESTIONS_KEY]: false }).then(
+                (settings) => finishOnlineInitialization(settings?.[ONLINE_SUGGESTIONS_KEY]),
+                () => finishOnlineInitialization(false)
+            );
         }
 
         // Listen for language changes to re-render engine buttons
