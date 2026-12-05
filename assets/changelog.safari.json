@@ -1,4 +1,19 @@
 {
+  "4.0.1": {
+    "en": [
+      "Choose Google or DuckDuckGo for optional online suggestions without changing your search engine.",
+      "Search shows when suggestions are loading or unavailable, and you can still search for what you typed."
+    ],
+    "zh_CN": [
+      "在线联想可选用 Google 或 DuckDuckGo，不影响你当前使用的搜索引擎。",
+      "搜索会提示联想正在加载或暂不可用，仍可直接搜索已输入的内容。"
+    ],
+    "zh_TW": [
+      "線上建議可選用 Google 或 DuckDuckGo，不影響目前使用的搜尋引擎。",
+      "搜尋會提示建議載入中或暫時無法使用，仍可直接搜尋已輸入的內容。"
+    ],
+    "moreUrl": ""
+  },
   "4.0": {
     "en": [
       "Search shows clearer engine choices and optional online suggestions as you type.",

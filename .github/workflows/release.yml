@@ -43,6 +43,15 @@ jobs:
         chmod +x package_extension.sh
         ./package_extension.sh
 
+    - name: Prepare release notes
+      run: |
+        node --input-type=commonjs -e '
+          const { readFileSync, writeFileSync } = require("node:fs");
+          const notes = JSON.parse(readFileSync("assets/changelog.json", "utf8"))[process.env.VERSION]?.en;
+          if (!notes?.length) throw new Error("Missing release notes for " + process.env.VERSION);
+          writeFileSync(process.env.RUNNER_TEMP + "/release-notes.md", notes.map(note => "- " + note).join("\n") + "\n");
+        '
+
     - name: Create Release
       id: create_release
       uses: softprops/action-gh-release@v1
@@ -50,7 +59,7 @@ jobs:
         name: Release v${{ env.VERSION }}
         draft: false
         prerelease: false
-        generate_release_notes: true
+        body_path: ${{ runner.temp }}/release-notes.md
         files: |
           aura-tab-v${{ env.VERSION }}.zip
       env:
