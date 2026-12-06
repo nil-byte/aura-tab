@@ -345,7 +345,8 @@ export class MacWindowBase extends DisposableComponent {
 
         this._onAfterOpen();
 
-        requestAnimationFrame(() => {
+        this._timers.requestAnimationFrame('window-open-focus', () => {
+            if (!this._isOpen) return;
             const closeBtn = this._window?.querySelector(this._getCloseButtonSelector());
             if (closeBtn instanceof HTMLElement) {
                 closeBtn.focus();
@@ -386,6 +387,7 @@ export class MacWindowBase extends DisposableComponent {
 
         this._isOpen = false;
 
+        this._timers.cancelAnimationFrame('window-open-focus');
         this._detachFocusTrap();
 
         const prev = this._previousActiveElement;

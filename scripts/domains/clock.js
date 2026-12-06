@@ -8,6 +8,21 @@ const DEFAULTS = {
 };
 
 let clockState = null;
+const dateFormatters = new Map();
+
+function getDateFormatter(locale) {
+    let formatter = dateFormatters.get(locale);
+    if (!formatter) {
+        formatter = new Intl.DateTimeFormat(locale, {
+            timeZone: 'UTC',
+            weekday: 'long',
+            month: 'long',
+            day: '2-digit'
+        });
+        dateFormatters.set(locale, formatter);
+    }
+    return formatter;
+}
 
 function formatTime(now) {
     const is24Hour = clockState.settings.clockFormat === '24';
@@ -20,20 +35,28 @@ function formatTime(now) {
     return showSeconds ? `${hours}:${minutes}:${seconds}` : `${hours}:${minutes}`;
 }
 
-function formatDate(now) {
-    const locale = clockState.settings.dateFormat === 'zh' ? 'zh-CN' : 'en-US';
-    return new Intl.DateTimeFormat(locale, {
-        weekday: 'long',
-        month: 'long',
-        day: '2-digit'
-    }).format(now);
-}
-
 function updateClock() {
     if (!clockState) return;
     const now = new Date();
-    clockState.clockElement.textContent = formatTime(now);
-    clockState.dateElement.textContent = formatDate(now);
+    const timeText = formatTime(now);
+    if (timeText !== clockState.lastTimeText) {
+        clockState.lastTimeText = timeText;
+        clockState.clockElement.textContent = timeText;
+    }
+
+    const locale = clockState.settings.dateFormat === 'zh' ? 'zh-CN' : 'en-US';
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const day = now.getDate();
+    const dateKey = `${locale}|${year}-${month}-${day}`;
+    if (dateKey !== clockState.lastDateKey) {
+        // The local calendar fields follow the system time zone. Format those
+        // fields in UTC so the cached formatter never captures that time zone.
+        const calendarDate = new Date(0);
+        calendarDate.setUTCFullYear(year, month, day);
+        clockState.lastDateKey = dateKey;
+        clockState.dateElement.textContent = getDateFormatter(locale).format(calendarDate);
+    }
 }
 
 function syncToggles() {
@@ -123,7 +146,9 @@ export async function initClock() {
         clockElement,
         dateElement,
         settings,
-        tickTimer: null
+        tickTimer: null,
+        lastTimeText: '',
+        lastDateKey: ''
     };
 
     updateClock();

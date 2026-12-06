@@ -78,7 +78,7 @@ export function registerGeneralContent(window) {
                             },
                             write: async (value) => {
                                 const { setLanguage } = await import('../../platform/i18n.js');
-                                await setLanguage(value);
+                                if (!(await setLanguage(value))) return;
                                 const { toast } = await import('../../shared/toast.js');
                                 toast(t('langChanged'));
                             }

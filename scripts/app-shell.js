@@ -91,16 +91,18 @@ export class AppShell {
         initLayout({ backgroundSystem });
         initClock();
         initSearch(browserServices);
+        this.#bindSettingsButton();
 
         this.#schedule(() => {
-            this.#bindSettingsButton();
-
-            void (async () => {
-                await initQuickLinks();
-                void libraryStore.init().catch(() => {});
-            })().catch((error) => {
-                console.error('[Aura Tab] quicklinks init failed:', error);
-            });
+            void Promise.resolve()
+                .then(() => initQuickLinks())
+                .catch((error) => {
+                    console.error('[Aura Tab] quicklinks init failed:', error);
+                });
+        });
+        // Resuming wallpaper downloads does not depend on the quicklinks sync store.
+        afterFirstPaint(() => {
+            void libraryStore.init().catch(() => {});
         });
     }
 
@@ -141,7 +143,7 @@ export class AppShell {
 
     #schedule(fn) {
         if (typeof requestIdleCallback === 'function') {
-            requestIdleCallback(fn, { timeout: 1200 });
+            requestIdleCallback(fn, { timeout: 300 });
             return;
         }
 

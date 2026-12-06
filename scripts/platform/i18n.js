@@ -3,8 +3,12 @@ import { browserServices } from './browser-services.js';
 import { SYNC_SETTINGS_DEFAULTS, getSyncSettings } from './settings-contract.js';
 
 let cachedLocale = null;
+let languageRevision = 0;
+let languageWrite = Promise.resolve();
 const DICTS = {};
+const inFlightDictLoads = new Map();
 
+const LOCALE_HINT_KEY = 'aura:localeHint:v1';
 const SUPPORTED_LOCALES = ['auto', 'zh-CN', 'zh-TW', 'en'];
 
 const LOCALE_FILE_MAP = {
@@ -12,6 +16,22 @@ const LOCALE_FILE_MAP = {
     'zh-TW': 'zh_TW.json',
     en: 'en.json'
 };
+
+function readLocaleHint() {
+    try {
+        const value = globalThis.localStorage?.getItem?.(LOCALE_HINT_KEY);
+        return value && Object.hasOwn(LOCALE_FILE_MAP, value) ? value : '';
+    } catch {
+        return '';
+    }
+}
+
+function writeLocaleHint(locale) {
+    if (!locale || !Object.hasOwn(LOCALE_FILE_MAP, locale)) return;
+    try {
+        globalThis.localStorage?.setItem?.(LOCALE_HINT_KEY, locale);
+    } catch {}
+}
 
 function normalizeLocale(locale) {
     const value = String(locale || '').toLowerCase();
@@ -113,21 +133,23 @@ export function initHtmlI18n(root = document) {
  */
 export async function setLanguage(locale, persist = true) {
     const validLocale = SUPPORTED_LOCALES.includes(locale) ? locale : 'auto';
-    cachedLocale = validLocale;
+    const revision = ++languageRevision;
+    const resolvedLocale = validLocale === 'auto' ? getSystemLocale() : validLocale;
+    const dictionary = _loadLocaleDict(resolvedLocale);
 
-    const resolvedLocale = getLocale();
-    if (!DICTS[resolvedLocale]) {
-        await _loadLocaleDict(resolvedLocale);
-    }
-
+    // Slow dictionary loads must not reorder persistence or republish an older choice.
     if (persist) {
-        try {
-            await browserServices.storage.sync.set({ interfaceLanguage: validLocale });
-        } catch (error) {
-            console.error('[i18n] Failed to save language setting:', error);
-        }
+        languageWrite = languageWrite
+            .then(() => browserServices.storage.sync.set({ interfaceLanguage: validLocale }))
+            .catch((error) => {
+                console.error('[i18n] Failed to save language setting:', error);
+            });
     }
+    await Promise.all([dictionary, persist ? languageWrite : null]);
+    if (revision !== languageRevision) return false;
 
+    cachedLocale = validLocale;
+    writeLocaleHint(resolvedLocale);
     initHtmlI18n();
 
     window.dispatchEvent(
@@ -135,29 +157,44 @@ export async function setLanguage(locale, persist = true) {
             detail: { locale: getLocale(), setting: validLocale }
         })
     );
+    return true;
 }
 
 async function _loadLocaleDict(locale) {
     const filename = LOCALE_FILE_MAP[locale];
     if (!filename) return;
-
-    try {
-        const url =
-            browserServices.runtime.getUrl(`scripts/platform/locales/${filename}`) ||
-            new URL(`./locales/${filename}`, import.meta.url).href;
-        const response = await fetch(url);
-        if (response.ok) {
-            DICTS[locale] = await response.json();
-        } else {
-            console.warn(`[i18n] Failed to load locale ${locale}: HTTP ${response.status}`);
-        }
-    } catch (error) {
-        console.error(`[i18n] Failed to load locale ${locale}:`, error);
+    if (DICTS[locale]) return;
+    if (inFlightDictLoads.has(locale)) {
+        return inFlightDictLoads.get(locale);
     }
+
+    const loadTask = (async () => {
+        try {
+            const url =
+                browserServices.runtime.getUrl(`scripts/platform/locales/${filename}`) ||
+                new URL(`./locales/${filename}`, import.meta.url).href;
+            const response = await fetch(url);
+            if (response.ok) {
+                DICTS[locale] = await response.json();
+            } else {
+                console.warn(`[i18n] Failed to load locale ${locale}: HTTP ${response.status}`);
+            }
+        } catch (error) {
+            console.error(`[i18n] Failed to load locale ${locale}:`, error);
+        } finally {
+            inFlightDictLoads.delete(locale);
+        }
+    })();
+
+    inFlightDictLoads.set(locale, loadTask);
+    return loadTask;
 }
 
-// Must run at app startup: hydrates cachedLocale and preloads en + current dictionary
+// Must run at app startup: speculatively loads cached/system locale in parallel with sync settings
 export async function initLanguage() {
+    const hintLocale = readLocaleHint() || getSystemLocale();
+    const hintLoad = _loadLocaleDict(hintLocale);
+
     try {
         const { interfaceLanguage = SYNC_SETTINGS_DEFAULTS.interfaceLanguage } =
             await getSyncSettings({ interfaceLanguage: undefined });
@@ -168,9 +205,11 @@ export async function initLanguage() {
     }
 
     const resolvedLocale = getLocale();
-    const loads = [_loadLocaleDict('en')];
-    if (resolvedLocale !== 'en') {
-        loads.push(_loadLocaleDict(resolvedLocale));
+    writeLocaleHint(resolvedLocale);
+
+    await (resolvedLocale === hintLocale ? hintLoad : _loadLocaleDict(resolvedLocale));
+
+    if (resolvedLocale !== 'en' && !DICTS.en) {
+        void _loadLocaleDict('en');
     }
-    await Promise.all(loads);
 }

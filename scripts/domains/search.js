@@ -21,13 +21,15 @@ class Search extends DisposableComponent {
         this.overlay = document.getElementById('engineSwitcherOverlay');
         this.switcher = document.getElementById('engineSwitcher');
         this.engineButtonsContainer = document.getElementById('engineSwitcherButtons');
-        this.engineBtns = [];
+        this._engineBtns = [];
+        this._engineButtonsRendered = false;
 
         this.currentEngine = 'default';
         this.openInNewTab = false;
         this.selectedIndex = 0;
         this.isOpen = false;
-        this._preferenceVersion = 0;
+        this._enginePreferenceVersion = 0;
+        this._tabPreferenceVersion = 0;
         this._assistSheetOpen = false;
         this._assistSheetHeight = 0;
         this._switcherAttached = false;
@@ -73,6 +75,17 @@ class Search extends DisposableComponent {
         };
     }
 
+    get engineBtns() {
+        if (!this._engineButtonsRendered && this.engineButtonsContainer && !this.isDestroyed) {
+            this.renderEngineButtons();
+        }
+        return this._engineBtns;
+    }
+
+    set engineBtns(value) {
+        this._engineBtns = Array.isArray(value) ? value : [];
+    }
+
     /**
      * Get localized label for a search engine
      */
@@ -86,7 +99,7 @@ class Search extends DisposableComponent {
     init() {
         if (this.isDestroyed || this.isInitialized) return;
 
-        this.renderEngineButtons();
+        this._updateEngineTriggerUi();
         this.loadSavedPreferences();
         this.assist = new SearchAssist({
             container: this.searchContainer,
@@ -106,11 +119,15 @@ class Search extends DisposableComponent {
         this._bindEvents();
         this._initStorageListener();
         this._applyInitialBackdropTone();
-        this._events.add(window, 'background:applied', (e) =>
-            this._applyBackdropTone(e?.detail?.color)
-        );
+        this._events.add(window, 'background:applied', (e) => {
+            this._backdropZones = e?.detail?.zones || null;
+            this._applyBackdropTone(e?.detail?.zones?.center || e?.detail?.color);
+        });
         this._events.add(window, 'background:filters-changed', (e) =>
-            this._applyBackdropTone(this._backdropColor, e.detail?.overlay)
+            this._applyBackdropTone(
+                this._backdropZones?.center || this._backdropColor,
+                e.detail?.overlay
+            )
         );
         if (this.assist.panel && this.services.search.historyAvailable) {
             this._addDisposable(
@@ -137,8 +154,14 @@ class Search extends DisposableComponent {
             );
         }
 
-        // Listen for language changes to re-render engine buttons
-        this._events.add(window, 'languageChanged', () => this.renderEngineButtons());
+        // Listen for language changes to re-render engine buttons only if already rendered
+        this._events.add(window, 'languageChanged', () => {
+            if (this._engineButtonsRendered) {
+                this.renderEngineButtons();
+            } else {
+                this._updateEngineTriggerUi();
+            }
+        });
 
         this._markInitialized();
     }
@@ -146,8 +169,9 @@ class Search extends DisposableComponent {
     renderEngineButtons() {
         if (!this.engineButtonsContainer) return;
 
-        this.engineButtonsContainer.replaceChildren();
-        this.engineBtns = Object.entries(this.searchEngines).map(([key, engine]) => {
+        this._engineButtonsRendered = true;
+        const fragment = document.createDocumentFragment();
+        const btns = Object.entries(this.searchEngines).map(([key, engine]) => {
             const btn = document.createElement('button');
             btn.className = 'engine-btn';
             btn.dataset.engine = key;
@@ -168,11 +192,14 @@ class Search extends DisposableComponent {
             indicator.setAttribute('aria-hidden', 'true');
 
             btn.append(iconWrap, label, indicator);
-            this.engineButtonsContainer.appendChild(btn);
+            fragment.appendChild(btn);
             return btn;
         });
 
-        this.engineBtns.forEach((btn, index) => {
+        this.engineButtonsContainer.replaceChildren(fragment);
+        this._engineBtns = btns;
+
+        this._engineBtns.forEach((btn, index) => {
             const on = btn.dataset.engine === this.currentEngine;
             btn.classList.toggle('selected', on);
             if (on) this.selectedIndex = index;
@@ -183,9 +210,10 @@ class Search extends DisposableComponent {
 
     _applyInitialBackdropTone() {
         try {
-            const color = getComputedStyle(document.documentElement)
-                .getPropertyValue('--ct-wallpaper-color')
-                .trim();
+            const styles = getComputedStyle(document.documentElement);
+            const color =
+                styles.getPropertyValue('--ct-wallpaper-color-center').trim() ||
+                styles.getPropertyValue('--ct-wallpaper-color').trim();
             if (color) this._applyBackdropTone(color);
         } catch {}
     }
@@ -443,14 +471,14 @@ class Search extends DisposableComponent {
             if (areaName !== 'sync') return;
 
             if (changes.searchOpenInNewTab) {
-                this._preferenceVersion++;
+                this._tabPreferenceVersion++;
                 this.setOpenInNewTab(Boolean(changes.searchOpenInNewTab.newValue));
             }
 
             if (changes.preferredSearchEngine) {
                 const engine = changes.preferredSearchEngine.newValue;
                 if (typeof engine === 'string') {
-                    this._preferenceVersion++;
+                    this._enginePreferenceVersion++;
                     this.setSearchEngine(engine);
                 }
             }
@@ -458,21 +486,18 @@ class Search extends DisposableComponent {
     }
 
     async loadSavedPreferences() {
-        const preferenceVersion = this._preferenceVersion;
+        const engineVersion = this._enginePreferenceVersion;
+        const tabVersion = this._tabPreferenceVersion;
         try {
             const settings = await getSyncSettings({
                 preferredSearchEngine: SYNC_SETTINGS_DEFAULTS.preferredSearchEngine,
                 searchOpenInNewTab: SYNC_SETTINGS_DEFAULTS.searchOpenInNewTab
             });
-            if (this.isDestroyed || preferenceVersion !== this._preferenceVersion) return;
-
-            this.openInNewTab = settings.searchOpenInNewTab;
-
-            const engines = Array.from(this.engineBtns).map((btn) => btn.dataset.engine);
-            const savedIndex = engines.indexOf(settings.preferredSearchEngine);
-
-            if (savedIndex !== -1) {
-                this.selectedIndex = savedIndex;
+            if (this.isDestroyed) return;
+            if (tabVersion === this._tabPreferenceVersion) {
+                this.setOpenInNewTab(settings.searchOpenInNewTab);
+            }
+            if (engineVersion === this._enginePreferenceVersion) {
                 this.setSearchEngine(settings.preferredSearchEngine);
             }
         } catch {
@@ -488,8 +513,13 @@ class Search extends DisposableComponent {
         if (!Object.hasOwn(this.searchEngines, engine)) return;
         if (engine !== this.currentEngine) this.assist?.dismiss();
         this.currentEngine = engine;
+        const engineKeys = Object.keys(this.searchEngines);
+        const keyIndex = engineKeys.indexOf(engine);
+        if (keyIndex !== -1) {
+            this.selectedIndex = keyIndex;
+        }
 
-        this.engineBtns.forEach((btn, index) => {
+        this._engineBtns.forEach((btn, index) => {
             if (btn.dataset.engine === engine) {
                 btn.classList.add('selected');
                 this.selectedIndex = index;
@@ -504,6 +534,9 @@ class Search extends DisposableComponent {
     openSwitcher() {
         if (this.isOpen || this.isDestroyed) return;
         this.assist?.dismiss();
+        if (!this._engineButtonsRendered) {
+            this.renderEngineButtons();
+        }
 
         this._keepLiftOnSwitcher = Boolean(this.searchContainer?.classList.contains('focused'));
         this.isOpen = true;
@@ -569,7 +602,7 @@ class Search extends DisposableComponent {
         const engine = this.engineBtns[index].dataset.engine;
         try {
             await this.services.storage.sync.set({ preferredSearchEngine: engine });
-            this._preferenceVersion++;
+            this._enginePreferenceVersion++;
             this.setSearchEngine(engine);
             return true;
         } catch (error) {
@@ -738,7 +771,8 @@ class Search extends DisposableComponent {
         this.overlay = null;
         this.switcher = null;
         this.engineButtonsContainer = null;
-        this.engineBtns = [];
+        this._engineBtns = [];
+        this._engineButtonsRendered = false;
 
         super.destroy();
     }

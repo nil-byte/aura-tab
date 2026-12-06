@@ -35,6 +35,8 @@ export class ModalLayerManager {
         const el = target instanceof Element ? target : null;
         if (!el) return false;
         if (el.closest('.toast-container, .toast')) return true;
+        // The sortable Dock uses list items with delegated click activation.
+        if (el.closest('#quicklinksList .quicklink-item')) return true;
         return Boolean(
             el.closest(
                 'a[href], button, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="option"], [role="link"], [contenteditable="true"], [tabindex]:not([tabindex="-1"])'

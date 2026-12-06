@@ -73,6 +73,8 @@ export class WindowDragController {
         this._prevBodyUserSelect = '';
         this._prevWindowCursor = '';
         this._windowFallbackBound = false;
+        this._dragRafId = 0;
+        this._hasPendingDragFrame = false;
 
         this._boundPointerDown = this._handlePointerDown.bind(this);
         this._boundPointerMove = this._handlePointerMove.bind(this);
@@ -179,7 +181,25 @@ export class WindowDragController {
 
         this._x = this._baseX + dx;
         this._y = this._baseY + dy;
-        setDragVars(this._window, this._x, this._y);
+
+        if (typeof requestAnimationFrame !== 'function') {
+            setDragVars(this._window, this._x, this._y);
+            return;
+        }
+
+        if (!this._dragRafId) {
+            setDragVars(this._window, this._x, this._y);
+            this._hasPendingDragFrame = false;
+            this._dragRafId = requestAnimationFrame(() => {
+                this._dragRafId = 0;
+                if (!this._destroyed && this._window && this._hasPendingDragFrame) {
+                    this._hasPendingDragFrame = false;
+                    setDragVars(this._window, this._x, this._y);
+                }
+            });
+        } else {
+            this._hasPendingDragFrame = true;
+        }
     }
 
     _handlePointerEnd(event) {
@@ -197,6 +217,11 @@ export class WindowDragController {
         this._pointerId = null;
         this._detachWindowFallback();
 
+        if (this._dragRafId && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._dragRafId);
+            this._dragRafId = 0;
+        }
+
         if (
             releasedPointerId !== null &&
             typeof this._handle?.releasePointerCapture === 'function'
@@ -208,7 +233,14 @@ export class WindowDragController {
             }
         }
 
-        if (!this._isDragging || !this._window || this._destroyed) return;
+        if (!this._isDragging || !this._window || this._destroyed) {
+            this._hasPendingDragFrame = false;
+            return;
+        }
+        if (this._hasPendingDragFrame) {
+            this._hasPendingDragFrame = false;
+            setDragVars(this._window, this._x, this._y);
+        }
         this._cleanupDragState();
         this._onDragEnd?.();
         if (this._clampToViewport) {
@@ -276,6 +308,11 @@ export class WindowDragController {
     destroy() {
         if (this._destroyed) return;
         this._destroyed = true;
+        if (this._dragRafId && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._dragRafId);
+            this._dragRafId = 0;
+        }
+        this._hasPendingDragFrame = false;
         if (this._isDragging) this._cleanupDragState();
         this._detachWindowFallback();
 
@@ -400,11 +437,18 @@ export class WindowResizeController {
 
     _handlePointerUp(e) {
         if (!this._isResizing) return;
-        this._isResizing = false;
+        if (
+            this._pointerId !== null &&
+            typeof e?.pointerId === 'number' &&
+            e.pointerId !== this._pointerId
+        )
+            return;
         if (this._rafId) {
             cancelAnimationFrame(this._rafId);
             this._rafId = 0;
+            if (!this._destroyed && e?.type === 'pointerup') this._applyResize();
         }
+        this._isResizing = false;
         if (this._window) this._window.classList.remove(this._resizingClass);
         document.body.style.cursor = '';
         document.body.style.userSelect = '';

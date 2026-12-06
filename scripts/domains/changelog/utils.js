@@ -11,18 +11,27 @@ export function normalizeLocaleForChangelog(code) {
 }
 
 let changelogCache = null;
+let inFlightLoad = null;
 
 export async function loadChangelogData() {
     if (changelogCache) return changelogCache;
-    try {
-        const url = browserServices.runtime.getUrl('assets/changelog.json');
-        const r = await fetch(url);
-        if (!r.ok) return {};
-        changelogCache = await r.json();
-        return changelogCache;
-    } catch {
-        return {};
+    if (!inFlightLoad) {
+        inFlightLoad = Promise.resolve()
+            .then(async () => {
+                const url = browserServices.runtime.getUrl('assets/changelog.json');
+                const response = await fetch(url);
+                if (!response.ok) return {};
+                const data = await response.json();
+                if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+                changelogCache = data;
+                return data;
+            })
+            .catch(() => ({}))
+            .finally(() => {
+                inFlightLoad = null;
+            });
     }
+    return inFlightLoad;
 }
 
 export function pickChangelogItems(data, version, locale) {

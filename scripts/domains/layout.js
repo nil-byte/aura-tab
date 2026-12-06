@@ -11,6 +11,15 @@ import {
     resolveShortcutSettings
 } from '../platform/shortcut-manager.js';
 
+const VISIBILITY_KEYS = [
+    'showSearchBtn',
+    'showSettingsBtn',
+    'launchpadShowNames',
+    SHORTCUT_SETTING_KEYS.focusSearch,
+    SHORTCUT_SETTING_KEYS.openLaunchpad,
+    'backgroundSettings'
+];
+
 export class LayoutManager extends DisposableComponent {
     constructor({ backgroundSystem } = {}) {
         super();
@@ -40,6 +49,7 @@ export class LayoutManager extends DisposableComponent {
         this._isDownloading = false;
         this._isFavoriting = false;
         this._photoInfoUpdateGeneration = 0;
+        this._searchInteractionRevision = 0;
         this._storageChangeHandler = null;
         this._shortcuts = resolveShortcutSettings({
             [SHORTCUT_SETTING_KEYS.focusSearch]:
@@ -80,15 +90,8 @@ export class LayoutManager extends DisposableComponent {
             void this._updatePhotoInfo(event.detail?.background);
         });
 
-        try {
-            const settings = await getSyncSettings({ searchActive: undefined });
-            if (settings.searchActive) {
-                this.toggleSearch(true, false, { focus: false });
-            }
-        } catch {}
-
-        await this.initAllVisibilitySettings();
-
+        // A sync notification received while storage is loading is newer than the startup snapshot.
+        let pendingVisibility = {};
         this._storageChangeHandler = (changes, areaName) => {
             if (areaName === 'local' && changes.libraryItems) {
                 const currentBg = this.backgroundSystem?.getCurrentBackground?.();
@@ -99,6 +102,16 @@ export class LayoutManager extends DisposableComponent {
             }
 
             if (areaName !== 'sync') return;
+
+            if (pendingVisibility) {
+                for (const key of VISIBILITY_KEYS) {
+                    if (changes[key]) {
+                        pendingVisibility[key] =
+                            changes[key].newValue ?? SYNC_SETTINGS_DEFAULTS[key];
+                    }
+                }
+                return;
+            }
 
             if (changes.showSearchBtn && this.cornerBottomRight) {
                 const alwaysVisible = changes.showSearchBtn.newValue;
@@ -138,6 +151,17 @@ export class LayoutManager extends DisposableComponent {
             this._storageChangeHandler = null;
         });
 
+        const searchRevision = this._searchInteractionRevision;
+        const defaults = Object.fromEntries(
+            ['searchActive', ...VISIBILITY_KEYS].map((key) => [key, undefined])
+        );
+        const settings = await getSyncSettings(defaults).catch(() => SYNC_SETTINGS_DEFAULTS);
+        if (this.isDestroyed) return;
+        if (settings.searchActive && searchRevision === this._searchInteractionRevision) {
+            this.toggleSearch(true, false, { focus: false });
+        }
+        this._applyInitialVisibility({ ...settings, ...pendingVisibility });
+        pendingVisibility = null;
         this._markInitialized();
     }
 
@@ -199,16 +223,7 @@ export class LayoutManager extends DisposableComponent {
         }
     }
 
-    async initAllVisibilitySettings() {
-        const settings = await getSyncSettings({
-            showSearchBtn: undefined,
-            showSettingsBtn: undefined,
-            launchpadShowNames: undefined,
-            [SHORTCUT_SETTING_KEYS.focusSearch]: undefined,
-            [SHORTCUT_SETTING_KEYS.openLaunchpad]: undefined,
-            backgroundSettings: undefined
-        });
-
+    _applyInitialVisibility(settings) {
         const bgSettings = settings.backgroundSettings || {};
 
         if (this.cornerBottomRight) {
@@ -520,9 +535,13 @@ export class LayoutManager extends DisposableComponent {
         }
 
         if (save) {
+            const revision = ++this._searchInteractionRevision;
             browserServices.storage.sync.set({ searchActive: nextState }).catch((error) => {
                 console.error('[LayoutManager] Failed to save search state:', error);
-                if (this.isSearchActive === nextState) {
+                if (
+                    revision === this._searchInteractionRevision &&
+                    this.isSearchActive === nextState
+                ) {
                     this.toggleSearch(previousState, false);
                 }
             });
