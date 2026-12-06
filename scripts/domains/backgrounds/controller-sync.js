@@ -1,6 +1,6 @@
 import { logWithDedup } from '../../shared/error-utils.js';
 import { blobUrlManager, needsBackgroundChange } from './image-pipeline.js';
-import { textureManager } from './controller-actions.js';
+import { releasePreloadedUrlsWith, textureManager } from './controller-actions.js';
 import { localFilesManager } from './source-local.js';
 import { DEFAULT_SETTINGS } from './types.js';
 import {
@@ -113,6 +113,8 @@ export const BACKGROUND_SYNC_METHODS = {
         if (background.position) cropData.position = background.position;
         if (background.focalPoint) cropData.focalPoint = background.focalPoint;
         if (background.cropMeta) cropData.cropMeta = background.cropMeta;
+        if (Number.isFinite(background.width)) cropData.width = background.width;
+        if (Number.isFinite(background.height)) cropData.height = background.height;
 
         if (background.file && background.id) {
             return {
@@ -170,7 +172,9 @@ export const BACKGROUND_SYNC_METHODS = {
                     // Restore persisted crop data so _prepareBackgroundForDisplay() can skip re-analysis.
                     ...(stored.position && { position: stored.position }),
                     ...(stored.focalPoint && { focalPoint: stored.focalPoint }),
-                    ...(stored.cropMeta && { cropMeta: stored.cropMeta })
+                    ...(stored.cropMeta && { cropMeta: stored.cropMeta }),
+                    ...(Number.isFinite(stored.width) && { width: stored.width }),
+                    ...(Number.isFinite(stored.height) && { height: stored.height })
                 };
             } catch {
                 blobUrlManager.releaseScope(scope);
@@ -209,6 +213,7 @@ export const BACKGROUND_SYNC_METHODS = {
     async _saveBackgroundState(background) {
         // A locally committed background is newer than any storage event still hydrating.
         this._storageApplyGeneration += 1;
+        this._discardPendingSyncedBackground();
         // Safari coalesces bursts of state writes; Chrome persists every save immediately.
         if (IS_SAFARI) {
             const now = Date.now();
@@ -331,6 +336,21 @@ export const BACKGROUND_SYNC_METHODS = {
 
             if (this._pendingRefreshRequest) {
                 void this._handleRefreshRequest(this._pendingRefreshRequest);
+                return;
+            }
+
+            if (this._pendingSyncedBackground) {
+                const { background, generation } = this._pendingSyncedBackground;
+                this._pendingSyncedBackground = null;
+                void this._applySyncedBackground(background, generation).then(() => {
+                    if (
+                        this.initialized &&
+                        document.visibilityState === 'visible' &&
+                        this._pendingStartupRefreshOnVisible
+                    ) {
+                        this._scheduleStartupRefresh();
+                    }
+                });
                 return;
             }
 
@@ -488,7 +508,10 @@ export const BACKGROUND_SYNC_METHODS = {
         if (typeChanged) {
             this._loadGeneration += 1;
             this._preloadToken = null;
+            releasePreloadedUrlsWith(blobUrlManager, this.nextBackground);
             this.nextBackground = null;
+            this._storageApplyGeneration += 1;
+            this._discardPendingSyncedBackground();
         }
 
         if (this.settings.type === 'color') {
@@ -503,6 +526,50 @@ export const BACKGROUND_SYNC_METHODS = {
             if (!isOnlineSource) {
                 this.loadBackground(true);
             }
+        }
+    },
+
+    _discardPendingSyncedBackground() {
+        const pending = this._pendingSyncedBackground;
+        this._pendingSyncedBackground = null;
+        if (pending) releasePreloadedUrlsWith(blobUrlManager, pending.background);
+    },
+
+    async _applySyncedBackground(hydrated, applyGeneration) {
+        await this._loadMutex.acquire();
+        const loadGeneration = this._loadGeneration;
+        const isCurrent = () =>
+            applyGeneration === this._storageApplyGeneration &&
+            loadGeneration === this._loadGeneration;
+        try {
+            if (!isCurrent()) {
+                releasePreloadedUrlsWith(blobUrlManager, hydrated);
+                return;
+            }
+            if (this.settings.type === 'color') {
+                this.currentBackground = hydrated;
+                return;
+            }
+            if (document.hidden) {
+                this._pendingSyncedBackground = {
+                    background: hydrated,
+                    generation: applyGeneration
+                };
+                return;
+            }
+
+            const applyType = hydrated.file ? 'files' : this.settings.type;
+            await this._applyBackgroundInternal(
+                hydrated,
+                this._getApplyOptions(applyType, { isCurrent })
+            );
+            if (isCurrent()) this.currentBackground = hydrated;
+        } catch (error) {
+            logWithDedup('warn', '[Background] Failed to apply synced background change:', error, {
+                skipIfRecoverable: true
+            });
+        } finally {
+            this._loadMutex.release();
         }
     },
 
@@ -524,36 +591,29 @@ export const BACKGROUND_SYNC_METHODS = {
 
         if (changes.currentBackground) {
             const applyGeneration = ++this._storageApplyGeneration;
+            this._discardPendingSyncedBackground();
             const hydrated = await this._hydrateStoredBackground(
                 changes.currentBackground.newValue
             );
-            if (!hydrated || applyGeneration !== this._storageApplyGeneration) return;
-
-            await this._loadMutex.acquire();
-            try {
-                if (applyGeneration !== this._storageApplyGeneration) return;
-                this.currentBackground = hydrated;
-
-                if (changes.lastBackgroundChange?.newValue) {
-                    this.lastChange = changes.lastBackgroundChange.newValue;
-                }
-
-                if (this.settings.type === 'color') return;
-
-                const applyType = hydrated.file ? 'files' : this.settings.type;
-                await this._applyBackgroundInternal(hydrated, this._getApplyOptions(applyType));
-            } catch (error) {
-                logWithDedup(
-                    'warn',
-                    '[Background] Failed to apply synced background change:',
-                    error,
-                    {
-                        skipIfRecoverable: true
-                    }
-                );
-            } finally {
-                this._loadMutex.release();
+            if (!hydrated) return;
+            if (applyGeneration !== this._storageApplyGeneration) {
+                releasePreloadedUrlsWith(blobUrlManager, hydrated);
+                return;
             }
+
+            if (changes.lastBackgroundChange?.newValue) {
+                this.lastChange = changes.lastBackgroundChange.newValue;
+            }
+
+            if (document.hidden && this.settings.type !== 'color') {
+                this._pendingSyncedBackground = {
+                    background: hydrated,
+                    generation: applyGeneration
+                };
+                return;
+            }
+
+            await this._applySyncedBackground(hydrated, applyGeneration);
         }
 
         if (changes.lastBackgroundChange && !changes.currentBackground) {

@@ -83,8 +83,9 @@ describe('Background smart crop integration', () => {
 
         expect(analyzeCropForBackground).toHaveBeenCalledTimes(1);
         expect(analyzeCropForBackground).toHaveBeenCalledWith(
-            'https://example.com/full.jpg',
-            expect.any(Number)
+            'https://example.com/small.jpg',
+            expect.any(Number),
+            expect.objectContaining({ signal: expect.any(AbortSignal) })
         );
         expect(prepared.position).toEqual({ x: '12.00%', y: '76.00%', size: 'cover' });
         expect(el.style.backgroundSize).toBe('cover');
@@ -141,7 +142,7 @@ describe('Background smart crop integration', () => {
             },
             position: { x: '22.00%', y: '33.00%', size: 'cover' },
             cropMeta: {
-                analysisUrl: 'https://example.com/full-4.jpg',
+                analysisUrl: 'https://example.com/small-4.jpg',
                 viewportAspect: (1600 / 900).toFixed(3)
             }
         };
@@ -162,7 +163,7 @@ describe('Background smart crop integration', () => {
             },
             position: { x: '22.00%', y: '33.00%', size: 'cover' },
             cropMeta: {
-                analysisUrl: 'https://example.com/full-5.jpg',
+                analysisUrl: 'https://example.com/small-5.jpg',
                 viewportAspect: (16 / 9).toFixed(3)
             }
         };
@@ -173,19 +174,19 @@ describe('Background smart crop integration', () => {
         expect(analyzeCropForBackground).toHaveBeenCalledTimes(1);
         expect(prepared.position).toEqual({ x: '12.00%', y: '76.00%', size: 'cover' });
         expect(prepared.cropMeta).toEqual({
-            analysisUrl: 'https://example.com/full-5.jpg',
+            analysisUrl: 'https://example.com/small-5.jpg',
             viewportAspect: (3440 / 1440).toFixed(3)
         });
     });
 
-    it('should prefer single-stage render mode for online source when smart crop is enabled', () => {
+    it('should prefer progressive render mode for online source when smart crop is enabled', () => {
         backgroundSystem.settings = {
             ...backgroundSystem.settings,
             type: 'unsplash',
             smartCropEnabled: true
         };
 
-        expect(backgroundSystem._getApplyOptions('unsplash')).toEqual({ renderMode: 'single-stage' });
+        expect(backgroundSystem._getApplyOptions('unsplash')).toEqual({ renderMode: 'progressive' });
     });
 
     it('should keep progressive render mode for local files even when smart crop is enabled', () => {
@@ -209,7 +210,7 @@ describe('Background smart crop integration', () => {
             },
             position: { x: '22.00%', y: '33.00%', size: 'cover' },
             cropMeta: {
-                analysisUrl: 'https://example.com/full-6.jpg',
+                analysisUrl: 'https://example.com/small-6.jpg',
                 viewportAspect: (1600 / 900).toFixed(3)
             }
         };
@@ -227,13 +228,13 @@ describe('Background smart crop integration', () => {
         expect(prepareSpy).toHaveBeenCalledTimes(1);
         expect(analyzeCropForBackground).toHaveBeenCalledTimes(1);
         expect(applySpy).toHaveBeenCalledTimes(1);
-        expect(applySpy.mock.calls[0][1]).toEqual({ renderMode: 'single-stage' });
+        expect(applySpy.mock.calls[0][1]).toEqual({ renderMode: 'progressive' });
         expect(saveSpy).toHaveBeenCalledTimes(1);
         expect(preloadSpy).toHaveBeenCalledTimes(1);
         expect(backgroundSystem.nextBackground).toBeNull();
         expect(backgroundSystem.currentBackground?.position).toEqual({ x: '12.00%', y: '76.00%', size: 'cover' });
         expect(backgroundSystem.currentBackground?.cropMeta).toEqual({
-            analysisUrl: 'https://example.com/full-6.jpg',
+            analysisUrl: 'https://example.com/small-6.jpg',
             viewportAspect: (3440 / 1440).toFixed(3)
         });
     });

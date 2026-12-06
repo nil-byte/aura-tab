@@ -2,11 +2,19 @@ import {
     createBackgroundSettingsDefaults,
     getSyncSettings
 } from './scripts/platform/settings-contract.js';
-import { resolveEffectiveFrequency } from './scripts/domains/backgrounds/refresh-policy.js';
+import {
+    resolveEffectiveFrequency,
+    shouldRefreshBackground
+} from './scripts/domains/backgrounds/refresh-policy.js';
 import {
     BACKGROUND_REFRESH_REQUEST_KEY,
     createBackgroundRefreshRequest
 } from './scripts/domains/backgrounds/refresh-request.js';
+import {
+    REFILL_PREWARM_POOL_MESSAGE,
+    getStoredDisplayTargetWidth,
+    refillPrewarmPool
+} from './scripts/domains/backgrounds/prewarm-pool.js';
 import {
     browserServices,
     registerHistorySearchWorker
@@ -50,9 +58,11 @@ browserServices.runtime.addInstalledListener(async (details) => {
 });
 
 browserServices.runtime.addStartupListener(() => {
-    syncAutoRefresh().catch((error) => {
-        console.error('[SW] onStartup error:', error);
-    });
+    syncAutoRefresh()
+        .then(() => triggerPrewarmRefill())
+        .catch((error) => {
+            console.error('[SW] onStartup error:', error);
+        });
 });
 
 browserServices.alarms.addListener(async (alarm) => {
@@ -73,15 +83,44 @@ browserServices.alarms.addListener(async (alarm) => {
             return;
         }
         if (effectiveFrequency === 'never' || effectiveFrequency === 'tabs') {
+            if (effectiveFrequency === 'tabs') {
+                void triggerPrewarmRefill();
+            }
             return;
         }
 
-        await notifyRefreshBackground();
+        const lastBackgroundChange = await readLastBackgroundChange();
+        if (
+            lastBackgroundChange &&
+            !shouldRefreshBackground(backgroundType, effectiveFrequency, lastBackgroundChange)
+        ) {
+            // A successful change since the original schedule moved the deadline.
+            // Re-read settings in the same chain as startup/settings changes.
+            await syncAutoRefresh();
+            void triggerPrewarmRefill();
+            return;
+        }
+
+        try {
+            await notifyRefreshBackground();
+        } catch (error) {
+            // The repeating alarm has already advanced. Retry the still-due handoff
+            // on the next aligned deadline instead of waiting a full period.
+            await syncAutoRefresh();
+            throw error;
+        }
+        void triggerPrewarmRefill();
     } catch (error) {
         if (!isExpectedConnectionError(error)) {
             console.error('[SW] Alarm handler error:', error);
         }
     }
+});
+
+browserServices.runtime.onMessage?.addListener?.((message) => {
+    if (message?.type !== REFILL_PREWARM_POOL_MESSAGE) return false;
+    void triggerPrewarmRefill({ targetWidth: message.targetWidth, source: message.source });
+    return false;
 });
 
 if (browserServices.capabilities.offscreenFavicon) {
@@ -180,10 +219,90 @@ async function syncAutoRefresh() {
     return autoRefreshSyncChain;
 }
 
+async function readLastBackgroundChange() {
+    try {
+        const data = await browserServices.storage?.local?.get?.({
+            lastBackgroundChange: null
+        });
+        return data?.lastBackgroundChange ?? null;
+    } catch {
+        return null;
+    }
+}
+
+async function triggerPrewarmRefill({ targetWidth: targetWidthOverride, source } = {}) {
+    try {
+        const { backgroundSettings: settings } = await getSyncSettings({
+            backgroundSettings: null
+        });
+        const backgroundType = settings?.type || 'files';
+        if (source && source !== backgroundType) return;
+        const effectiveFrequency = resolveEffectiveFrequency(
+            backgroundType,
+            settings?.frequency || 'never'
+        );
+        if (
+            backgroundType === 'files' ||
+            backgroundType === 'color' ||
+            backgroundType === 'bing' ||
+            effectiveFrequency === 'never'
+        ) {
+            return;
+        }
+        const targetWidth =
+            Number.isFinite(targetWidthOverride) && targetWidthOverride > 0
+                ? targetWidthOverride
+                : await getStoredDisplayTargetWidth();
+        const apiKey = settings?.apiKeys?.[backgroundType] || '';
+        await refillPrewarmPool({
+            source: backgroundType,
+            apiKey,
+            targetWidth
+        });
+    } catch (error) {
+        if (!isExpectedConnectionError(error)) {
+            console.warn('[SW] Prewarm pool refill skipped:', error?.message || error);
+        }
+    }
+}
+
+function computeAlignedDelayMinutes(
+    effectiveInterval,
+    backgroundType,
+    lastBackgroundChange,
+    periodInMinutes
+) {
+    const lastTs = lastBackgroundChange ? new Date(lastBackgroundChange).getTime() : NaN;
+    if (effectiveInterval === 'hour') {
+        if (!Number.isFinite(lastTs)) {
+            return Math.min(3, periodInMinutes);
+        }
+        const remainingMs = lastTs + 60 * 60 * 1000 - Date.now();
+        if (remainingMs <= 60_000) return 1;
+        return Math.min(periodInMinutes, Math.ceil(remainingMs / 60_000));
+    }
+
+    if (effectiveInterval === 'day') {
+        if (backgroundType === 'bing') {
+            const now = new Date();
+            const nextMidnight = new Date(now);
+            nextMidnight.setHours(24, 0, 5, 0);
+            const remainingMs = nextMidnight.getTime() - now.getTime();
+            return Math.max(1, Math.min(periodInMinutes, Math.ceil(remainingMs / 60_000)));
+        }
+        if (!Number.isFinite(lastTs)) {
+            return Math.min(3, periodInMinutes);
+        }
+        const remainingMs = lastTs + 24 * 60 * 60 * 1000 - Date.now();
+        if (remainingMs <= 60_000) return 1;
+        return Math.min(periodInMinutes, Math.ceil(remainingMs / 60_000));
+    }
+
+    return Math.min(3, periodInMinutes);
+}
+
 async function applyAutoRefresh(interval, backgroundType) {
     const effectiveInterval = resolveEffectiveFrequency(backgroundType, interval);
-
-    await browserServices.alarms.clear(ALARM_NAME);
 
     if (
         effectiveInterval === 'never' ||
@@ -191,6 +310,7 @@ async function applyAutoRefresh(interval, backgroundType) {
         backgroundType === 'files' ||
         backgroundType === 'color'
     ) {
+        await browserServices.alarms.clear(ALARM_NAME);
         return;
     }
 
@@ -203,13 +323,21 @@ async function applyAutoRefresh(interval, backgroundType) {
             periodInMinutes = 24 * 60;
             break;
         default:
+            await browserServices.alarms.clear(ALARM_NAME);
             return;
     }
+
+    const lastBackgroundChange = await readLastBackgroundChange();
+    const delayInMinutes = computeAlignedDelayMinutes(
+        effectiveInterval,
+        backgroundType,
+        lastBackgroundChange,
+        periodInMinutes
+    );
 
     // Chrome MV3 minimum interval is 1 minute, all values here satisfy this
     await browserServices.alarms.create(ALARM_NAME, {
         periodInMinutes,
-        // Set initial trigger delay to avoid triggering immediately after startup
-        delayInMinutes: Math.min(3, periodInMinutes)
+        delayInMinutes
     });
 }

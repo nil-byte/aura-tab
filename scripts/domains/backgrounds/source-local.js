@@ -1,4 +1,5 @@
 import { openIdb, idbRequest } from '../../shared/storage.js';
+import { withLocalMediaWrite } from '../../shared/storage-write-lock.js';
 import { t } from '../../platform/i18n.js';
 import {
     generateFileId,
@@ -88,7 +89,7 @@ async function getLocalFileBlobs(id) {
 
 async function getLocalFileSize(id) {
     const entry = await _getEntry(id);
-    return entry?.size || 0;
+    return entry?.size || (entry?.fullBlob?.size || 0) + (entry?.smallBlob?.size || 0);
 }
 
 async function deleteLocalFileBlobs(id) {
@@ -99,7 +100,6 @@ async function deleteLocalFileBlobs(id) {
 
 const LOCALFILES_CHANGED_EVENT = 'background:localfiles-changed';
 const LOCALFILES_WRITE_ID_KEY = 'backgroundFilesWriteId';
-const LOCALFILES_LOCK_NAME = 'aura-tab:local-files';
 const MAX_TRACKED_WRITE_IDS = 32;
 
 class LocalFilesManager {
@@ -108,8 +108,8 @@ class LocalFilesManager {
         this.initialized = false;
         this._storageListenerInitialized = false;
         this._storageChangeHandler = null;
-        this._pendingSave = null;
         this._ownWriteIds = new Set();
+        this._bgScopeSeq = 0;
     }
 
     async init() {
@@ -168,7 +168,8 @@ class LocalFilesManager {
         const results = [];
         const files = Array.from(fileList);
         const createdBlobUrls = [];
-        const addedIds = [];
+        const prepared = [];
+        const added = [];
 
         for (const file of files) {
             if (!isImageFile(file)) {
@@ -186,18 +187,11 @@ class LocalFilesManager {
             try {
                 const id = generateFileId(file);
 
-                if (this.files.has(id)) {
-                    showNotification(t('bgFileExistsWithName', { name: file.name }), 'info');
-                    continue;
-                }
-
                 objectUrl = URL.createObjectURL(file);
                 createdBlobUrls.push(objectUrl);
 
                 const fullBlob = file;
                 const smallBlob = await compressImage(objectUrl, COMPRESSION_CONFIG.small);
-
-                await saveLocalFileBlobs(id, { full: fullBlob, small: smallBlob });
 
                 const fileData = {
                     format: 'image',
@@ -208,15 +202,7 @@ class LocalFilesManager {
                     position: { size: 'cover', x: '50%', y: '50%' }
                 };
 
-                this.files.set(id, fileData);
-                addedIds.push(id);
-
-                const urls = await resolveLocalFileUrls(id, `file-${id}`);
-
-                if (urls.full && urls.small) {
-                    results.push(createLocalFileBackground(id, fileData, urls));
-                    showNotification(t('bgUploadSuccessWithName', { name: file.name }), 'success');
-                }
+                prepared.push({ id, name: file.name, fullBlob, smallBlob, fileData });
             } catch (error) {
                 console.error(`[LocalFilesManager] Failed to add file ${file.name}:`, error);
                 showNotification(t('bgUploadFailedWithName', { name: file.name }), 'error');
@@ -229,38 +215,82 @@ class LocalFilesManager {
             } catch {}
         }
 
-        try {
-            await this.saveToStorage({ upsertIds: addedIds });
-        } catch (error) {
-            for (const id of addedIds) {
-                this.files.delete(id);
+        await withLocalMediaWrite(async () => {
+            if (!prepared.length) return;
+            const latest = await this._readStoredFiles();
+            const known = new Set(Object.keys(latest));
+            for (const entry of prepared) {
+                const { id, name, fullBlob, smallBlob, fileData } = entry;
+                if (known.has(id)) {
+                    showNotification(t('bgFileExistsWithName', { name }), 'info');
+                    continue;
+                }
                 try {
-                    await deleteLocalFileBlobs(id);
-                } catch {}
+                    await saveLocalFileBlobs(id, { full: fullBlob, small: smallBlob });
+                    this.files.set(id, fileData);
+                    known.add(id);
+                    added.push(entry);
+                } catch (error) {
+                    console.error('[LocalFilesManager] Failed to store uploaded photo:', error);
+                    showNotification(t('bgUploadFailedWithName', { name }), 'error');
+                }
             }
-            throw error;
-        }
+            try {
+                if (added.length)
+                    await this._writeMetadata({ upsertIds: added.map(({ id }) => id) });
+            } catch (error) {
+                for (const { id, name } of added) {
+                    this.files.delete(id);
+                    try {
+                        await deleteLocalFileBlobs(id);
+                    } catch {}
+                    showNotification(t('bgUploadFailedWithName', { name }), 'error');
+                }
+                throw error;
+            }
+        });
         await this.enforceLimits();
+
+        for (const { id, name, fullBlob, smallBlob } of added) {
+            const file = this.files.get(id);
+            if (!file) continue;
+            const scope = `file-${id}`;
+            const urls = {
+                full: blobUrlManager.create(fullBlob, scope),
+                small: blobUrlManager.create(smallBlob, scope)
+            };
+            if (urls.full && urls.small) {
+                results.push(createLocalFileBackground(id, file, urls));
+                showNotification(t('bgUploadSuccessWithName', { name }), 'success');
+            } else {
+                releaseLocalFileUrls(urls);
+            }
+        }
 
         if (results.length > 0) {
             this._emitChanged({ action: 'add', count: results.length, origin });
         }
 
-        return results.filter((bg) => this.files.has(bg.id));
+        return results;
     }
 
     async deleteFile(id, { silent = false, origin } = {}) {
-        if (!this.files.has(id)) return;
-        const fileSnapshot = this.files.get(id);
+        return withLocalMediaWrite(() => this._deleteFile(id, { silent, origin }));
+    }
+
+    async _deleteFile(id, { silent, origin }) {
+        let fileSnapshot;
         let blobsSnapshot = null;
 
         try {
+            fileSnapshot = (await this._readStoredFiles())[id];
+            if (!fileSnapshot) return;
             blobsSnapshot = await getLocalFileBlobs(id);
             blobUrlManager.releaseScope(`file-${id}`);
 
             await deleteLocalFileBlobs(id);
             this.files.delete(id);
-            await this.saveToStorage({ removeIds: [id] });
+            await this._writeMetadata({ removeIds: [id] });
 
             this._emitChanged({ action: 'delete', id, origin });
 
@@ -274,7 +304,7 @@ class LocalFilesManager {
             if (blobsSnapshot?.full && blobsSnapshot?.small) {
                 try {
                     await saveLocalFileBlobs(id, blobsSnapshot);
-                    await this.saveToStorage({ upsertIds: [id] });
+                    await this._writeMetadata({ upsertIds: [id] });
                 } catch (restoreError) {
                     console.error('[LocalFilesManager] Failed to roll back delete:', restoreError);
                 }
@@ -310,20 +340,28 @@ class LocalFilesManager {
         if (!exported?.id || !exported?.file || !exported?.blobs?.full || !exported?.blobs?.small)
             return false;
 
-        if (this.files.has(exported.id)) {
-            return true;
+        const restored = await withLocalMediaWrite(() => this._restoreExportedFile(exported));
+        if (restored) {
+            await this.enforceLimits();
+            this._emitChanged({ action: 'restore', id: exported.id });
         }
+        return restored;
+    }
 
+    async _restoreExportedFile(exported) {
         try {
+            if ((await this._readStoredFiles())[exported.id]) return true;
             await saveLocalFileBlobs(exported.id, exported.blobs);
+        } catch (error) {
+            console.error('[LocalFilesManager] restoreExportedFile error:', error);
+            return false;
+        }
+        try {
             this.files.set(exported.id, {
                 ...exported.file,
                 lastUsed: new Date().toISOString()
             });
-            await this.saveToStorage({ upsertIds: [exported.id] });
-            await this.enforceLimits();
-
-            this._emitChanged({ action: 'restore', id: exported.id });
+            await this._writeMetadata({ upsertIds: [exported.id] });
             return true;
         } catch (error) {
             this.files.delete(exported.id);
@@ -370,10 +408,7 @@ class LocalFilesManager {
         releaseLocalFileUrls(urls);
 
         console.warn('[LocalFilesManager] File store miss, cleaning up metadata:', id);
-        this.files.delete(id);
-        this.saveToStorage({ removeIds: [id] }).catch((err) => {
-            console.error('[LocalFilesManager] Failed to save after cache miss cleanup:', err);
-        });
+        this._removeMissingFiles([id]);
 
         return null;
     }
@@ -412,30 +447,25 @@ class LocalFilesManager {
                 '[LocalFilesManager] Cleaning up orphaned metadata for missing cache entries:',
                 toDelete.join(',')
             );
-            for (const id of toDelete) {
-                this.files.delete(id);
-            }
-            this.saveToStorage({ removeIds: toDelete }).catch((err) => {
-                console.error('[LocalFilesManager] Failed to save after cleanup:', err);
-            });
+            this._removeMissingFiles(toDelete);
         }
 
         return results;
     }
 
-    async getRandomFile() {
+    async getRandomFile(scope = null) {
         const ids = Array.from(this.files.keys());
         if (ids.length === 0) return null;
 
-        const scope = 'random-bg';
-        blobUrlManager.releaseScope(scope);
+        const targetScope = scope || `random-bg-${++this._bgScopeSeq}`;
+        const attempts = Math.min(3, ids.length);
 
-        for (let i = 0; i < Math.min(3, ids.length); i++) {
+        for (let i = 0; i < attempts; i++) {
             const randomIndex = Math.floor(Math.random() * ids.length);
             const id = ids[randomIndex];
             const file = this.files.get(id);
 
-            const urls = await resolveLocalFileUrls(id, scope);
+            const urls = await resolveLocalFileUrls(id, targetScope);
 
             if (urls.full && urls.small) {
                 return createLocalFileBackground(id, file, urls);
@@ -449,24 +479,20 @@ class LocalFilesManager {
     }
 
     async selectFile(id) {
-        for (const file of this.files.values()) {
-            file.selected = false;
-        }
-        const file = this.files.get(id);
-        if (file) {
-            file.selected = true;
-            file.lastUsed = new Date().toISOString();
-            await this.saveToStorage({ selectedId: id });
+        if (this.files.has(id)) {
+            await this.saveToStorage({
+                selectedId: id,
+                selectedLastUsed: new Date().toISOString()
+            });
         }
     }
 
-    async getSelectedFile() {
-        const scope = 'selected-bg';
-        blobUrlManager.releaseScope(scope);
+    async getSelectedFile(scope = null) {
+        const targetScope = scope || `selected-bg-${++this._bgScopeSeq}`;
 
         for (const [id, file] of this.files) {
             if (file.selected) {
-                const urls = await resolveLocalFileUrls(id, scope);
+                const urls = await resolveLocalFileUrls(id, targetScope);
 
                 if (urls.full && urls.small) {
                     return createLocalFileBackground(id, file, urls);
@@ -535,38 +561,41 @@ class LocalFilesManager {
         }
     }
 
-    async _withStorageLock(task) {
-        const locks = globalThis.navigator?.locks;
-        if (locks?.request) {
-            let taskStarted = false;
-            try {
-                return await locks.request(
-                    LOCALFILES_LOCK_NAME,
-                    { mode: 'exclusive' },
-                    async () => {
-                        taskStarted = true;
-                        return task();
-                    }
-                );
-            } catch (error) {
-                if (taskStarted) throw error;
-                console.warn(
-                    '[LocalFilesManager] Web Lock unavailable, continuing without it:',
-                    error
-                );
-            }
-        }
-        return task();
+    async _readStoredFiles() {
+        const { backgroundFiles } = await browserServices.storage.local.get({
+            backgroundFiles: {}
+        });
+        return backgroundFiles && typeof backgroundFiles === 'object' ? backgroundFiles : {};
     }
 
-    async saveToStorage({ upsertIds, removeIds = [], selectedId } = {}) {
+    _removeMissingFiles(ids) {
+        // A read can see an older directory while backup restore is replacing its blobs.
+        void withLocalMediaWrite(async () => {
+            const stored = await this._readStoredFiles();
+            const removeIds = [];
+            for (const id of ids) {
+                if (!stored[id] || (await getLocalFileBlobs(id))) continue;
+                removeIds.push(id);
+            }
+            if (removeIds.length) {
+                await this._writeMetadata({ removeIds });
+                for (const id of removeIds) this.files.delete(id);
+            }
+        }).catch((error) => {
+            console.error('[LocalFilesManager] Failed to save after cache miss cleanup:', error);
+        });
+    }
+
+    async saveToStorage(options) {
+        return withLocalMediaWrite(() => this._writeMetadata(options));
+    }
+
+    async _writeMetadata({ upsertIds, removeIds = [], selectedId, selectedLastUsed } = {}) {
         const hasSelectionUpdate = typeof selectedId === 'string' && selectedId.length > 0;
-        const selectedLastUsed = hasSelectionUpdate
-            ? this.files.get(selectedId)?.lastUsed
-            : undefined;
+        const removals = new Set(Array.isArray(removeIds) ? removeIds.filter(Boolean) : []);
         const idsToUpsert = Array.isArray(upsertIds)
             ? upsertIds
-            : hasSelectionUpdate
+            : hasSelectionUpdate || removals.size > 0
               ? []
               : Array.from(this.files.keys());
         const upserts = {};
@@ -574,62 +603,47 @@ class LocalFilesManager {
             const file = this.files.get(id);
             if (id && file) upserts[id] = file;
         }
-        const removals = new Set(Array.isArray(removeIds) ? removeIds.filter(Boolean) : []);
         const writeId = `${Date.now()}-${Math.random()}`;
         this._ownWriteIds.add(writeId);
         if (this._ownWriteIds.size > MAX_TRACKED_WRITE_IDS) {
             this._ownWriteIds.delete(this._ownWriteIds.values().next().value);
         }
-        const previousSave = this._pendingSave || Promise.resolve();
-        const currentSave = previousSave
-            .catch(() => {})
-            .then(() =>
-                this._withStorageLock(async () => {
-                    const stored = await browserServices.storage.local.get({
-                        backgroundFiles: {}
-                    });
-                    const latest =
-                        stored.backgroundFiles && typeof stored.backgroundFiles === 'object'
-                            ? stored.backgroundFiles
-                            : {};
-                    let backgroundFiles = { ...latest, ...upserts };
-                    for (const id of removals) {
-                        delete backgroundFiles[id];
-                    }
-                    if (hasSelectionUpdate && backgroundFiles[selectedId]) {
-                        backgroundFiles = Object.fromEntries(
-                            Object.entries(backgroundFiles).map(([id, file]) => [
-                                id,
-                                {
-                                    ...file,
-                                    selected: id === selectedId,
-                                    ...(id === selectedId && selectedLastUsed
-                                        ? { lastUsed: selectedLastUsed }
-                                        : {})
-                                }
-                            ])
-                        );
-                    }
-                    await browserServices.storage.local.set({
-                        backgroundFiles,
-                        [LOCALFILES_WRITE_ID_KEY]: writeId
-                    });
-                    for (const [id, file] of Object.entries(backgroundFiles)) {
-                        if (!this.files.has(id)) this.files.set(id, file);
-                    }
-                })
-            );
-        this._pendingSave = currentSave;
-
         try {
-            await currentSave;
+            const latest = await this._readStoredFiles();
+            let backgroundFiles = { ...latest, ...upserts };
+            for (const id of removals) {
+                delete backgroundFiles[id];
+            }
+            if (hasSelectionUpdate && backgroundFiles[selectedId]) {
+                backgroundFiles = Object.fromEntries(
+                    Object.entries(backgroundFiles).map(([id, file]) => [
+                        id,
+                        {
+                            ...file,
+                            selected: id === selectedId,
+                            ...(id === selectedId && selectedLastUsed
+                                ? { lastUsed: selectedLastUsed }
+                                : {})
+                        }
+                    ])
+                );
+            }
+            await browserServices.storage.local.set({
+                backgroundFiles,
+                [LOCALFILES_WRITE_ID_KEY]: writeId
+            });
+            for (const [id, file] of Object.entries(backgroundFiles)) {
+                if (!this.files.has(id)) this.files.set(id, file);
+            }
+            if (hasSelectionUpdate && backgroundFiles[selectedId]) {
+                for (const [id, file] of this.files) {
+                    file.selected = id === selectedId;
+                    if (file.selected) file.lastUsed = backgroundFiles[id].lastUsed;
+                }
+            }
         } catch (error) {
             this._ownWriteIds.delete(writeId);
             throw error;
-        } finally {
-            if (this._pendingSave === currentSave) {
-                this._pendingSave = null;
-            }
         }
     }
 }

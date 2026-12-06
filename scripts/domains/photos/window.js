@@ -1,6 +1,6 @@
 import { MacWindowBase } from '../../platform/mac-window-base.js';
 import { t, initHtmlI18n } from '../../platform/i18n.js';
-import { modalLayer } from '../../platform/modal-layer.js';
+import { modalLayer, ModalLayerManager } from '../../platform/modal-layer.js';
 import { WindowDragController } from '../../platform/window-interaction.js';
 import { assetsStore } from '../backgrounds/assets-store.js';
 import { ICONS } from './icons.js';
@@ -24,26 +24,81 @@ const EXTENSION_URL_PREFIX = (() => {
     }
 })();
 
+const stylesheetStates = new WeakMap();
+
+function photosStylesheetState(link) {
+    const previous = stylesheetStates.get(link);
+    if (previous) return previous;
+    const state = { settled: Boolean(link.sheet), ready: null };
+    stylesheetStates.set(link, state);
+    state.ready = new Promise((resolve) => {
+        if (state.settled) {
+            resolve();
+            return;
+        }
+        const settle = () => {
+            state.settled = true;
+            clearTimeout(timeout);
+            link.removeEventListener('load', settle);
+            link.removeEventListener('error', settle);
+            resolve();
+        };
+        const timeout = setTimeout(settle, 1200);
+        link.addEventListener('load', settle, { once: true });
+        link.addEventListener('error', settle, { once: true });
+    });
+    return state;
+}
+
+export function ensurePhotosStylesheet() {
+    if (typeof document === 'undefined' || !document.head) return null;
+    const existing = document.querySelector(
+        'link[data-aura-photos-css], link[href$="styles/photos.css"]'
+    );
+    if (existing) return existing;
+
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.dataset.auraPhotosCss = '1';
+    try {
+        link.href = browserServices.runtime.getUrl('styles/photos.css') || 'styles/photos.css';
+    } catch {
+        link.href = 'styles/photos.css';
+    }
+    photosStylesheetState(link);
+    document.head.appendChild(link);
+    return link;
+}
+
+ensurePhotosStylesheet();
+
 export class PhotosWindow extends MacWindowBase {
     constructor() {
         super();
         this._backgroundSystem = null;
         this._immersiveViewer = new ImmersiveViewer(this);
         this._pendingFavoriteRemoves = new Map();
+        this._favoriteMutationsInFlight = new Set();
+        this._cardRemovalTimers = new WeakMap();
         this._pendingLocalDeletes = new Map();
+        this._localDeletesInFlight = new Set();
         this._hotReloadInFlight = 0;
         this._renderToken = 0;
+        this._renderPendingToken = null;
         this._wheelThrottled = false;
         this._isWindowDragging = false;
         this._pendingExternalRefresh = false;
         this._thumbLoadGeneration = 0;
+        this._thumbLoadController = new AbortController();
         this._thumbLoadPaused = false;
         this._thumbLoadQueue = [];
         this._thumbInFlight = 0;
         this._thumbMaxConcurrency = 6; // Increase concurrency to speed up first screen loading
         this._thumbIntersectionObserver = null; // Viewport observer
         this._thumbLoadedCache = new Set(); // Loaded thumbnail cache
-        this._thumbUpgradeAttempted = new Set(); // Guard against repeated v1->v2 upgrades
+        this._thumbUpgradeAttempted = new Set(); // De-duplicate v1->v2 upgrades within a grid.
+        this._assetCacheEpoch = 0;
+        this._clearingAssetsCache = false;
         this._categoryCache = new Map();
         this._categoryCacheExpiry = 30000; // Cache expiration 30 seconds
         this._libraryItemsStorageHandler = null;
@@ -51,6 +106,10 @@ export class PhotosWindow extends MacWindowBase {
         this._cardMinWidth = 196;
         this._currentBackgroundId = null;
         this._immersiveDragController = null;
+        this._currentItems = [];
+        this._activeLocalBlobScope = null;
+        this._densitySliderRaf = null;
+        this._densitySliderPendingWidth = null;
         this._init();
     }
     _getModalId() {
@@ -89,16 +148,45 @@ export class PhotosWindow extends MacWindowBase {
             maxHeight: 900
         };
     }
-    _onAfterOpen() {
-        this._refreshCurrentBackgroundId();
-        void this._renderCategory(this._currentCategory || 'all');
-        if (this._immersiveViewer.currentDetailItem) {
-            const viewer = this._window?.querySelector('#photosImmersiveViewer');
-            if (viewer) {
-                viewer.classList.add('is-visible');
+    _onBeforeOpen() {
+        const link = ensurePhotosStylesheet();
+        const root = this._window;
+        if (link && root) {
+            const styles = photosStylesheetState(link);
+            root.toggleAttribute('data-photos-styles-pending', !styles.settled);
+            if (!styles.settled) {
+                void styles.ready.then(() => {
+                    if (!this.isDestroyed && link.isConnected) {
+                        root.removeAttribute('data-photos-styles-pending');
+                    }
+                });
             }
         }
+        super._onBeforeOpen();
+    }
+    _onAfterOpen() {
+        this._photosBody?.style.setProperty('--photos-card-min-width', `${this._cardMinWidth}px`);
+        this._refreshCurrentBackgroundId();
+        void this._renderCategory(this._currentCategory || 'all');
         this._requestIdle(() => void this._updateStorageStats(), { timeout: 1000 });
+    }
+    _registerModalLayer() {
+        if (!this._overlay || !this._window) return;
+        modalLayer.register(
+            this._getModalId(),
+            ModalLayerManager.LEVEL.OVERLAY,
+            this._overlay,
+            (event) => {
+                if (event?.key !== 'Escape' || !this._immersiveViewer.dismiss()) {
+                    this.close();
+                }
+            },
+            {
+                dismissOnOutsideClick: this._dismissOnOutsideClick,
+                hitTestElement: this._window,
+                zIndexElement: this._overlay
+            }
+        );
     }
     _setupDragAndResize() {
         super._setupDragAndResize();
@@ -116,35 +204,75 @@ export class PhotosWindow extends MacWindowBase {
         this._immersiveDragController?.destroy();
         this._immersiveDragController = null;
         super.destroy();
-    }
-    _onBeforeClose() {
-        this._timers.clearTimeout('photos.toolbarHide');
+        this._immersiveViewer.destroy();
+        for (const entry of this._pendingFavoriteRemoves.values()) entry.dismiss?.();
+        this._pendingFavoriteRemoves.clear();
+        for (const entry of this._pendingLocalDeletes.values()) entry.dismiss?.();
+        this._pendingLocalDeletes.clear();
         this._cancelIdleTasks();
-        this._renderToken++;
-        this._setWindowDragging(false);
-        if (this._thumbIntersectionObserver) {
-            this._thumbIntersectionObserver.disconnect();
-            this._thumbIntersectionObserver = null;
-        }
-        this._thumbLoadGeneration++;
-        this._thumbLoadQueue.length = 0;
-        this._thumbInFlight = 0;
-        this._immersiveViewer.hide();
-        this._categoryCache.clear();
+        this._cancelThumbnailLoads();
+    }
+    _releaseLocalScope(scope) {
+        if (!scope) return;
         void import('../backgrounds/image-pipeline.js')
             .then(({ blobUrlManager }) => {
-                blobUrlManager.releaseScope('photos-window');
+                blobUrlManager.releaseScope(scope);
             })
             .catch(() => {
                 /* ignore */
             });
+    }
+    _observeOrEnqueueCard(card) {
+        if (!card) return;
+        if (this._thumbIntersectionObserver) {
+            card.dataset.observed = '1';
+            this._observeCard(card);
+            return;
+        }
+        const img = card.querySelector('.photos-card-img');
+        if (img) this._enqueueThumbnail(img);
+    }
+    _onBeforeClose() {
+        this._timers.clearTimeout('photos.toolbarHide');
+        this._timers.clearTimeout('photos.countRefresh');
+        if (this._densitySliderRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._densitySliderRaf);
+            this._densitySliderRaf = null;
+        }
+        this._densitySliderPendingWidth = null;
+        this._cancelIdleTasks();
+        this._renderToken++;
+        this._isWindowDragging = false;
+        this._thumbLoadPaused = false;
+        this._pendingExternalRefresh = false;
+        this._cancelThumbnailLoads();
+        this._currentItems = [];
+        this._immersiveViewer.hide({ restoreGalleryFocus: false });
+        this._categoryCache.clear();
+        const activeScope = this._activeLocalBlobScope;
+        this._activeLocalBlobScope = null;
+        this._releaseLocalScope(activeScope);
+        this._releaseLocalScope('photos-window');
         assetsStore.releaseAllObjectUrls();
+    }
+    _cancelThumbnailLoads() {
+        this._thumbLoadGeneration++;
+        this._thumbLoadController.abort();
+        this._thumbLoadController = new AbortController();
+        this._thumbIntersectionObserver?.disconnect();
+        this._thumbIntersectionObserver = null;
+        for (const img of this._thumbLoadQueue) delete img.dataset.thumbQueued;
+        this._thumbLoadQueue.length = 0;
+        this._thumbInFlight = 0;
+        this._thumbUpgradeAttempted.clear();
+    }
+    _canWriteCachedAsset(epoch) {
+        return !this.isDestroyed && !this._clearingAssetsCache && epoch === this._assetCacheEpoch;
     }
     _resetState() {
         this._currentCategory = 'all';
         this._isExpanded = false;
         this._window?.classList.remove('is-expanded');
-        this._pendingLocalDeletes.clear();
         const menu = this._window?.querySelector('.photos-sidebar-menu');
         if (menu) {
             menu.querySelectorAll('.mac-menu-item').forEach((item) => {
@@ -200,8 +328,12 @@ export class PhotosWindow extends MacWindowBase {
         }
         while (el.firstChild) el.removeChild(el.firstChild);
     }
-    _requestIdle(callback, { timeout = 250 } = {}) {
-        const task = { handle: null, cancel: null };
+    _requestIdle(callback, { timeout = 250, onCancel } = {}) {
+        if (this.isDestroyed) {
+            onCancel?.();
+            return;
+        }
+        const task = { handle: null, cancel: null, onCancel };
         const run = (deadline) => {
             this._idleTasks.delete(task);
             callback(deadline);
@@ -222,6 +354,7 @@ export class PhotosWindow extends MacWindowBase {
     _cancelIdleTasks() {
         for (const task of this._idleTasks) {
             task.cancel(task.handle);
+            task.onCancel?.();
         }
         this._idleTasks.clear();
     }
@@ -302,7 +435,7 @@ export class PhotosWindow extends MacWindowBase {
             this._currentBackgroundId = nextId ? String(nextId) : null;
             this._syncCurrentWallpaperCards();
         });
-        this._events.add(window, 'background:localfiles-changed', async (e) => {
+        this._events.add(window, 'background:localfiles-changed', (e) => {
             if (!this._isOpen) return;
             if (e?.detail?.origin === 'photos-window') return;
             if (this._hotReloadInFlight > 0 || this._isWindowDragging) {
@@ -317,56 +450,16 @@ export class PhotosWindow extends MacWindowBase {
                 return;
             }
             if (action === 'delete' && id) {
-                this._removeGridCard(id);
-                this._syncImmersiveAfterStateChange();
-                this._scheduleCountRefresh();
+                void this._refreshAfterLocalRemoval();
                 return;
             }
             if (action === 'restore' && id) {
-                const shouldShowLocal =
-                    this._currentCategory === 'local' || this._currentCategory === 'all';
-                if (!shouldShowLocal) {
-                    this._scheduleCountRefresh();
-                    return;
-                }
-                try {
-                    const { localFilesManager } = await import('../backgrounds/source-local.js');
-                    await localFilesManager.init();
-                    const file = await localFilesManager.getFile(id, this._thumbScope, {
-                        releaseOld: false,
-                        includeFull: false,
-                        includeSmall: true
-                    });
-                    if (!file) {
-                        void this._refreshAfterStateChange({ context: 'external' });
-                        return;
-                    }
-                    if (this._photosBody?.querySelector('.photos-empty')) {
-                        this._clearElement(this._photosBody);
-                    }
-                    const alreadyExists = this._getCardElementsById(id).some(
-                        (card) => card?.dataset?.source === 'local'
-                    );
-                    if (!alreadyExists && this._photosBody) {
-                        this._photosBody.prepend(
-                            this._createWallpaperItemElement({
-                                id: file.id,
-                                name: file.name || 'Local Image',
-                                thumbnail: file.urls?.small || file.urls?.full,
-                                fullImage: file.urls?.full,
-                                source: 'local',
-                                provider: 'local',
-                                isFavorited: false
-                            })
-                        );
-                        this._drainThumbQueue();
-                    }
-                    this._scheduleCountRefresh();
-                    return;
-                } catch {
+                if (['local', 'all', 'favorites'].includes(this._currentCategory)) {
                     void this._refreshAfterStateChange({ context: 'external' });
-                    return;
+                } else {
+                    this._scheduleCountRefresh();
                 }
+                return;
             }
             if (action === 'add') {
                 const shouldShowLocal =
@@ -383,8 +476,11 @@ export class PhotosWindow extends MacWindowBase {
         this._currentCategory = 'all';
     }
     async _renderCategory(category) {
-        if (!this._photosBody) return;
+        if (!this._photosBody || this.isDestroyed) return;
         const token = ++this._renderToken;
+        this._renderPendingToken = token;
+        this._cancelThumbnailLoads();
+        this._currentItems = [];
         this._currentCategory = category;
 
         const scrollBody = this._window?.querySelector('.photos-content-body');
@@ -418,8 +514,9 @@ export class PhotosWindow extends MacWindowBase {
         const now = Date.now();
         let items = [];
         let useCache = false;
-        const hasLocalImages = category === 'local' || category === 'all';
-        if (!hasLocalImages && cached && now - cached.timestamp < this._categoryCacheExpiry) {
+        // Only provider categories have no render-owned Blob URLs.
+        const cacheable = this._isRemoteProviderCategory(category);
+        if (cacheable && cached && now - cached.timestamp < this._categoryCacheExpiry) {
             items = cached.items;
             useCache = true;
         }
@@ -427,39 +524,54 @@ export class PhotosWindow extends MacWindowBase {
             this._photosBody.innerHTML =
                 '<div class="photos-loading"><div class="photos-loading-spinner"></div></div>';
         }
+        const nextLocalScope =
+            category === 'all' || category === 'favorites' || category === 'local'
+                ? `photos-render-${token}`
+                : null;
+        let adoptedLocalScope = false;
         try {
             if (useCache && items.length > 0) {
                 if (token !== this._renderToken) return;
+                this._currentItems = items;
+                const prevScope = this._activeLocalBlobScope;
+                this._activeLocalBlobScope = null;
                 this._clearElement(this._photosBody);
-                this._thumbLoadGeneration++;
-                this._thumbLoadQueue.length = 0;
-                this._thumbInFlight = 0;
+                this._releaseLocalScope(prevScope);
                 this._initIntersectionObserver();
                 await this._renderItemsInBatches(items, token);
+                if (token !== this._renderToken) return;
                 this._requestIdle(
                     async () => {
-                        await this._refreshCategoryDataInBackground(category);
+                        await this._refreshCategoryDataInBackground(category, token);
                     },
                     { timeout: 1000 }
                 );
             } else {
-                items = await this._getItemsForCategory(category);
-                this._categoryCache.set(cacheKey, { items, timestamp: now });
+                items = await this._getItemsForCategory(category, { localScope: nextLocalScope });
+                if (token !== this._renderToken) return;
+                if (cacheable) this._categoryCache.set(cacheKey, { items, timestamp: now });
                 if (items.length === 0) {
-                    if (token !== this._renderToken) return;
+                    this._currentItems = [];
+                    const prevScope = this._activeLocalBlobScope;
+                    this._activeLocalBlobScope = null;
                     this._renderEmptyState(category);
+                    this._releaseLocalScope(prevScope);
                 } else {
-                    if (token !== this._renderToken) return;
+                    this._currentItems = items;
+                    const prevScope = this._activeLocalBlobScope;
+                    this._activeLocalBlobScope = nextLocalScope;
+                    adoptedLocalScope = true;
                     this._clearElement(this._photosBody);
-                    this._thumbLoadGeneration++;
-                    this._thumbLoadQueue.length = 0;
-                    this._thumbInFlight = 0;
+                    this._releaseLocalScope(prevScope);
                     this._initIntersectionObserver();
                     await this._renderItemsInBatches(items, token);
                 }
             }
-            this._requestIdle(() => void this._updateAllCounts(), { timeout: 800 });
+            if (token === this._renderToken) {
+                this._requestIdle(() => void this._updateAllCounts(), { timeout: 800 });
+            }
         } catch (error) {
+            if (token !== this._renderToken) return;
             console.error('[PhotosWindow] Failed to render category:', error);
             if (this._photosBody) {
                 this._clearElement(this._photosBody);
@@ -476,13 +588,16 @@ export class PhotosWindow extends MacWindowBase {
                 errorWrap.appendChild(errorTitle);
                 this._photosBody.appendChild(errorWrap);
             }
+        } finally {
+            if (this._renderPendingToken === token) this._renderPendingToken = null;
+            if (!adoptedLocalScope) this._releaseLocalScope(nextLocalScope);
         }
     }
-    async _refreshCategoryDataInBackground(category) {
+    async _refreshCategoryDataInBackground(category, token) {
         try {
             const freshItems = await this._getItemsForCategory(category);
+            if (token !== this._renderToken || this._currentCategory !== category) return;
             this._categoryCache.set(category, { items: freshItems, timestamp: Date.now() });
-            if (this._currentCategory !== category) return;
             const currentIds = Array.from(
                 this._photosBody?.querySelectorAll('.photos-card') || []
             ).map((card) => String(card?.dataset?.wallpaperId || ''));
@@ -514,35 +629,35 @@ export class PhotosWindow extends MacWindowBase {
                     return;
                 }
                 const frag = document.createDocumentFragment();
+                const batchCards = [];
                 let appended = 0;
                 const currentBatchSize = index === 0 ? firstBatchSize : batchSize;
                 while (index < items.length && appended < currentBatchSize) {
                     if (
                         deadline &&
+                        !deadline.didTimeout &&
                         typeof deadline.timeRemaining === 'function' &&
                         deadline.timeRemaining() <= 0
                     )
                         break;
                     const card = this._createWallpaperItemElement(items[index]);
+                    card.dataset.observed = '1';
+                    batchCards.push(card);
                     frag.appendChild(card);
                     index++;
                     appended++;
                 }
                 this._photosBody.appendChild(frag);
-                const newCards = this._photosBody.querySelectorAll(
-                    '.photos-card:not([data-observed])'
-                );
-                newCards.forEach((card) => {
-                    card.dataset.observed = '1';
+                for (const card of batchCards) {
                     this._observeCard(card);
-                });
+                }
                 if (index < items.length) {
-                    this._requestIdle(step, { timeout: 300 });
+                    this._requestIdle(step, { timeout: 300, onCancel: resolve });
                 } else {
                     resolve();
                 }
             };
-            this._requestIdle(step, { timeout: 100 });
+            this._requestIdle(step, { timeout: 100, onCancel: resolve });
         });
     }
     _renderEmptyState(category) {
@@ -599,19 +714,32 @@ export class PhotosWindow extends MacWindowBase {
             category === 'all' ||
             (this._isRemoteProviderCategory(category) && provider === category);
         if (!shouldShowInCategory) return;
-        const alreadyExists = this._getCardElementsById(libItem.id).some(
+        if (this._renderPendingToken !== null || libItem.kind !== 'remote') {
+            this._queueExternalRefresh();
+            return;
+        }
+        const mapped = this._libraryRemoteToWallpaperItem(libItem);
+        this._currentItems = this._currentItems.filter(
+            (item) => item.id !== mapped.id || item.source === 'local'
+        );
+        const existing = this._getCardElementsById(libItem.id).find(
             (card) => card?.dataset?.source !== 'local'
         );
-        if (alreadyExists) return;
+        if (existing) {
+            // Undo can occur while the old card is still in its original DOM slot.
+            const visibleCards = [...this._photosBody.querySelectorAll('.photos-card')].filter(
+                (card) => card === existing || !card.hasAttribute('inert')
+            );
+            this._currentItems.splice(visibleCards.indexOf(existing), 0, mapped);
+            return;
+        }
+        this._currentItems.unshift(mapped);
         if (this._photosBody.querySelector('.photos-empty')) {
             this._clearElement(this._photosBody);
         }
-        if (libItem.kind === 'remote') {
-            this._photosBody.prepend(
-                this._createWallpaperItemElement(this._libraryRemoteToWallpaperItem(libItem))
-            );
-            this._drainThumbQueue();
-        }
+        const card = this._createWallpaperItemElement(mapped);
+        this._photosBody.prepend(card);
+        this._observeOrEnqueueCard(card);
     }
     _cssEscape(value) {
         const v = String(value ?? '');
@@ -627,6 +755,7 @@ export class PhotosWindow extends MacWindowBase {
         const cards = this._getCardElementsById(id);
         for (const card of cards) {
             if (card?.dataset?.source === 'local') continue;
+            if (isFavorited) this._cancelCardRemoval(card);
             card.classList.toggle('is-favorite', Boolean(isFavorited));
             const btn = card.querySelector('button[data-action="toggle"]');
             if (!btn) continue;
@@ -639,6 +768,10 @@ export class PhotosWindow extends MacWindowBase {
             this._isRemoteProviderCategory(this._currentCategory) ||
             this._currentCategory === 'all';
         if (shouldRemoveOnUnfavorite && !isFavorited) {
+            if (this._renderPendingToken !== null) this._queueExternalRefresh();
+            this._currentItems = this._currentItems.filter(
+                (item) => String(item.id) !== String(id) || item.source === 'local'
+            );
             for (const card of cards) {
                 if (card?.dataset?.source === 'local') continue;
                 this._animateCardRemoval(card);
@@ -651,16 +784,32 @@ export class PhotosWindow extends MacWindowBase {
         );
     }
     _animateCardRemoval(card) {
-        if (!card) return;
+        if (!card || this._cardRemovalTimers.has(card)) return;
+        const token = this._renderToken;
+        card.setAttribute('inert', '');
         card.style.transition = 'opacity 0.3s ease-out, transform 0.3s ease-out';
         card.style.opacity = '0';
         card.style.transform = 'scale(0.95)';
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+            this._cardRemovalTimers.delete(card);
+            if (token !== this._renderToken) return;
+            this._thumbIntersectionObserver?.unobserve(card);
             card.remove();
             if (this._photosBody && this._photosBody.children.length === 0) {
                 this._renderEmptyState(this._currentCategory);
             }
         }, 300);
+        this._cardRemovalTimers.set(card, timer);
+    }
+    _cancelCardRemoval(card) {
+        const timer = this._cardRemovalTimers.get(card);
+        if (timer === undefined) return;
+        this._cardRemovalTimers.delete(card);
+        clearTimeout(timer);
+        card.removeAttribute('inert');
+        card.style.removeProperty('transition');
+        card.style.removeProperty('opacity');
+        card.style.removeProperty('transform');
     }
     _invalidateCategoryCache(categories = null) {
         if (categories === null) {
@@ -671,19 +820,13 @@ export class PhotosWindow extends MacWindowBase {
             }
         }
     }
-    _removeGridCard(id, { source, animate = true } = {}) {
-        const cards = this._getCardElementsById(id);
-        for (const card of cards) {
-            if (source && card?.dataset?.source !== source) continue;
-            if (animate) {
-                this._animateCardRemoval(card);
-            } else {
-                card.remove();
-            }
-        }
-        this._invalidateCategoryCache(['local', 'all', this._currentCategory]);
-        if (!animate && this._photosBody && this._photosBody.children.length === 0) {
-            this._renderEmptyState(this._currentCategory);
+    async _refreshAfterLocalRemoval() {
+        if (!this._isOpen) return;
+        if (['local', 'all', 'favorites'].includes(this._currentCategory)) {
+            // A single file can also appear as a favorite, including in a pending batch.
+            await this._refreshAfterStateChange({ context: 'external' });
+        } else {
+            this._scheduleCountRefresh();
         }
     }
     async _syncImmersiveAfterStateChange() {
@@ -739,9 +882,12 @@ export class PhotosWindow extends MacWindowBase {
         el.className = `photos-card${isFavorited ? ' is-favorite' : ''}${isLocal ? ' is-local' : ''}${isCurrent ? ' is-current-wallpaper' : ''}`;
         el.dataset.wallpaperId = id;
         el.dataset.source = source;
-        const image = document.createElement('div');
+        const image = document.createElement('button');
+        image.type = 'button';
         image.className = 'photos-card-image';
-        const skeleton = document.createElement('div');
+        image.dataset.action = 'preview';
+        image.setAttribute('aria-label', String(wallpaper?.name || t('photos')));
+        const skeleton = document.createElement('span');
         skeleton.className = 'photos-card-skeleton';
         image.appendChild(skeleton);
         const safeThumb = this._safeUrl(String(wallpaper?.thumbnail ?? ''), {
@@ -762,8 +908,6 @@ export class PhotosWindow extends MacWindowBase {
                 img.src = safeThumb;
                 img.dataset.thumbLoaded = '1';
                 el.classList.add('is-loaded');
-            } else {
-                this._enqueueThumbnail(img);
             }
         }
         image.appendChild(img);
@@ -824,11 +968,33 @@ export class PhotosWindow extends MacWindowBase {
             this._events.add(densitySlider, 'input', (e) => {
                 const value = Number.parseInt(String(e.target?.value || ''), 10);
                 if (!Number.isFinite(value)) return;
-                this._cardMinWidth = Math.max(140, Math.min(280, value));
-                this._photosBody?.style.setProperty(
-                    '--photos-card-min-width',
-                    `${this._cardMinWidth}px`
-                );
+                const clamped = Math.max(140, Math.min(280, value));
+                this._cardMinWidth = clamped;
+
+                if (typeof requestAnimationFrame !== 'function') {
+                    this._photosBody?.style.setProperty('--photos-card-min-width', `${clamped}px`);
+                    return;
+                }
+
+                // Leading-edge commit applies immediately on the first event, while rapid
+                // slider drags within the same frame coalesce to a single trailing rAF commit.
+                if (!this._densitySliderRaf) {
+                    this._photosBody?.style.setProperty('--photos-card-min-width', `${clamped}px`);
+                    this._densitySliderPendingWidth = null;
+                    this._densitySliderRaf = requestAnimationFrame(() => {
+                        this._densitySliderRaf = null;
+                        const pending = this._densitySliderPendingWidth;
+                        this._densitySliderPendingWidth = null;
+                        if (pending != null) {
+                            this._photosBody?.style.setProperty(
+                                '--photos-card-min-width',
+                                `${pending}px`
+                            );
+                        }
+                    });
+                } else {
+                    this._densitySliderPendingWidth = clamped;
+                }
             });
         }
         const storageClearBtn = this._window.querySelector('#photosStorageClear');
@@ -884,7 +1050,11 @@ export class PhotosWindow extends MacWindowBase {
                 }
                 const item = e.target.closest('.photos-card');
                 if (item && item.dataset.wallpaperId) {
-                    this._immersiveViewer.show(item.dataset.wallpaperId, item.dataset.source);
+                    void this._immersiveViewer.show(
+                        item.dataset.wallpaperId,
+                        item.dataset.source,
+                        item.querySelector('[data-action="preview"]')
+                    );
                 }
             });
         }
@@ -892,8 +1062,11 @@ export class PhotosWindow extends MacWindowBase {
     }
     async _refreshAfterStateChange({ context } = {}) {
         if (context === 'external') {
-            await this._renderCategory(this._currentCategory);
-            await this._syncImmersiveAfterStateChange();
+            if (!this._isOpen || this.isDestroyed) return;
+            const render = this._renderCategory(this._currentCategory);
+            const token = this._renderToken;
+            await render;
+            if (token === this._renderToken) await this._syncImmersiveAfterStateChange();
             return;
         }
         await this._syncImmersiveAfterStateChange();

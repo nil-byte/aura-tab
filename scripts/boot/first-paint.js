@@ -92,6 +92,10 @@
         const size = normalizeStyleString(input.size, 'cover');
         const position = normalizeStyleString(input.position, '50% 50%');
         const repeat = normalizeStyleString(input.repeat, 'no-repeat');
+        const imageKey =
+            previewDataUrl && typeof input.imageKey === 'string' && input.imageKey.length <= 4096
+                ? input.imageKey
+                : null;
         const blur = normalizeBlur(input.blur);
         const brightness = normalizeBrightness(input.brightness);
         const overlay = normalizeOverlay(input.overlay);
@@ -105,6 +109,7 @@
             size,
             position,
             repeat,
+            ...(imageKey ? { imageKey } : {}),
             blur,
             brightness,
             overlay,
@@ -241,6 +246,12 @@
     }
 
     function armFirstPaint() {
+        const root = typeof document !== 'undefined' ? document.documentElement : null;
+        if (root?.dataset?.firstPaint === 'armed') {
+            return (
+                normalizeColor(root.style?.getPropertyValue('--solid-background')) || FALLBACK_COLOR
+            );
+        }
         const snapshot = readStoredSnapshot();
         if (snapshot) {
             return applySnapshot(snapshot, { armed: true });

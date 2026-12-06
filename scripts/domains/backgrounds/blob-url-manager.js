@@ -8,7 +8,7 @@ class BlobUrlManager {
 
     create(blob, scope = 'default') {
         const url = URL.createObjectURL(blob);
-        this._urls.set(url, { url, refCount: 1, createdAt: Date.now() });
+        this._urls.set(url, { scope, refCount: 1, createdAt: Date.now() });
         if (!this._scopeUrls.has(scope)) {
             this._scopeUrls.set(scope, new Set());
         }
@@ -32,9 +32,9 @@ class BlobUrlManager {
                 URL.revokeObjectURL(url);
             } catch {}
             this._urls.delete(url);
-            for (const scopeSet of this._scopeUrls.values()) {
-                scopeSet.delete(url);
-            }
+            const scopeUrls = this._scopeUrls.get(entry.scope);
+            scopeUrls?.delete(url);
+            if (scopeUrls?.size === 0) this._scopeUrls.delete(entry.scope);
         }
     }
 

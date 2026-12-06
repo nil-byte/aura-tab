@@ -1,12 +1,21 @@
-import { openIdb, idbRequest, idbCursorAll, idbCursorEach } from '../../shared/storage.js';
+import {
+    openIdb,
+    idbRequest,
+    idbBatch,
+    idbCursorAll,
+    idbCursorEach
+} from '../../shared/storage.js';
+import { fetchBlobWithTimeout } from '../../shared/net.js';
+
+const LAST_ACCESSED_UPDATE_INTERVAL_MS = 60 * 60 * 1000;
 
 const ASSETS_CONFIG = Object.freeze({
     DB_NAME: 'aura-tab-assets',
     DB_VERSION: 1,
     STORE_NAME: 'images',
     thumbnail: Object.freeze({
-        maxWidth: 960,
-        maxHeight: 960,
+        maxWidth: 560,
+        maxHeight: 560,
         quality: 0.84,
         format: 'image/webp',
         version: 2
@@ -27,6 +36,9 @@ class AssetsStore {
         this._initFailed = false;
         this._consecutiveFailures = 0;
         this._objectUrls = new Map();
+        this._evictionScheduled = false;
+        this._evictionInFlight = false;
+        this._evictionPending = false;
     }
     async init() {
         if (this._initialized) return;
@@ -102,41 +114,122 @@ class AssetsStore {
     getThumbnailVersion() {
         return ASSETS_CONFIG.thumbnail.version;
     }
+    async _updateRecordAtomic(id, updater) {
+        await this.init();
+        const db = await this._openDb();
+        return new Promise((resolve, reject) => {
+            try {
+                const tx = db.transaction(ASSETS_CONFIG.STORE_NAME, 'readwrite');
+                const store = tx.objectStore(ASSETS_CONFIG.STORE_NAME);
+                const isRealTx =
+                    typeof IDBTransaction !== 'undefined' && tx instanceof IDBTransaction;
+                let settled = false;
+                let outcome = false;
+
+                const finish = (value) => {
+                    if (settled) return;
+                    settled = true;
+                    resolve(value);
+                };
+
+                const fail = (err) => {
+                    if (settled) return;
+                    settled = true;
+                    reject(err);
+                };
+
+                if (isRealTx) {
+                    tx.oncomplete = () => finish(outcome);
+                    tx.onerror = () =>
+                        fail(
+                            new Error(
+                                `[IDB] Atomic update failed: ${tx.error?.message || 'Unknown error'}`,
+                                { cause: tx.error }
+                            )
+                        );
+                    tx.onabort = () =>
+                        fail(
+                            new Error(
+                                `[IDB] Atomic update aborted: ${tx.error?.message || 'Unknown error'}`,
+                                { cause: tx.error }
+                            )
+                        );
+                }
+
+                const getReq = store.get(id);
+                getReq.onerror = () =>
+                    fail(
+                        new Error(
+                            `[IDB] Atomic get failed: ${getReq.error?.message || 'Unknown error'}`,
+                            { cause: getReq.error }
+                        )
+                    );
+                getReq.onsuccess = () => {
+                    let next;
+                    try {
+                        next = updater(getReq.result || null);
+                    } catch (err) {
+                        if (isRealTx) {
+                            try {
+                                tx.abort();
+                            } catch {}
+                        }
+                        fail(err);
+                        return;
+                    }
+                    if (!next) {
+                        outcome = false;
+                        if (!isRealTx) finish(false);
+                        return;
+                    }
+                    outcome = true;
+                    const putReq = store.put(next);
+                    putReq.onerror = () =>
+                        fail(
+                            new Error(
+                                `[IDB] Atomic put failed: ${putReq.error?.message || 'Unknown error'}`,
+                                { cause: putReq.error }
+                            )
+                        );
+                    if (!isRealTx) {
+                        putReq.onsuccess = () => finish(true);
+                    }
+                };
+            } catch (error) {
+                reject(error);
+            }
+        });
+    }
+
     async saveThumbnail(id, blob, metadata = {}) {
         if (!id || !blob || this.isDegraded()) return false;
         try {
-            await this.init();
-            const db = await this._openDb();
             const now = Date.now();
             const thumbnailVersion = metadata.thumbnailVersion ?? ASSETS_CONFIG.thumbnail.version;
-            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
-                store.get(id)
-            );
-            const entry = existing
-                ? {
-                      ...existing,
-                      thumbnailBlob: blob,
-                      thumbnailSize: blob.size,
-                      thumbnailVersion,
-                      lastAccessedAt: now
-                  }
-                : {
-                      id,
-                      thumbnailBlob: blob,
-                      thumbnailSize: blob.size,
-                      thumbnailVersion,
-                      cachedAt: now,
-                      lastAccessedAt: now,
-                      isUserPinned: false,
-                      status: 'valid',
-                      provider: metadata.provider || '',
-                      sourceUrl: metadata.sourceUrl || ''
-                  };
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
-                store.put(entry)
+            const saved = await this._updateRecordAtomic(id, (existing) =>
+                existing
+                    ? {
+                          ...existing,
+                          thumbnailBlob: blob,
+                          thumbnailSize: blob.size,
+                          thumbnailVersion,
+                          lastAccessedAt: now
+                      }
+                    : {
+                          id,
+                          thumbnailBlob: blob,
+                          thumbnailSize: blob.size,
+                          thumbnailVersion,
+                          cachedAt: now,
+                          lastAccessedAt: now,
+                          isUserPinned: false,
+                          status: 'valid',
+                          provider: metadata.provider || '',
+                          sourceUrl: metadata.sourceUrl || ''
+                      }
             );
             this._resetDegradedState();
-            return true;
+            return saved;
         } catch (error) {
             this._recordFailure();
             console.error('[AssetsStore] saveThumbnail error:', error);
@@ -153,7 +246,7 @@ class AssetsStore {
             );
             this._resetDegradedState();
             if (!entry?.thumbnailBlob) return null;
-            this._updateLastAccessedAtAsync(id);
+            this._updateLastAccessedAtAsync(id, entry.lastAccessedAt);
             return {
                 blob: entry.thumbnailBlob,
                 thumbnailVersion: Number(entry.thumbnailVersion) || 1,
@@ -175,7 +268,7 @@ class AssetsStore {
             );
             this._resetDegradedState();
             if (!entry?.thumbnailBlob) return null;
-            this._updateLastAccessedAtAsync(id);
+            this._updateLastAccessedAtAsync(id, entry.lastAccessedAt);
             return entry.thumbnailBlob;
         } catch (error) {
             this._recordFailure();
@@ -201,28 +294,29 @@ class AssetsStore {
     async saveFullImage(id, blob) {
         if (!id || !blob || this.isDegraded()) return false;
         try {
-            await this.init();
-            const db = await this._openDb();
             const now = Date.now();
-            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
-                store.get(id)
-            );
-            if (!existing) {
-                console.warn('[AssetsStore] Cannot save full image: thumbnail not found for', id);
-                return false;
-            }
-            const entry = {
-                ...existing,
-                fullBlob: blob,
-                fullSize: blob.size,
-                lastAccessedAt: now
-            };
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
-                store.put(entry)
-            );
+            const fullRevision = globalThis.crypto?.randomUUID?.() ?? `${now}-${Math.random()}`;
+            const saved = await this._updateRecordAtomic(id, (existing) => {
+                if (!existing) {
+                    console.warn(
+                        '[AssetsStore] Cannot save full image: thumbnail not found for',
+                        id
+                    );
+                    return null;
+                }
+                return {
+                    ...existing,
+                    fullBlob: blob,
+                    fullSize: blob.size,
+                    fullRevision,
+                    lastAccessedAt: now
+                };
+            });
             this._resetDegradedState();
-            this._scheduleEviction();
-            return true;
+            if (saved) {
+                this._scheduleEviction();
+            }
+            return saved;
         } catch (error) {
             this._recordFailure();
             console.error('[AssetsStore] saveFullImage error:', error);
@@ -239,7 +333,7 @@ class AssetsStore {
             );
             this._resetDegradedState();
             if (!entry?.fullBlob) return null;
-            this._updateLastAccessedAtAsync(id);
+            this._updateLastAccessedAtAsync(id, entry.lastAccessedAt);
             return entry.fullBlob;
         } catch (error) {
             this._recordFailure();
@@ -265,18 +359,12 @@ class AssetsStore {
     async setStatus(id, status) {
         if (!id || this.isDegraded()) return false;
         try {
-            await this.init();
-            const db = await this._openDb();
-            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
-                store.get(id)
-            );
-            if (!existing) return false;
-            existing.status = status;
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
-                store.put(existing)
-            );
+            const saved = await this._updateRecordAtomic(id, (existing) => {
+                if (!existing) return null;
+                return { ...existing, status };
+            });
             this._resetDegradedState();
-            return true;
+            return saved;
         } catch (error) {
             this._recordFailure();
             console.error('[AssetsStore] setStatus error:', error);
@@ -303,19 +391,16 @@ class AssetsStore {
     async deleteFullImage(id) {
         if (!id || this.isDegraded()) return false;
         try {
-            await this.init();
-            const db = await this._openDb();
-            const existing = await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readonly', (store) =>
-                store.get(id)
-            );
-            if (!existing) return false;
-            delete existing.fullBlob;
-            delete existing.fullSize;
-            await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) =>
-                store.put(existing)
-            );
+            const deleted = await this._updateRecordAtomic(id, (existing) => {
+                if (!existing) return null;
+                const next = { ...existing };
+                delete next.fullBlob;
+                delete next.fullSize;
+                delete next.fullRevision;
+                return next;
+            });
             this._resetDegradedState();
-            return true;
+            return deleted;
         } catch (error) {
             this._recordFailure();
             console.error('[AssetsStore] deleteFullImage error:', error);
@@ -326,12 +411,14 @@ class AssetsStore {
         try {
             await this.init();
             const db = await this._openDb();
-            this._revokeAllObjectUrls();
             await idbRequest(db, ASSETS_CONFIG.STORE_NAME, 'readwrite', (store) => store.clear());
+            this._revokeAllObjectUrls();
             this._resetDegradedState();
+            return true;
         } catch (error) {
             this._recordFailure();
             console.error('[AssetsStore] clear error:', error);
+            return false;
         }
     }
     async getStats() {
@@ -393,7 +480,10 @@ class AssetsStore {
         }
     }
     _scheduleEviction() {
+        if (this._evictionScheduled) return;
+        this._evictionScheduled = true;
         const doEviction = () => {
+            this._evictionScheduled = false;
             this._evictIfNeeded().catch((error) => {
                 console.warn('[AssetsStore] Eviction failed:', error);
             });
@@ -405,45 +495,88 @@ class AssetsStore {
         }
     }
     async _evictIfNeeded() {
+        if (this._evictionInFlight) {
+            this._evictionPending = true;
+            return;
+        }
+        this._evictionInFlight = true;
         try {
-            const stats = await this.getStats();
-            const { maxCacheSize, maxEntries, lruExcludePinned } = ASSETS_CONFIG.fullImage;
-            if (stats.fullSize <= maxCacheSize && stats.fullCount <= maxEntries) {
-                return;
-            }
             const db = await this._openDb();
+            const { maxCacheSize, maxEntries, lruExcludePinned } = ASSETS_CONFIG.fullImage;
             const entries = await idbCursorAll(db, ASSETS_CONFIG.STORE_NAME, (store) =>
                 store.index('lastAccessedAt').openCursor()
             );
-            const withFullImage = entries.filter((e) => e.fullBlob);
-            const candidates = lruExcludePinned
-                ? withFullImage.filter((e) => !e.isUserPinned)
-                : withFullImage;
-            let currentSize = stats.fullSize;
-            let currentCount = stats.fullCount;
+            let fullCount = 0;
+            let fullSize = 0;
+            const withFullImage = [];
+            for (const entry of entries) {
+                if (entry?.fullBlob) {
+                    fullCount++;
+                    fullSize += entry.fullSize || 0;
+                    if (!lruExcludePinned || !entry.isUserPinned) {
+                        withFullImage.push(entry);
+                    }
+                }
+            }
+            if (fullSize <= maxCacheSize && fullCount <= maxEntries) {
+                return;
+            }
             const toEvict = [];
-            for (const entry of candidates) {
-                if (currentSize <= maxCacheSize && currentCount <= maxEntries) break;
+            for (const entry of withFullImage) {
+                if (fullSize <= maxCacheSize && fullCount <= maxEntries) break;
                 if (toEvict.length >= ASSETS_CONFIG.EVICTION_BATCH) break;
-                toEvict.push(entry.id);
-                currentSize -= entry.fullSize || 0;
-                currentCount--;
+                toEvict.push(entry);
+                fullSize -= entry.fullSize || 0;
+                fullCount--;
             }
             if (toEvict.length > 0) {
-                for (const id of toEvict) {
-                    await this.deleteFullImage(id);
-                }
-                if (currentSize > maxCacheSize || currentCount > maxEntries) {
+                let needsRescan = false;
+                await idbBatch(db, ASSETS_CONFIG.STORE_NAME, (store) => {
+                    for (const entry of toEvict) {
+                        const request = store.get(entry.id);
+                        request.onsuccess = () => {
+                            const current = request.result;
+                            if (!current?.fullBlob) return;
+                            if (
+                                (lruExcludePinned && current.isUserPinned) ||
+                                current.fullRevision !== entry.fullRevision ||
+                                current.lastAccessedAt !== entry.lastAccessedAt ||
+                                current.fullSize !== entry.fullSize
+                            ) {
+                                needsRescan = true;
+                                return;
+                            }
+                            delete current.fullBlob;
+                            delete current.fullSize;
+                            delete current.fullRevision;
+                            store.put(current);
+                        };
+                    }
+                });
+                if (needsRescan || fullSize > maxCacheSize || fullCount > maxEntries) {
                     this._scheduleEviction();
                 }
             }
         } catch (error) {
             console.error('[AssetsStore] _evictIfNeeded error:', error);
+        } finally {
+            this._evictionInFlight = false;
+            if (this._evictionPending) {
+                this._evictionPending = false;
+                this._scheduleEviction();
+            }
         }
     }
-    _updateLastAccessedAtAsync(id) {
-        if (!id) return;
-        if (!this._db) return;
+    _updateLastAccessedAtAsync(id, lastAccessedAt = 0) {
+        if (!id || !this._db) return;
+        const now = Date.now();
+        if (
+            Number.isFinite(lastAccessedAt) &&
+            lastAccessedAt > 0 &&
+            now - lastAccessedAt < LAST_ACCESSED_UPDATE_INTERVAL_MS
+        ) {
+            return;
+        }
         queueMicrotask(() => {
             const currentDb = this._db;
             if (!currentDb || this._initFailed) return;
@@ -454,7 +587,7 @@ class AssetsStore {
                 getRequest.onsuccess = () => {
                     const entry = getRequest.result;
                     if (entry) {
-                        entry.lastAccessedAt = Date.now();
+                        entry.lastAccessedAt = now;
                         store.put(entry);
                     }
                 };
@@ -512,10 +645,24 @@ class AssetsStore {
             if (!entry?.fullBlob) return null;
             const upgraded = await this._compressBlob(entry.fullBlob, ASSETS_CONFIG.thumbnail);
             if (!upgraded) return null;
-            await this.saveThumbnail(id, upgraded, {
-                thumbnailVersion: ASSETS_CONFIG.thumbnail.version
+            const saved = await this._updateRecordAtomic(id, (current) => {
+                if (
+                    !current?.fullBlob ||
+                    current.fullRevision !== entry.fullRevision ||
+                    current.cachedAt !== entry.cachedAt
+                ) {
+                    return null;
+                }
+                if (current.thumbnailVersion >= ASSETS_CONFIG.thumbnail.version) return null;
+                return {
+                    ...current,
+                    thumbnailBlob: upgraded,
+                    thumbnailSize: upgraded.size,
+                    thumbnailVersion: ASSETS_CONFIG.thumbnail.version,
+                    lastAccessedAt: Date.now()
+                };
             });
-            return upgraded;
+            return saved ? upgraded : null;
         } catch (error) {
             this._recordFailure();
             console.error('[AssetsStore] upgradeThumbnailFromCache error:', error);
@@ -525,10 +672,9 @@ class AssetsStore {
     async compressToThumbnail(imageUrl) {
         if (!imageUrl) return null;
         try {
-            const response = await fetch(imageUrl);
-            if (!response.ok) return null;
-            const blob = await response.blob();
-            return await this._compressBlob(blob, ASSETS_CONFIG.thumbnail);
+            const result = await fetchBlobWithTimeout(imageUrl, {}, 25000);
+            if (!result.ok || !result.blob) return null;
+            return await this._compressBlob(result.blob, ASSETS_CONFIG.thumbnail);
         } catch (error) {
             console.error('[AssetsStore] compressToThumbnail error:', error);
             return null;
@@ -537,15 +683,46 @@ class AssetsStore {
     async downloadFullImage(imageUrl) {
         if (!imageUrl) return null;
         try {
-            const response = await fetch(imageUrl);
-            if (!response.ok) return null;
-            return await response.blob();
+            const result = await fetchBlobWithTimeout(imageUrl, {}, 30000);
+            if (!result.ok || !result.blob) return null;
+            return result.blob;
         } catch (error) {
             console.error('[AssetsStore] downloadFullImage error:', error);
             return null;
         }
     }
     async _compressBlob(blob, config) {
+        const format = config.format || 'image/webp';
+        const quality = config.quality || 0.7;
+        const { maxWidth, maxHeight } = config;
+
+        if (typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function') {
+            let bitmap = null;
+            try {
+                bitmap = await createImageBitmap(blob);
+                let { width, height } = bitmap;
+                if (width > maxWidth || height > maxHeight) {
+                    const ratio = Math.min(maxWidth / width, maxHeight / height);
+                    width = Math.max(1, Math.round(width * ratio));
+                    height = Math.max(1, Math.round(height * ratio));
+                }
+                const canvas = new OffscreenCanvas(width, height);
+                const ctx = canvas.getContext('2d');
+                if (ctx && typeof canvas.convertToBlob === 'function') {
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.imageSmoothingQuality = 'high';
+                    ctx.drawImage(bitmap, 0, 0, width, height);
+                    return await canvas.convertToBlob({ type: format, quality });
+                }
+            } catch {
+                // Fallback to DOM Image + canvas below
+            } finally {
+                try {
+                    bitmap?.close?.();
+                } catch {}
+            }
+        }
+
         if (typeof document === 'undefined') {
             return null;
         }
@@ -562,7 +739,6 @@ class AssetsStore {
                         return;
                     }
                     let { width, height } = img;
-                    const { maxWidth, maxHeight } = config;
                     if (width > maxWidth || height > maxHeight) {
                         const ratio = Math.min(maxWidth / width, maxHeight / height);
                         width = Math.round(width * ratio);
@@ -573,11 +749,7 @@ class AssetsStore {
                     ctx.imageSmoothingEnabled = true;
                     ctx.imageSmoothingQuality = 'high';
                     ctx.drawImage(img, 0, 0, width, height);
-                    canvas.toBlob(
-                        (result) => resolve(result),
-                        config.format || 'image/webp',
-                        config.quality || 0.7
-                    );
+                    canvas.toBlob((result) => resolve(result), format, quality);
                 } catch (error) {
                     console.error('[AssetsStore] _compressBlob error:', error);
                     resolve(null);

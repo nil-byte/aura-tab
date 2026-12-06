@@ -132,20 +132,22 @@ async function createFirstPaintPreviewDataUrl(sourceImageUrl, sourceImg = null) 
 }
 
 function persistFirstPaintSnapshot(snapshot) {
-    if (!snapshot || typeof snapshot !== 'object') return;
+    if (!snapshot || typeof snapshot !== 'object') return false;
 
     const firstPaintApi = globalThis[FIRST_PAINT_API_KEY];
     if (firstPaintApi && typeof firstPaintApi.persistFirstPaintSnapshot === 'function') {
         try {
-            firstPaintApi.persistFirstPaintSnapshot(snapshot);
+            return firstPaintApi.persistFirstPaintSnapshot(snapshot);
         } catch {}
-        return;
+        return false;
     }
 
     try {
-        if (typeof localStorage === 'undefined') return;
+        if (typeof localStorage === 'undefined') return false;
         localStorage.setItem(FIRST_PAINT_SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+        return true;
     } catch {}
+    return false;
 }
 
 export function queueFirstPaintSnapshot(detail) {
@@ -153,12 +155,50 @@ export function queueFirstPaintSnapshot(detail) {
     if (!color) return;
 
     const imageUrl = extractCssImageUrl(detail.image);
-    const sourceImg = detail?.sourceImg || null;
+    const size = sanitizeStyleValue(detail.size, 'cover');
+    const position = sanitizeStyleValue(detail.position, '50% 50%');
+    const repeat = sanitizeStyleValue(detail.repeat, 'no-repeat');
+    const bgId = typeof detail?.background?.id === 'string' ? detail.background.id : '';
+    const originalUrl = detail?.snapshotSource?.originalUrl || imageUrl;
+    const imageKey =
+        imageUrl && bgId
+            ? JSON.stringify([
+                  bgId,
+                  detail?.snapshotSource?.stage || 'primary',
+                  originalUrl.startsWith('blob:') ? null : originalUrl,
+                  size,
+                  position,
+                  repeat,
+                  color
+              ])
+            : null;
+    // A cache hit still supersedes previews queued before the latest wallpaper change.
     const revision = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
     latestRevision = revision;
     try {
         localStorage.setItem(FIRST_PAINT_REVISION_KEY, revision);
     } catch {}
+
+    const readFilters = () => ({
+        blur: resolveVisualFilterValue('--bg-blur', 0),
+        brightness: resolveVisualFilterValue('--bg-brightness', 1),
+        overlay: resolveVisualFilterValue('--bg-overlay', 0)
+    });
+
+    if (imageKey) {
+        try {
+            const snapshot = globalThis[FIRST_PAINT_API_KEY]?.readStoredSnapshot?.();
+            if (
+                snapshot?.previewDataUrl &&
+                snapshot.imageKey === imageKey &&
+                Object.entries(readFilters()).every(([filter, value]) => snapshot[filter] === value)
+            ) {
+                return;
+            }
+        } catch {}
+    }
+
+    const sourceImg = detail?.sourceImg || null;
     const isCurrent = () => {
         if (revision !== latestRevision) return false;
         try {
@@ -173,13 +213,12 @@ export function queueFirstPaintSnapshot(detail) {
             v: FIRST_PAINT_SNAPSHOT_VERSION,
             color,
             previewDataUrl,
-            size: sanitizeStyleValue(detail.size, 'cover'),
-            position: sanitizeStyleValue(detail.position, '50% 50%'),
-            repeat: sanitizeStyleValue(detail.repeat, 'no-repeat'),
+            size,
+            position,
+            repeat,
+            ...(previewDataUrl && imageKey ? { imageKey } : {}),
             // The filters can change while image decoding or the idle callback is pending.
-            blur: resolveVisualFilterValue('--bg-blur', 0),
-            brightness: resolveVisualFilterValue('--bg-brightness', 1),
-            overlay: resolveVisualFilterValue('--bg-overlay', 0),
+            ...readFilters(),
             ts: Date.now()
         };
         persistFirstPaintSnapshot(snapshot);

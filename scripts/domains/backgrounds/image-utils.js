@@ -21,6 +21,7 @@ const ALLOWED_IMAGE_TYPES = new Set([
     'image/jpeg',
     'image/png',
     'image/webp',
+    'image/avif',
     'image/gif',
     'image/bmp'
 ]);

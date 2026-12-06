@@ -57,8 +57,8 @@ describe('background transition pipeline', () => {
         });
 
         expect(result).toBe(prepared);
-        expect(system._prepareBackgroundForDisplay).toHaveBeenCalledWith(prepared, { timeoutMs: 360 });
-        expect(system._applyBackgroundInternal).toHaveBeenCalledWith(prepared, { renderMode: 'single-stage' });
+        expect(system._prepareBackgroundForDisplay).toHaveBeenCalledWith(prepared, { timeoutMs: 180 });
+        expect(system._applyBackgroundInternal).toHaveBeenCalledWith(prepared, { renderMode: 'progressive' });
         expect(system._saveBackgroundState).toHaveBeenCalledWith(prepared);
         expect(system.preloadNextBackground).toHaveBeenCalledTimes(1);
         expect(system.currentBackground).toBe(prepared);
@@ -124,7 +124,7 @@ describe('background transition pipeline', () => {
         });
 
         expect(system._applyBackgroundInternal).toHaveBeenCalledWith(prepared, {
-            renderMode: 'single-stage',
+            renderMode: 'progressive',
             phase: 'startup'
         });
     });

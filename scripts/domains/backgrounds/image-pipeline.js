@@ -17,6 +17,7 @@ export {
     needsBackgroundChange,
     showNotification,
     runBackgroundTransition,
+    releasePreloadedUrls,
     backgroundApplyMethods,
     applyBackgroundMethodsTo
 } from './background-apply.js';

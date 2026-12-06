@@ -14,13 +14,21 @@ import {
 import {
     getApplyOptions as getBackgroundApplyOptions,
     isOnlineBackgroundType,
+    releasePreloadedUrlsWith,
+    shouldPreloadNextBackground,
     BackgroundMetadataCache,
     Mutex,
     textureManager
 } from './controller-actions.js';
+import {
+    popPrewarmedBackground,
+    requestSwPrewarmRefill,
+    resolveDisplayTargetWidth
+} from './prewarm-pool.js';
 import { localFilesManager } from './source-local.js';
 import { getProvider } from './source-remote.js';
 import { DEFAULT_SETTINGS } from './types.js';
+import { computeCoverPosition } from './smart-crop.js';
 import { syncFirstPaintFilters } from './first-paint-snapshot.js';
 import { resolveEffectiveFrequency } from './refresh-policy.js';
 import { BACKGROUND_SYNC_METHODS, RUNTIME_KEYS } from './controller-sync.js';
@@ -66,6 +74,11 @@ class BackgroundSystem {
         this._initPromise = null;
         this._pendingRefreshRequest = null;
         this._lastHandledRefreshRequestId = null;
+        this._pendingSyncedBackground = null;
+        this._startupPreloadTimer = null;
+        this._viewportResizeHandler = null;
+        this._viewportResizeFrame = null;
+        this._mountedWallpaper = null;
     }
 
     async init() {
@@ -89,6 +102,7 @@ class BackgroundSystem {
         }
 
         this.createDOMStructure();
+        this._initViewportResizeListener();
 
         // Listen before the initial reads. Replay changes after the warm layer is mounted.
         const startupGeneration = this._loadGeneration;
@@ -128,17 +142,58 @@ class BackgroundSystem {
 
         if (hasStoredStartupBackground) {
             try {
-                const startupType = this.currentBackground?.file ? 'files' : this.settings.type;
-                await runBackgroundTransition(this, {
-                    background: this.currentBackground,
-                    type: startupType,
-                    basePrepareTimeoutMs: 80,
-                    updateTimestamp: false,
-                    save: false,
-                    preload: false,
-                    phase: 'startup'
-                });
-                shouldRefreshAfterInit = startupNeedRefresh;
+                const startupEffectiveFreq = this._getEffectiveFrequency(
+                    this.settings.type,
+                    this.settings.frequency
+                );
+                let usedPrewarmedOnStartup = false;
+                if (
+                    startupGeneration === this._loadGeneration &&
+                    startupNeedRefresh &&
+                    startupEffectiveFreq === 'tabs' &&
+                    isOnlineBackgroundType(this.settings.type)
+                ) {
+                    const prewarmed = await popPrewarmedBackground(this.settings.type).catch(
+                        () => null
+                    );
+                    if (prewarmed && startupGeneration === this._loadGeneration) {
+                        usedPrewarmedOnStartup = Boolean(
+                            await runBackgroundTransition(this, {
+                                background: prewarmed,
+                                type: this.settings.type,
+                                basePrepareTimeoutMs: 140,
+                                updateTimestamp: true,
+                                save: true,
+                                preload: false,
+                                phase: 'startup'
+                            })
+                        );
+                        if (usedPrewarmedOnStartup) {
+                            void requestSwPrewarmRefill({
+                                source: this.settings.type,
+                                targetWidth: resolveDisplayTargetWidth()
+                            });
+                        }
+                    }
+                }
+                if (!usedPrewarmedOnStartup && startupGeneration === this._loadGeneration) {
+                    const startupType = this.currentBackground?.file ? 'files' : this.settings.type;
+                    await runBackgroundTransition(this, {
+                        background: this.currentBackground,
+                        type: startupType,
+                        basePrepareTimeoutMs: 80,
+                        updateTimestamp: false,
+                        save: false,
+                        preload: false,
+                        phase: 'startup'
+                    });
+                    shouldRefreshAfterInit = startupNeedRefresh;
+                } else if (!usedPrewarmedOnStartup) {
+                    // A newer selection arrived before we could use the stored
+                    // wallpaper. Replay it below without publishing the old one.
+                    releasePreloadedUrlsWith(blobUrlManager, this.currentBackground);
+                    this.currentBackground = null;
+                }
             } catch (error) {
                 logWithDedup(
                     'warn',
@@ -195,20 +250,53 @@ class BackgroundSystem {
             } else {
                 this._scheduleStartupRefresh();
             }
+        } else if (!handledPendingRefreshRequest && this.settings.type !== 'color') {
+            if (shouldPreloadNextBackground(this.settings, this.settings.type)) {
+                this._scheduleStartupPreload();
+            }
+            if (isOnlineBackgroundType(this.settings.type) && this.settings.type !== 'bing') {
+                void requestSwPrewarmRefill({
+                    source: this.settings.type,
+                    targetWidth: resolveDisplayTargetWidth()
+                });
+            }
+        }
+    }
+
+    _scheduleStartupPreload() {
+        if (this._startupPreloadTimer) return;
+        const run = () => {
+            this._startupPreloadTimer = null;
+            if (!this.initialized || this.nextBackground || this.settings.type === 'color') return;
+            if (!shouldPreloadNextBackground(this.settings, this.settings.type)) return;
+            void this.preloadNextBackground();
+        };
+        if (typeof requestIdleCallback === 'function') {
+            const handle = requestIdleCallback(() => run(), { timeout: 1200 });
+            this._startupPreloadTimer = { kind: 'idle', handle };
+        } else {
+            const handle = setTimeout(run, 150);
+            this._startupPreloadTimer = { kind: 'timeout', handle };
         }
     }
 
     whenReady(timeout = 10000) {
         if (this.initialized) return Promise.resolve();
 
+        let timer = null;
         return Promise.race([
             this._readyPromise,
             new Promise((_, reject) => {
-                setTimeout(() => {
+                timer = setTimeout(() => {
                     reject(new Error('Background system initialization timeout'));
                 }, timeout);
             })
-        ]);
+        ]).finally(() => {
+            if (timer) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        });
     }
 
     createDOMStructure() {
@@ -250,6 +338,18 @@ class BackgroundSystem {
         this.mediaContainer = document.getElementById('background-media');
         this.colorContainer = document.getElementById('background-color');
         this.textureContainer = document.getElementById('background-texture');
+    }
+
+    _initViewportResizeListener() {
+        if (this._viewportResizeHandler) return;
+        this._viewportResizeHandler = () => {
+            if (this._viewportResizeFrame !== null) return;
+            this._viewportResizeFrame = requestAnimationFrame(() => {
+                this._viewportResizeFrame = null;
+                this._refreshMountedWallpaperGeometry?.();
+            });
+        };
+        window.addEventListener('resize', this._viewportResizeHandler);
     }
 
     applyFilters() {
@@ -304,6 +404,8 @@ class BackgroundSystem {
             const isFiltered = effectiveBlur > 0 || Math.abs(effectiveBrightness - 1) > 0.001;
             this.wrapper.dataset.filtered = isFiltered ? 'true' : 'false';
         }
+
+        this._applyRootZoneTones?.(this._lastZoneColors, effectiveOverlay);
 
         syncFirstPaintFilters({
             blur: effectiveBlur,
@@ -394,12 +496,19 @@ class BackgroundSystem {
                     background = await this.getLocalFileBackground();
             }
 
-            if (background && loadGeneration === this._loadGeneration) {
+            if (loadGeneration !== this._loadGeneration || requestedType !== this.settings.type) {
+                releasePreloadedUrlsWith(blobUrlManager, background);
+                return;
+            }
+            if (background) {
+                const isProviderFallback =
+                    isOnlineBackgroundType(requestedType) &&
+                    (background.file || background.id === 'default');
                 await runBackgroundTransition(this, {
                     background,
                     type: requestedType,
                     basePrepareTimeoutMs: 140,
-                    updateTimestamp: true,
+                    updateTimestamp: !isProviderFallback,
                     save: true,
                     preload: true,
                     ...(phase === 'startup' ? { phase } : {})
@@ -466,8 +575,19 @@ class BackgroundSystem {
             return this.getLocalFileBackground();
         }
 
+        const targetWidth = resolveDisplayTargetWidth();
         try {
-            return await provider.fetchRandom(apiKey);
+            const prewarmed = await popPrewarmedBackground(type).catch(() => null);
+            if (prewarmed) {
+                return prewarmed;
+            }
+
+            const cachedMeta = this._metadataCache.pop(type);
+            if (cachedMeta) {
+                return cachedMeta;
+            }
+
+            return await provider.fetchRandom(apiKey, '', { targetWidth });
         } catch (error) {
             logWithDedup('error', `[Background] ${type} fetch error:`, error, {
                 skipIfRecoverable: true
@@ -476,6 +596,10 @@ class BackgroundSystem {
                 showNotification(getErrorMessage(error, t('bgLoadFailed')), 'error');
             }
             return this.getLocalFileBackground();
+        } finally {
+            if (type !== 'bing' && this._getEffectiveFrequency(type) !== 'never') {
+                void requestSwPrewarmRefill({ source: type, targetWidth });
+            }
         }
     }
 
@@ -489,8 +613,8 @@ class BackgroundSystem {
         return isOnlineBackgroundType(type);
     }
 
-    _getApplyOptions(type = this.settings.type) {
-        return getBackgroundApplyOptions(this.settings, type);
+    _getApplyOptions(type = this.settings.type, overrides = {}) {
+        return { ...getBackgroundApplyOptions(this.settings, type), ...overrides };
     }
 
     _getEffectiveFrequency(type = this.settings.type, frequency = this.settings.frequency) {
@@ -504,7 +628,7 @@ class BackgroundSystem {
 
         if (background.file?.position) return background;
 
-        const analysisUrl = background.urls?.full || background.urls?.small;
+        const analysisUrl = background.urls?.small || background.urls?.full;
         if (!analysisUrl) return background;
 
         const viewportAspect = this._getViewportAspect();
@@ -518,15 +642,41 @@ class BackgroundSystem {
 
         if (canReusePosition) return background;
 
+        // Zero-decode fast path when focalPoint and source dimensions are already known.
+        if (
+            background.focalPoint &&
+            Number.isFinite(background.width) &&
+            Number.isFinite(background.height) &&
+            (!cropMeta?.analysisUrl || cropMeta.analysisUrl === analysisUrl)
+        ) {
+            background.position = computeCoverPosition(
+                background.focalPoint,
+                background.width,
+                background.height,
+                viewportAspect
+            );
+            background.cropMeta = {
+                analysisUrl,
+                viewportAspect: viewportAspectKey
+            };
+            return background;
+        }
+
         if (hasPosition) {
             delete background.position;
             delete background.focalPoint;
         }
 
+        const abortController =
+            typeof AbortController === 'function' ? new AbortController() : null;
+
         try {
             const { timedOut, result } = await runWithTimeout(
-                analyzeCropForBackground(analysisUrl, viewportAspect),
-                timeoutMs
+                analyzeCropForBackground(analysisUrl, viewportAspect, {
+                    signal: abortController?.signal
+                }),
+                timeoutMs,
+                { onTimeout: () => abortController?.abort() }
             );
 
             if (timedOut) {
@@ -571,7 +721,25 @@ class BackgroundSystem {
         const results = await localFilesManager.addFiles(files, { origin });
 
         if (results.length > 0 && this.settings.type === 'files') {
-            await this._applyBackgroundInternal(results[0], this._getApplyOptions('files'));
+            await this._loadMutex.acquire();
+            try {
+                if (this.settings.type !== 'files') return results;
+                await runBackgroundTransition(this, {
+                    background: results[0],
+                    type: 'files',
+                    basePrepareTimeoutMs: 140,
+                    updateTimestamp: true,
+                    save: true,
+                    preload: true,
+                    afterApply: async (prepared) => {
+                        if (prepared?.id) {
+                            await localFilesManager.selectFile(prepared.id);
+                        }
+                    }
+                });
+            } finally {
+                this._loadMutex.release();
+            }
         }
 
         return results;
@@ -639,6 +807,29 @@ class BackgroundSystem {
         this._preloadToken = null;
         this._loadGeneration += 1;
         this._storageApplyGeneration += 1;
+        releasePreloadedUrlsWith(blobUrlManager, this.nextBackground);
+        this.nextBackground = null;
+        this._discardPendingSyncedBackground();
+        if (this._viewportResizeHandler) {
+            window.removeEventListener('resize', this._viewportResizeHandler);
+            this._viewportResizeHandler = null;
+        }
+        if (this._viewportResizeFrame !== null) {
+            cancelAnimationFrame(this._viewportResizeFrame);
+            this._viewportResizeFrame = null;
+        }
+        this._mountedWallpaper = null;
+        if (this._startupPreloadTimer) {
+            if (
+                this._startupPreloadTimer.kind === 'idle' &&
+                typeof cancelIdleCallback === 'function'
+            ) {
+                cancelIdleCallback(this._startupPreloadTimer.handle);
+            } else if (this._startupPreloadTimer.kind === 'timeout') {
+                clearTimeout(this._startupPreloadTimer.handle);
+            }
+            this._startupPreloadTimer = null;
+        }
         blobUrlManager.releaseAll();
         this._metadataCache.clear();
         clearCropAnalysisCache();
@@ -683,8 +874,10 @@ let _backgroundUnloadHookInstalled = false;
 export async function initBackgroundSystem() {
     if (!_backgroundUnloadHookInstalled) {
         _backgroundUnloadHookInstalled = true;
-        window.addEventListener('unload', () => {
-            backgroundSystem.destroy();
+        window.addEventListener('pagehide', (event) => {
+            if (!event?.persisted) {
+                backgroundSystem.destroy();
+            }
         });
     }
 

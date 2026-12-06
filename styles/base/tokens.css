@@ -198,7 +198,7 @@
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
     --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 
-    --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.1);
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
 
     --ease-spring-gentle: cubic-bezier(0.25, 1, 0.5, 1);
@@ -360,6 +360,28 @@
 
     --ct-glass-overflow: 64px;
     --ct-glass-scale-compensate: 1.08;
+
+    --corner-glass-bg: rgba(20, 22, 26, 0.34);
+    --corner-glass-bg-hover: rgba(20, 22, 26, 0.52);
+    --corner-glass-bg-active: rgba(20, 22, 26, 0.64);
+    --corner-glass-border: rgba(255, 255, 255, 0.14);
+    --corner-glass-border-hover: rgba(255, 255, 255, 0.22);
+    --corner-glass-blur: blur(18px) saturate(160%);
+    --corner-glass-shadow:
+        0 2px 10px rgba(0, 0, 0, 0.18),
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+    --corner-glass-shadow-hover:
+        0 4px 14px rgba(0, 0, 0, 0.24),
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.24);
+}
+
+:root[data-top-tone="light"] :is(.corner-top-left, .corner-top-right),
+:root[data-bottom-tone="light"] :is(.corner-bottom-left, .corner-bottom-right) {
+    --corner-glass-bg: rgba(20, 22, 26, 0.46);
+    --corner-glass-bg-hover: rgba(20, 22, 26, 0.62);
+    --corner-glass-bg-active: rgba(20, 22, 26, 0.72);
+    --corner-glass-border: rgba(255, 255, 255, 0.24);
+    --corner-glass-border-hover: rgba(255, 255, 255, 0.32);
 }
 
 @supports (corner-shape: superellipse(2)) {

@@ -6,15 +6,17 @@ import { getProvider } from './source-remote.js';
 import {
     getApplyOptions,
     getPrepareTimeoutMs,
+    releasePreloadedUrlsWith,
     resolveRenderMode,
     shouldPreloadNextBackground
 } from './controller-actions.js';
 import { shouldRefreshBackground } from './refresh-policy.js';
 import { blobUrlManager } from './blob-url-manager.js';
+import { resolveBackdropTone } from '../../shared/color.js';
 import { persistFirstPaintColor, queueFirstPaintSnapshot } from './first-paint-snapshot.js';
 import { getCachedObjectUrl, fetchAndCacheObjectUrl, warmCacheUrl } from './image-cache.js';
 import { detectBackgroundSize, preloadImage } from './image-utils.js';
-import { getAverageColor } from './smart-crop.js';
+import { computeCoverPosition, getAverageColor, getZoneColors } from './smart-crop.js';
 
 function isLocalMediaUrl(url) {
     if (typeof url !== 'string') return false;
@@ -27,10 +29,46 @@ function trackBackgroundSource(system) {
     return () => source === system.settings.type && generation === system._loadGeneration;
 }
 
-function releasePreloadedUrls(background) {
-    for (const url of new Set(Object.values(background?.urls || {}))) {
-        if (url?.startsWith('blob:')) blobUrlManager.release(url, true);
+function wallpaperPosition(system, background) {
+    return (
+        background.file?.position ||
+        (system.settings?.smartCropEnabled === false && background.cropMeta
+            ? null
+            : background.position)
+    );
+}
+
+function fitWallpaperPosition(system, background, sourceImg, width, height) {
+    if (
+        system.settings.smartCropEnabled === false ||
+        !background.focalPoint ||
+        background.file?.position
+    ) {
+        return;
     }
+    const aspect = (width || window.innerWidth) / (height || window.innerHeight);
+    background.position = computeCoverPosition(
+        background.focalPoint,
+        sourceImg?.naturalWidth || sourceImg?.width || background.width,
+        sourceImg?.naturalHeight || sourceImg?.height || background.height,
+        aspect
+    );
+    if (background.cropMeta) {
+        background.cropMeta = { ...background.cropMeta, viewportAspect: aspect.toFixed(3) };
+    }
+}
+
+function sampleLayerZones(item, sourceImg, width, height) {
+    return getZoneColors(sourceImg, {
+        size: item.style.backgroundSize,
+        position: item.style.backgroundPosition,
+        width,
+        height
+    });
+}
+
+export function releasePreloadedUrls(entryOrBg) {
+    releasePreloadedUrlsWith(blobUrlManager, entryOrBg);
 }
 
 function canFetchFromProvider(provider, apiKey) {
@@ -71,6 +109,9 @@ export async function runBackgroundTransition(system, options = {}) {
         phase = 'normal',
         imageLoadTimeoutMs,
         previewLoadTimeoutMs,
+        predecodedUrl = null,
+        predecodedScope = null,
+        predecodedImg = null,
         afterApply = null
     } = options;
 
@@ -81,7 +122,10 @@ export async function runBackgroundTransition(system, options = {}) {
     const prepared = await system._prepareBackgroundForDisplay(background, {
         timeoutMs
     });
-    if (!isCurrent()) return null;
+    if (!isCurrent()) {
+        if (predecodedUrl) releasePreloadedUrls({ background, predecodedUrl, predecodedScope });
+        return null;
+    }
     const applyOptions = {
         ...getApplyOptions(system.settings, type),
         ...(Number.isFinite(imageLoadTimeoutMs) && imageLoadTimeoutMs > 0
@@ -89,6 +133,9 @@ export async function runBackgroundTransition(system, options = {}) {
             : {}),
         ...(Number.isFinite(previewLoadTimeoutMs) && previewLoadTimeoutMs > 0
             ? { previewLoadTimeoutMs: Math.floor(previewLoadTimeoutMs) }
+            : {}),
+        ...(predecodedUrl && predecodedImg
+            ? { predecodedUrl, predecodedScope, predecodedImg }
             : {}),
         ...(phase === 'startup' ? { phase: 'startup' } : {})
     };
@@ -119,7 +166,8 @@ export async function runBackgroundTransition(system, options = {}) {
 
 export const backgroundApplyMethods = {
     async _applyBackgroundInternal(background, options = {}) {
-        const isCurrent = trackBackgroundSource(this);
+        const isSourceCurrent = trackBackgroundSource(this);
+        const isCurrent = () => isSourceCurrent() && (options?.isCurrent?.() ?? true);
         const baseScope = `bg-${background.id || Date.now()}`;
         const applyToken =
             globalThis.crypto?.randomUUID?.() ??
@@ -154,14 +202,26 @@ export const backgroundApplyMethods = {
             }
         };
 
-        const mountLayer = (url, scope, sourceImg = null) => {
+        const mountLayer = (url, scope, sourceImg, originalUrl, isPrimary) => {
             if (!isCurrent()) {
                 blobUrlManager.releaseScope(scope);
                 return null;
             }
+            // Decode may finish after a resize, and a synced crop may come from a
+            // different viewport. Derive position and color from the actual layer.
+            const width = this.mediaContainer?.clientWidth;
+            const height = this.mediaContainer?.clientHeight;
+            fitWallpaperPosition(this, background, sourceImg, width, height);
             const item = this.createImageElement(url, background);
+            const zones = sampleLayerZones(item, sourceImg, width, height);
+            if (isPrimary && !background.color && sourceImg?.complete) {
+                background.color = zones?.overall || getAverageColor(sourceImg);
+            }
             this._attachBlobMetadata(item, url, scope);
-            this._commitBackgroundLayer(item, background, phase, sourceImg);
+            this._commitBackgroundLayer(item, background, phase, sourceImg, zones, {
+                originalUrl,
+                stage: isPrimary ? 'primary' : 'preview'
+            });
             return item;
         };
 
@@ -174,6 +234,14 @@ export const backgroundApplyMethods = {
         const isProgressive = renderMode === 'progressive' && primaryUrl !== fallbackUrl;
         let useProgressive = isProgressive;
 
+        const releaseUnusedLocalPreview = (mountedUrl) => {
+            const smallUrl = background.urls.small;
+            if (background.file && smallUrl?.startsWith('blob:') && smallUrl !== mountedUrl) {
+                blobUrlManager.release(smallUrl, true);
+                delete background.urls.small;
+            }
+        };
+
         const mountPreview = async () => {
             const scope = `${baseScope}-f-${applyToken}`;
             let url;
@@ -182,9 +250,10 @@ export const backgroundApplyMethods = {
                 const img = await preloadImage(url, previewLoadTimeoutMs);
                 if (primaryMounted) {
                     blobUrlManager.releaseScope(scope);
+                    releaseUnusedLocalPreview(primaryUrl);
                     return null;
                 }
-                return mountLayer(url, scope, img);
+                return mountLayer(url, scope, img, fallbackUrl, false);
             } catch (error) {
                 if (url?.startsWith('blob:')) blobUrlManager.release(url, true);
                 blobUrlManager.releaseScope(scope);
@@ -197,6 +266,26 @@ export const backgroundApplyMethods = {
         };
 
         try {
+            if (
+                options?.predecodedUrl &&
+                options?.predecodedImg &&
+                options.predecodedImg.complete &&
+                (options.predecodedImg.naturalWidth || options.predecodedImg.width) > 0
+            ) {
+                const fastScope = options.predecodedScope || primaryScope;
+                const mounted = mountLayer(
+                    options.predecodedUrl,
+                    fastScope,
+                    options.predecodedImg,
+                    primaryUrl,
+                    true
+                );
+                if (mounted) releaseUnusedLocalPreview(options.predecodedUrl);
+                else if (background.file) releasePreloadedUrls(background);
+                primaryMounted = Boolean(mounted);
+                return;
+            }
+
             const primaryIsRemote = /^https?:\/\//i.test(primaryUrl);
             let precheckedPrimaryBlob = null;
 
@@ -218,21 +307,15 @@ export const backgroundApplyMethods = {
             }
 
             if (useProgressive && !pendingPreview) {
-                previewItem = await mountPreview();
+                pendingPreview = mountPreview();
             }
 
             primaryBlobUrl = precheckedPrimaryBlob || (await getBlobUrl(primaryUrl, primaryScope));
             const img = await preloadImage(primaryBlobUrl, imageLoadTimeoutMs);
 
-            // Extract average color if missing.
-            if (!background.color && img.complete) {
-                try {
-                    background.color = getAverageColor(img);
-                } catch {}
-            }
-
-            mountLayer(primaryBlobUrl, primaryScope, img);
-            primaryMounted = true;
+            const mounted = mountLayer(primaryBlobUrl, primaryScope, img, primaryUrl, true);
+            if (mounted && !pendingPreview) releaseUnusedLocalPreview(primaryBlobUrl);
+            primaryMounted = Boolean(mounted);
         } catch (error) {
             if (primaryBlobUrl?.startsWith('blob:')) {
                 blobUrlManager.release(primaryBlobUrl, true);
@@ -257,6 +340,17 @@ export const backgroundApplyMethods = {
                 return;
             }
             throw error;
+        } finally {
+            if (!isCurrent() && background.file) {
+                const mountedUrls = new Set(
+                    Array.from(this.mediaContainer?.children || [], (item) => item.dataset.blobUrl)
+                );
+                for (const url of new Set(Object.values(background.urls))) {
+                    if (url?.startsWith('blob:') && !mountedUrls.has(url)) {
+                        blobUrlManager.release(url, true);
+                    }
+                }
+            }
         }
     },
 
@@ -266,8 +360,23 @@ export const backgroundApplyMethods = {
         item.dataset.blobScope = scope;
     },
 
-    _commitBackgroundLayer(item, background, phase = 'normal', sourceImg = null) {
+    _commitBackgroundLayer(
+        item,
+        background,
+        phase = 'normal',
+        sourceImg = null,
+        zones = null,
+        snapshotSource = null
+    ) {
         this.mediaContainer.append(item);
+        this._mountedWallpaper = {
+            item,
+            background,
+            sourceImg,
+            zones,
+            width: this.mediaContainer.clientWidth,
+            height: this.mediaContainer.clientHeight
+        };
         if (this.wrapper) {
             this.wrapper.dataset.type = this.settings.type;
             this.wrapper.dataset.phase = phase;
@@ -318,9 +427,49 @@ export const backgroundApplyMethods = {
             background,
             element: item,
             color: background?.color || null,
-            sourceImg
+            sourceImg,
+            zones,
+            snapshotSource
         });
+        if (background?.downloadLocation && !background._downloadPinged) {
+            const unsplashKey = this.settings?.apiKeys?.unsplash;
+            if (unsplashKey) {
+                background._downloadPinged = true;
+                fetch(background.downloadLocation, {
+                    headers: { Authorization: `Client-ID ${unsplashKey.trim()}` }
+                }).catch(() => {});
+            }
+        }
         this._cleanupOldBackgrounds(item, { immediate: isFirstPaintMasked });
+    },
+
+    _refreshMountedWallpaperGeometry() {
+        const mounted = this._mountedWallpaper;
+        if (!mounted || mounted.item.parentElement !== this.mediaContainer) return;
+        const { clientWidth: width, clientHeight: height } = this.mediaContainer;
+        if (!width || !height || (width === mounted.width && height === mounted.height)) return;
+        const { item, background, sourceImg } = mounted;
+
+        fitWallpaperPosition(this, background, sourceImg, width, height);
+        const previousPosition = item.style.backgroundPosition;
+        const pos = wallpaperPosition(this, background);
+        item.style.backgroundPosition = pos ? `${pos.x} ${pos.y}` : '50% 50%';
+        const zones = sampleLayerZones(item, sourceImg, width, height);
+        const zonesChanged = ['top', 'center', 'bottom', 'overall'].some(
+            (band) => zones?.[band] !== mounted.zones?.[band]
+        );
+        Object.assign(mounted, { width, height, zones });
+        if (zonesChanged || previousPosition !== item.style.backgroundPosition) {
+            this._emitBackgroundApplied({
+                type: this.wrapper?.dataset?.type,
+                background,
+                element: item,
+                color: background.color,
+                zones,
+                // Resizing the displayed image is not a new selection in shared storage.
+                skipSnapshot: true
+            });
+        }
     },
 
     _emitBackgroundApplied(payload) {
@@ -347,6 +496,33 @@ export const backgroundApplyMethods = {
             };
 
             const root = document.documentElement;
+            let zones = payload?.zones || null;
+            if (!zones && payload?.sourceImg) {
+                try {
+                    zones = getZoneColors(payload.sourceImg, {
+                        size: detail.size,
+                        position: detail.position,
+                        width: el?.clientWidth,
+                        height: el?.clientHeight
+                    });
+                } catch {}
+            }
+            if (!zones && detail.color) {
+                zones = {
+                    top: detail.color,
+                    center: detail.color,
+                    bottom: detail.color,
+                    overall: detail.color
+                };
+            }
+            if (zones) {
+                detail.zones = zones;
+            }
+            if (this && typeof this === 'object') {
+                this._lastZoneColors = zones;
+                this._lastFallbackColor = detail.color || '';
+            }
+
             root.style.setProperty(
                 '--ct-wallpaper-image',
                 detail.image && detail.image !== 'none' ? detail.image : 'none'
@@ -357,16 +533,76 @@ export const backgroundApplyMethods = {
             if (detail.color) {
                 root.style.setProperty('--ct-wallpaper-color', detail.color);
             }
-            if (explicitColor) {
-                persistFirstPaintColor(explicitColor);
-                queueFirstPaintSnapshot({
-                    ...detail,
-                    color: explicitColor
-                });
+            if (zones) {
+                root.style.setProperty('--ct-wallpaper-color-top', zones.top || detail.color);
+                root.style.setProperty('--ct-wallpaper-color-center', zones.center || detail.color);
+                root.style.setProperty('--ct-wallpaper-color-bottom', zones.bottom || detail.color);
+            }
+            if (typeof this?._applyRootZoneTones === 'function') {
+                this._applyRootZoneTones(zones);
+            } else {
+                backgroundApplyMethods._applyRootZoneTones.call(this || {}, zones);
+            }
+            if (!payload?.skipSnapshot) {
+                if (explicitColor) {
+                    persistFirstPaintColor(explicitColor);
+                }
+                if (explicitColor || (detail.image && detail.image !== 'none' && detail.color)) {
+                    queueFirstPaintSnapshot({
+                        ...detail,
+                        color: explicitColor || detail.color,
+                        snapshotSource: payload?.snapshotSource
+                    });
+                }
             }
 
             window.dispatchEvent(new CustomEvent('background:applied', { detail }));
         } catch {}
+    },
+
+    _applyRootZoneTones(zones, overlayAlpha) {
+        const root = document.documentElement;
+        if (!root) return;
+        let fallbackColor = this?._lastFallbackColor || '';
+        if (!fallbackColor) {
+            try {
+                fallbackColor = getComputedStyle(root)
+                    .getPropertyValue('--ct-wallpaper-color')
+                    .trim();
+            } catch {
+                fallbackColor = '';
+            }
+        }
+        if (!Number.isFinite(overlayAlpha)) {
+            try {
+                overlayAlpha =
+                    parseFloat(
+                        root.style?.getPropertyValue('--bg-overlay') ||
+                            getComputedStyle(root).getPropertyValue('--bg-overlay')
+                    ) || 0;
+            } catch {
+                overlayAlpha = 0;
+            }
+        }
+
+        const effectiveZones =
+            zones ||
+            (fallbackColor
+                ? { top: fallbackColor, center: fallbackColor, bottom: fallbackColor }
+                : null);
+
+        const assignTone = (attr, color, threshold) => {
+            const tone = color ? resolveBackdropTone(color, { threshold, overlayAlpha }) : null;
+            if (tone) {
+                root.dataset[attr] = tone;
+            } else {
+                delete root.dataset[attr];
+            }
+        };
+
+        assignTone('topTone', effectiveZones?.top || fallbackColor, 0.42);
+        assignTone('clockTone', effectiveZones?.center || fallbackColor, 0.38);
+        assignTone('bottomTone', effectiveZones?.bottom || fallbackColor, 0.42);
     },
 
     _cleanupOldBackgrounds(incomingItem = null, { immediate = false } = {}) {
@@ -451,7 +687,7 @@ export const backgroundApplyMethods = {
         item.className = 'background-image';
         item.style.backgroundImage = `url(${url})`;
 
-        const pos = background.position || background.file?.position;
+        const pos = wallpaperPosition(this, background);
         item.style.backgroundSize = pos?.size || 'cover';
         item.style.backgroundPosition = pos ? `${pos.x} ${pos.y}` : '50% 50%';
         item.style.backgroundRepeat = 'no-repeat';
@@ -460,6 +696,7 @@ export const backgroundApplyMethods = {
     },
 
     applyColorBackground(color) {
+        this._mountedWallpaper = null;
         document.documentElement.style.setProperty('--solid-background', color);
         this.wrapper.dataset.type = 'color';
         this.wrapper.dataset.phase = 'normal';
@@ -497,7 +734,7 @@ export const backgroundApplyMethods = {
         const source = this.settings.type;
         const token = Symbol();
         this._preloadToken = token;
-        releasePreloadedUrls(this.nextBackground?.background);
+        releasePreloadedUrls(this.nextBackground);
         this.nextBackground = null;
         if (source === 'color' || !shouldPreloadNextBackground(this.settings, source)) return;
         const isCurrent = () =>
@@ -509,7 +746,8 @@ export const backgroundApplyMethods = {
             let nextBg = null;
 
             if (source === 'files') {
-                nextBg = await this._localFilesManager?.getRandomFile?.();
+                const localScope = `preload-local-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+                nextBg = await this._localFilesManager?.getRandomFile?.(localScope);
             } else {
                 nextBg = this._metadataCache.pop(source);
 
@@ -530,16 +768,22 @@ export const backgroundApplyMethods = {
                     releasePreloadedUrls(nextBg);
                     return;
                 }
-                this.nextBackground = { background: nextBg, type: source };
+                const preloadedEntry = {
+                    background: nextBg,
+                    type: source,
+                    predecodedUrl: null,
+                    predecodedScope: null,
+                    predecodedImg: null
+                };
+                this.nextBackground = preloadedEntry;
 
                 const smallUrl = nextBg.urls.small;
                 const fullUrl = nextBg.urls.full;
                 const isRemote = /^https?:\/\//i.test(fullUrl || smallUrl || '');
 
                 if (isRemote) {
-                    const runWarmup = () => {
+                    const runWarmup = async () => {
                         if (!isCurrent()) return;
-                        if (fullUrl) void warmCacheUrl(fullUrl);
                         if (
                             smallUrl &&
                             smallUrl !== fullUrl &&
@@ -547,24 +791,58 @@ export const backgroundApplyMethods = {
                         ) {
                             void warmCacheUrl(smallUrl);
                         }
+                        if (!fullUrl) return;
+                        const warmed = await warmCacheUrl(fullUrl);
+                        if (!warmed || !isCurrent() || this.nextBackground !== preloadedEntry) {
+                            return;
+                        }
+                        const preloadScope = `preload-remote-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+                        try {
+                            const blobUrl = await getCachedObjectUrl(fullUrl, preloadScope);
+                            if (
+                                !blobUrl ||
+                                !isCurrent() ||
+                                this.nextBackground !== preloadedEntry
+                            ) {
+                                blobUrlManager.releaseScope(preloadScope);
+                                return;
+                            }
+                            const decodedImg = await preloadImage(blobUrl, 15000);
+                            if (!isCurrent() || this.nextBackground !== preloadedEntry) {
+                                blobUrlManager.releaseScope(preloadScope);
+                                return;
+                            }
+                            preloadedEntry.predecodedUrl = blobUrl;
+                            preloadedEntry.predecodedScope = preloadScope;
+                            preloadedEntry.predecodedImg = decodedImg;
+                        } catch {
+                            blobUrlManager.releaseScope(preloadScope);
+                        }
                     };
                     if (typeof requestIdleCallback === 'function') {
-                        requestIdleCallback(runWarmup, { timeout: 3000 });
+                        requestIdleCallback(() => void runWarmup(), { timeout: 3000 });
                     } else {
-                        setTimeout(runWarmup, 50);
+                        setTimeout(() => void runWarmup(), 50);
                     }
                 } else {
                     await preloadImage(smallUrl, 5000).catch(() => {});
 
+                    const decodeLocalFull = async () => {
+                        if (!isCurrent() || this.nextBackground !== preloadedEntry || !fullUrl)
+                            return;
+                        try {
+                            const decodedImg = await preloadImage(fullUrl, 30000);
+                            if (isCurrent() && this.nextBackground === preloadedEntry) {
+                                preloadedEntry.predecodedUrl = fullUrl;
+                                preloadedEntry.predecodedImg = decodedImg;
+                            }
+                        } catch {}
+                    };
+
                     if (typeof requestIdleCallback === 'function') {
-                        requestIdleCallback(
-                            () => {
-                                preloadImage(fullUrl, 30000).catch(() => {});
-                            },
-                            { timeout: 10000 }
-                        );
+                        requestIdleCallback(() => void decodeLocalFull(), { timeout: 10000 });
                     } else {
-                        preloadImage(fullUrl).catch(() => {});
+                        void decodeLocalFull();
                     }
                 }
             }
@@ -609,7 +887,8 @@ export const backgroundApplyMethods = {
         }
 
         if (this.settings.type !== 'color' && this.nextBackground) {
-            const { background, type } = this.nextBackground;
+            const { background, type, predecodedUrl, predecodedScope, predecodedImg } =
+                this.nextBackground;
             if (type === this.settings.type) {
                 await this._loadMutex.acquire();
                 try {
@@ -620,7 +899,10 @@ export const backgroundApplyMethods = {
                         basePrepareTimeoutMs: 140,
                         updateTimestamp: true,
                         save: true,
-                        preload: true
+                        preload: true,
+                        ...(predecodedUrl && predecodedImg
+                            ? { predecodedUrl, predecodedScope, predecodedImg }
+                            : {})
                     });
                 } catch (error) {
                     console.error('[Background] Refresh failed:', error);

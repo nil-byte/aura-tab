@@ -1,5 +1,25 @@
 const ONLINE_BACKGROUND_TYPES = new Set(['unsplash', 'pixabay', 'pexels', 'bing']);
-const SMART_CROP_STABLE_PREPARE_TIMEOUT_MS = 360;
+const SMART_CROP_STABLE_PREPARE_TIMEOUT_MS = 180;
+const TARGET_WIDTH_BUCKETS = [1920, 2560, 3200, 3840];
+const DEFAULT_TARGET_WIDTH = 2560;
+
+export function resolveDisplayTargetWidth(overrideWidth) {
+    if (Number.isFinite(overrideWidth) && overrideWidth > 0) {
+        return Math.min(3840, Math.max(1920, Math.round(overrideWidth)));
+    }
+    const screenW = Number(globalThis.screen?.width) || 0;
+    const innerW = Number(globalThis.innerWidth) || 0;
+    const cssWidth = Math.max(screenW, innerW);
+    if (cssWidth <= 0) {
+        return DEFAULT_TARGET_WIDTH;
+    }
+    const dpr = Math.max(Number(globalThis.devicePixelRatio) || 1, 1);
+    const needed = cssWidth * dpr * 1.06;
+    for (const bucket of TARGET_WIDTH_BUCKETS) {
+        if (needed <= bucket) return bucket;
+    }
+    return TARGET_WIDTH_BUCKETS[TARGET_WIDTH_BUCKETS.length - 1];
+}
 
 export function isOnlineBackgroundType(type) {
     return ONLINE_BACKGROUND_TYPES.has(type);
@@ -13,11 +33,7 @@ export function getPrepareTimeoutMs(settings, defaultTimeoutMs = 140, type = set
     return defaultTimeoutMs;
 }
 
-export function resolveRenderMode(settings, type = settings?.type) {
-    if (!settings) return 'progressive';
-    if (settings.smartCropEnabled !== false && isOnlineBackgroundType(type)) {
-        return 'single-stage';
-    }
+export function resolveRenderMode(_settings, _type) {
     return 'progressive';
 }
 
@@ -28,6 +44,7 @@ export function getApplyOptions(settings, type = settings?.type) {
 }
 
 export function shouldPreloadNextBackground(settings, type = settings?.type) {
+    if (type === 'bing') return false;
     if (!settings) return true;
     return !(settings.frequency === 'tabs' && isOnlineBackgroundType(type));
 }
@@ -82,16 +99,26 @@ export class BackgroundMetadataCache {
         return this._cacheBySource.get(key);
     }
 
-    async prefetch(source, provider, apiKey, count = 3) {
+    async prefetch(source, provider, apiKey, count = 3, options = {}) {
         const key = this._sourceKey(source);
         const bucket = this._getBucket(key);
         if (this._fetchingSources.has(key) || bucket.length >= this._maxSize) return;
         this._fetchingSources.add(key);
 
         try {
+            if (typeof provider?.fetchBatch === 'function') {
+                const batch = await provider.fetchBatch(apiKey, count, '', options).catch(() => []);
+                for (const item of Array.isArray(batch) ? batch : []) {
+                    if (!item) continue;
+                    bucket.push(item);
+                    if (bucket.length >= this._maxSize) break;
+                }
+                return;
+            }
+
             const promises = Array(count)
                 .fill(null)
-                .map(() => provider.fetchRandom(apiKey).catch(() => null));
+                .map(() => provider.fetchRandom(apiKey, '', options).catch(() => null));
             const results = await Promise.allSettled(promises);
 
             for (const result of results) {
@@ -158,6 +185,24 @@ class TextureManager {
         const wrapper = this.textureEl.closest('#background-wrapper');
         if (wrapper) {
             wrapper.dataset.texture = 'none';
+        }
+    }
+}
+
+export function releasePreloadedUrlsWith(blobUrlManager, entryOrBg) {
+    if (!entryOrBg || !blobUrlManager) return;
+    if (entryOrBg.predecodedScope && typeof blobUrlManager.releaseScope === 'function') {
+        blobUrlManager.releaseScope(entryOrBg.predecodedScope);
+    } else if (
+        entryOrBg.predecodedUrl?.startsWith('blob:') &&
+        typeof blobUrlManager.release === 'function'
+    ) {
+        blobUrlManager.release(entryOrBg.predecodedUrl, true);
+    }
+    const bg = entryOrBg.background || entryOrBg;
+    if (typeof blobUrlManager.release === 'function') {
+        for (const url of new Set(Object.values(bg?.urls || {}))) {
+            if (url?.startsWith('blob:')) blobUrlManager.release(url, true);
         }
     }
 }

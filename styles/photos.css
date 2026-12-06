@@ -1,25 +1,3 @@
-.photos-window {
-    --mac-window-width: 960px;
-    --mac-window-height: 680px;
-    --mac-window-min-width: 600px;
-    --mac-window-min-height: 400px;
-    --mac-window-max-width: min(1400px, 95vw);
-    --mac-window-max-height: min(900px, 90vh);
-}
-
-.photos-window.is-expanded {
-    width: min(1400px, 95vw);
-    max-width: 1400px;
-    height: min(900px, 90vh);
-    max-height: 900px;
-}
-
-/* Keep Gallery titlebar below .photos-content (z: 30) so toolbar controls remain clickable;
-   raise traffic-light strip when Immersive Viewer (z: 50) is active. */
-.photos-titlebar {
-    z-index: 20;
-}
-
 .photos-window:has(.photos-immersive-viewer.is-visible) .photos-titlebar {
     z-index: var(--z-window-controls);
     width: 84px;
@@ -67,7 +45,7 @@
     color: var(--mac-accent-color);
 }
 
-.photos-window[data-window-active="false"] .photos-sidebar-menu .mac-menu-item-icon {
+.photos-window[data-window-active='false'] .photos-sidebar-menu .mac-menu-item-icon {
     filter: saturate(0.25);
     opacity: 0.72;
 }
@@ -185,7 +163,6 @@
     align-items: center;
     gap: 10px;
     flex-shrink: 0;
-    pointer-events: auto;
 }
 
 .photos-density-control {
@@ -242,7 +219,7 @@
     transition: transform 100ms ease-out;
 }
 
-[data-theme="dark"] .photos-density-slider::-webkit-slider-thumb {
+[data-theme='dark'] .photos-density-slider::-webkit-slider-thumb {
     box-shadow:
         0 0 0 0.5px rgb(255 255 255 / 0.14),
         0 1px 2.5px rgb(0 0 0 / 0.45);
@@ -343,7 +320,7 @@
         0 0 0 3.5px var(--mac-accent-color);
 }
 
-.photos-window[data-window-active="false"] .photos-card.is-current-wallpaper {
+.photos-window[data-window-active='false'] .photos-card.is-current-wallpaper {
     box-shadow:
         0 0 0 1.5px var(--mac-content-bg),
         0 0 0 3.5px var(--mac-text-tertiary);
@@ -351,10 +328,19 @@
 
 .photos-card-image {
     position: relative;
+    display: block;
     width: 100%;
+    padding: 0;
+    border: 0;
+    cursor: inherit;
     aspect-ratio: 16 / 10;
     background: var(--mac-hover-bg);
     overflow: hidden;
+}
+
+.photos-card-image:focus-visible {
+    outline: 2px solid var(--mac-accent-color);
+    outline-offset: -2px;
 }
 
 .photos-card-image::after {
@@ -367,7 +353,7 @@
     z-index: 1;
 }
 
-[data-theme="dark"] .photos-card-image::after {
+[data-theme='dark'] .photos-card-image::after {
     box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.09);
 }
 
@@ -434,7 +420,7 @@
 }
 
 .photos-card-img:not([src]),
-.photos-card-img[src=""] {
+.photos-card-img[src=''] {
     opacity: 0;
 }
 
@@ -526,7 +512,7 @@
     align-items: center;
     justify-content: center;
     border: 0.5px solid rgba(255, 255, 255, 0.18);
-    background: rgb(20 20 24 / 0.70);
+    background: rgb(20 20 24 / 0.7);
     color: rgba(255, 255, 255, 0.92);
     border-radius: 999px;
     cursor: pointer;
@@ -680,8 +666,7 @@
     --viewer-toolbar-blur: blur(18px) saturate(160%);
     --viewer-toolbar-radius: 999px;
     --viewer-toolbar-shadow:
-        0 16px 40px rgb(0 0 0 / 0.48),
-        inset 0 0.5px 0 rgb(255 255 255 / 0.24),
+        0 16px 40px rgb(0 0 0 / 0.48), inset 0 0.5px 0 rgb(255 255 255 / 0.24),
         inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
     --viewer-action-size: 34px;
     --viewer-action-radius: 999px;
@@ -730,7 +715,9 @@
     align-items: center;
     justify-content: space-between;
     cursor: grab;
-    transition: opacity 200ms ease, transform 200ms ease;
+    transition:
+        opacity 200ms ease,
+        transform 200ms ease;
 }
 
 .immersive-topbar:active {
@@ -1118,7 +1105,9 @@
     background: rgba(255, 255, 255, 0.16);
     color: rgba(255, 255, 255, 0.95);
     cursor: pointer;
-    transition: background-color 140ms ease, transform 100ms ease-out;
+    transition:
+        background-color 140ms ease,
+        transform 100ms ease-out;
 }
 
 .immersive-error-btn:hover {

@@ -1,9 +1,32 @@
 import { clamp, isPlainObject } from '../../shared/text.js';
 import { browserServices } from '../../platform/browser-services.js';
+import { CACHE_CONFIG } from './types.js';
 
 const LIBRARY_ITEMS_KEY = 'libraryItems';
 const LIBRARY_ITEMS_WRITE_ID_KEY = 'libraryItemsWriteId';
 const LIBRARY_DOWNLOAD_QUEUE_KEY = 'libraryDownloadQueueV1';
+const QUEUE_CLAIM_LEASE_MS = 120 * 1000;
+const QUEUE_STORAGE_RETRY_MS = 60 * 1000;
+const namedLockTasks = new Map();
+
+async function findCachedBackgroundBlob(urls = []) {
+    if (typeof caches === 'undefined') return null;
+    const candidates = [
+        ...new Set(urls.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)))
+    ];
+    if (candidates.length === 0) return null;
+    try {
+        const cache = await caches.open(CACHE_CONFIG.name);
+        for (const candidateUrl of candidates) {
+            const match = await cache.match(candidateUrl);
+            if (match && match.ok && match.type !== 'opaque') {
+                const blob = await match.blob();
+                if (blob && blob.size > 0) return blob;
+            }
+        }
+    } catch {}
+    return null;
+}
 
 function safeString(value, fallback = '') {
     return typeof value === 'string' ? value : fallback;
@@ -24,9 +47,22 @@ class LibraryStore {
         this._storageChangeHandler = null;
         this._lastWriteId = null;
         this._processingQueue = false;
+        this._pendingDownloadsRetry = null;
     }
 
     async _withNamedLock(name, fn) {
+        // Serialize this page even if Web Locks are unavailable or an acquisition fails.
+        const previous = namedLockTasks.get(name) || Promise.resolve();
+        const task = previous.catch(() => {}).then(() => this._requestNamedLock(name, fn));
+        namedLockTasks.set(name, task);
+        try {
+            return await task;
+        } finally {
+            if (namedLockTasks.get(name) === task) namedLockTasks.delete(name);
+        }
+    }
+
+    async _requestNamedLock(name, fn) {
         const locks = globalThis?.navigator?.locks;
         if (locks && typeof locks.request === 'function') {
             let taskStarted = false;
@@ -221,7 +257,11 @@ class LibraryStore {
 
         const ok = await this.upsert(item);
         if (ok && item.downloadState === 'pending') {
-            await this.enqueueDownload(id);
+            try {
+                await this.enqueueDownload(id);
+            } catch (error) {
+                this._retryPendingDownloads(error);
+            }
         }
         return ok;
     }
@@ -242,8 +282,11 @@ class LibraryStore {
         return await this.upsert(item);
     }
 
-    async enqueueDownload(id) {
-        if (!id) return;
+    async enqueueDownloads(ids = []) {
+        const normalizedIds = [
+            ...new Set((ids || []).filter((id) => typeof id === 'string' && id))
+        ];
+        if (normalizedIds.length === 0) return;
         await this.init({ scheduleDownloads: false });
 
         await this._withQueueLock(async () => {
@@ -251,17 +294,22 @@ class LibraryStore {
                 await browserServices.storage.local.get({
                     [LIBRARY_DOWNLOAD_QUEUE_KEY]: {}
                 });
-            const queue = isPlainObject(raw) ? raw : {};
+            const queue = isPlainObject(raw) ? { ...raw } : {};
             const now = Date.now();
-            const entry = isPlainObject(queue[id]) ? queue[id] : {};
-            const attempts = clamp(entry.attempts || 0, 0, 20);
-            queue[id] = { attempts, nextAt: now };
+            const missing = normalizedIds.filter((id) => !isPlainObject(queue[id]));
+            if (missing.length === 0) return;
+            for (const id of missing) queue[id] = { attempts: 0, nextAt: now };
             await browserServices.storage.local.set({
                 [LIBRARY_DOWNLOAD_QUEUE_KEY]: queue
             });
         });
 
         this._scheduleQueuePump();
+    }
+
+    async enqueueDownload(id) {
+        if (!id) return;
+        await this.enqueueDownloads([id]);
     }
 
     _scheduleQueuePump(delayMs = 0) {
@@ -287,9 +335,25 @@ class LibraryStore {
             pending.push(item.id);
         }
         if (pending.length === 0) return;
-        for (const id of pending.slice(0, 200)) {
-            void this.enqueueDownload(id);
-        }
+        void this.enqueueDownloads(pending).catch((error) => this._retryPendingDownloads(error));
+    }
+
+    _retryPendingDownloads(error) {
+        if (this._pendingDownloadsRetry !== null) return;
+        console.warn('[LibraryStore] Download enqueue failed, will retry:', error);
+        this._pendingDownloadsRetry = setTimeout(() => {
+            this._pendingDownloadsRetry = null;
+            this._schedulePendingDownloads();
+        }, QUEUE_STORAGE_RETRY_MS);
+    }
+
+    _computeNextQueueDelayMs(queue) {
+        const remainingNextAts = Object.values(queue || {})
+            .map((meta) => (isPlainObject(meta) ? Number(meta.nextAt) || 0 : 0))
+            .filter((v) => Number.isFinite(v));
+        if (remainingNextAts.length === 0) return null;
+        const earliest = Math.min(...remainingNextAts);
+        return Math.max(0, earliest - Date.now());
     }
 
     async processQueue() {
@@ -299,12 +363,14 @@ class LibraryStore {
 
         try {
             await this.init({ scheduleDownloads: false });
-            await this._withQueueLock(async () => {
+
+            // Phase A: Briefly lock queue storage only to claim the next due item.
+            const claimed = await this._withQueueLock(async () => {
                 const state = await browserServices.storage.local.get({
                     [LIBRARY_DOWNLOAD_QUEUE_KEY]: {}
                 });
                 const queue = isPlainObject(state[LIBRARY_DOWNLOAD_QUEUE_KEY])
-                    ? state[LIBRARY_DOWNLOAD_QUEUE_KEY]
+                    ? { ...state[LIBRARY_DOWNLOAD_QUEUE_KEY] }
                     : {};
                 const now = Date.now();
                 const entries = Object.entries(queue)
@@ -312,110 +378,170 @@ class LibraryStore {
                     .filter((e) => typeof e.id === 'string' && e.id)
                     .sort((a, b) => (Number(a.meta.nextAt) || 0) - (Number(b.meta.nextAt) || 0));
 
-                const computeNextDelayMs = () => {
-                    const remainingNextAts = Object.values(queue)
-                        .map((meta) => (isPlainObject(meta) ? Number(meta.nextAt) || 0 : 0))
-                        .filter((v) => Number.isFinite(v));
-                    if (remainingNextAts.length === 0) return null;
-                    const earliest = Math.min(...remainingNextAts);
-                    return Math.max(0, earliest - Date.now());
-                };
-
-                if (entries.length === 0) return;
+                if (entries.length === 0) {
+                    return { action: 'done', delayMs: null };
+                }
 
                 const next = entries.find((e) => (Number(e.meta.nextAt) || 0) <= now);
                 if (!next) {
-                    nextScheduleDelayMs = computeNextDelayMs();
-                    return;
+                    return { action: 'done', delayMs: this._computeNextQueueDelayMs(queue) };
                 }
 
                 const id = next.id;
-                const item = this._items.get(id);
+                const item = (await this._readStorageObject())[id];
                 if (!item || item.kind !== 'remote') {
                     delete queue[id];
                     await browserServices.storage.local.set({
                         [LIBRARY_DOWNLOAD_QUEUE_KEY]: queue
                     });
-                    nextScheduleDelayMs = computeNextDelayMs();
-                    return;
+                    return { action: 'done', delayMs: this._computeNextQueueDelayMs(queue) };
                 }
 
                 const remote = isPlainObject(item.remote) ? item.remote : {};
                 const url = safeString(remote.downloadUrl, '') || safeString(remote.rawUrl, '');
-                if (!isHttpUrl(url)) {
-                    const updated = {
-                        ...item,
-                        downloadState: 'invalid_source',
-                        lastError: 'invalid_url'
-                    };
-                    await this.upsert(updated);
-                    delete queue[id];
-                    await browserServices.storage.local.set({
-                        [LIBRARY_DOWNLOAD_QUEUE_KEY]: queue
-                    });
-                    nextScheduleDelayMs = computeNextDelayMs();
-                    return;
-                }
-
-                const { assetsStore } = await import('./assets-store.js');
-                await assetsStore.init();
-
-                try {
-                    const hasThumb = await assetsStore.hasThumbnail(id);
-                    if (!hasThumb) {
-                        const thumbBlob = await assetsStore.compressToThumbnail(url);
-                        if (!thumbBlob) {
-                            throw new Error('thumbnail_failed');
-                        }
-                        const saved = await assetsStore.saveThumbnail(id, thumbBlob, {
-                            provider: item.provider,
-                            sourceUrl: url
-                        });
-                        if (!saved) {
-                            throw new Error('thumbnail_save_failed');
-                        }
-                    }
-
-                    const hasFull = await assetsStore.hasFullImage(id);
-                    if (!hasFull) {
-                        const fullBlob = await assetsStore.downloadFullImage(url);
-                        if (!fullBlob) {
-                            throw new Error('full_download_failed');
-                        }
-                        const savedFull = await assetsStore.saveFullImage(id, fullBlob);
-                        if (!savedFull) {
-                            throw new Error('full_save_failed');
-                        }
-                    }
-                } catch (e) {
-                    const attempts = clamp(Number(next.meta.attempts) || 0, 0, 20) + 1;
-                    const backoffMs = Math.min(
-                        24 * 60 * 60 * 1000,
-                        Math.max(60 * 1000, 2 ** Math.min(12, attempts) * 1000)
-                    );
-                    queue[id] = { attempts, nextAt: now + backoffMs };
-                    await browserServices.storage.local.set({
-                        [LIBRARY_DOWNLOAD_QUEUE_KEY]: queue
-                    });
-                    const updated = {
-                        ...item,
-                        downloadState: 'failed',
-                        lastError: safeString(e?.message, 'failed')
-                    };
-                    await this.upsert(updated);
-                    nextScheduleDelayMs = computeNextDelayMs();
-                    return;
-                }
-
-                delete queue[id];
+                const attempts = clamp(Number(next.meta.attempts) || 0, 0, 20);
+                const token = globalThis.crypto?.randomUUID?.() ?? `${now}-${Math.random()}`;
+                queue[id] = { attempts, nextAt: now + QUEUE_CLAIM_LEASE_MS, token };
                 await browserServices.storage.local.set({
                     [LIBRARY_DOWNLOAD_QUEUE_KEY]: queue
                 });
-                const updated = { ...item, downloadState: 'ready', lastError: '' };
-                await this.upsert(updated);
 
-                nextScheduleDelayMs = computeNextDelayMs();
+                return {
+                    action: 'download',
+                    id,
+                    item,
+                    remote,
+                    url,
+                    attempts,
+                    token
+                };
             });
+
+            if (!claimed || claimed.action === 'done') {
+                nextScheduleDelayMs = claimed?.delayMs ?? null;
+                return;
+            }
+
+            // Phase B: Fetch and decode outside the queue and library locks.
+            const { id, item, remote, url, attempts, token } = claimed;
+            const invalid = !isHttpUrl(url);
+            let failureMessage = invalid ? 'invalid_url' : null;
+            let assetsStore;
+            let fullToSave;
+            let thumbnailToSave;
+            try {
+                if (!invalid) {
+                    ({ assetsStore } = await import('./assets-store.js'));
+                    await assetsStore.init();
+
+                    const hasThumb = await assetsStore.hasThumbnail(id);
+                    const hasFull = await assetsStore.hasFullImage(id);
+
+                    if (!hasThumb || !hasFull) {
+                        let fullBlob = await findCachedBackgroundBlob([
+                            remote.rawUrl,
+                            url,
+                            remote.downloadUrl
+                        ]);
+                        if (!fullBlob) {
+                            fullBlob = await assetsStore.downloadFullImage(url);
+                        }
+                        if (!fullBlob) {
+                            throw new Error('full_download_failed');
+                        }
+
+                        if (!hasThumb) {
+                            thumbnailToSave = await assetsStore.compressBlobToThumbnail(fullBlob);
+                            if (!thumbnailToSave) {
+                                throw new Error('thumbnail_failed');
+                            }
+                        }
+                        if (!hasFull) fullToSave = fullBlob;
+                    }
+                }
+            } catch (error) {
+                failureMessage = safeString(error?.message, 'failed');
+            }
+
+            // Phase C: Commit only while this claim still owns the queue entry.
+            nextScheduleDelayMs = await this._withQueueLock(async () => {
+                const state = await browserServices.storage.local.get({
+                    [LIBRARY_DOWNLOAD_QUEUE_KEY]: {}
+                });
+                const queue = isPlainObject(state[LIBRARY_DOWNLOAD_QUEUE_KEY])
+                    ? { ...state[LIBRARY_DOWNLOAD_QUEUE_KEY] }
+                    : {};
+
+                if (queue[id]?.token !== token) return this._computeNextQueueDelayMs(queue);
+
+                const stillFavorited = await this._withLock(async () => {
+                    const current = this._toValidatedMap(await this._readStorageObject());
+                    const latest = current.get(id);
+                    if (
+                        latest?.kind !== 'remote' ||
+                        latest.favoritedAt !== item.favoritedAt ||
+                        latest.remote?.downloadUrl !== remote.downloadUrl ||
+                        latest.remote?.rawUrl !== remote.rawUrl
+                    ) {
+                        // If the ID was re-favorited, let a new job handle the new item.
+                        return latest?.kind === 'remote' ? 'replaced' : 'removed';
+                    }
+
+                    if (!failureMessage) {
+                        try {
+                            if (
+                                thumbnailToSave &&
+                                !(await assetsStore.saveThumbnail(id, thumbnailToSave, {
+                                    provider: item.provider,
+                                    sourceUrl: url
+                                }))
+                            )
+                                throw new Error('thumbnail_save_failed');
+                            if (fullToSave && !(await assetsStore.saveFullImage(id, fullToSave))) {
+                                throw new Error('full_save_failed');
+                            }
+                        } catch (error) {
+                            failureMessage = safeString(error?.message, 'failed');
+                        }
+                    }
+
+                    current.set(id, {
+                        ...latest,
+                        downloadState: invalid
+                            ? 'invalid_source'
+                            : failureMessage
+                              ? 'failed'
+                              : 'ready',
+                        lastError: failureMessage || ''
+                    });
+                    await this._writeMapToStorage(current);
+                    this._items = current;
+                    return 'current';
+                });
+
+                if (stillFavorited === 'replaced') {
+                    queue[id] = { attempts: 0, nextAt: Date.now() };
+                } else if (stillFavorited === 'current' && failureMessage && !invalid) {
+                    const nextAttempts = clamp(attempts + 1, 1, 20);
+                    const backoffMs = Math.min(
+                        24 * 60 * 60 * 1000,
+                        Math.max(60 * 1000, 2 ** Math.min(12, nextAttempts) * 1000)
+                    );
+                    queue[id] = { attempts: nextAttempts, nextAt: Date.now() + backoffMs };
+                } else {
+                    delete queue[id];
+                }
+
+                await browserServices.storage.local.set({
+                    [LIBRARY_DOWNLOAD_QUEUE_KEY]: queue
+                });
+                return this._computeNextQueueDelayMs(queue);
+            });
+        } catch (error) {
+            // Preserve the persisted claim/backoff and let the next pump reclaim it
+            // after its lease if this step failed before the queue commit.
+            nextScheduleDelayMs = QUEUE_STORAGE_RETRY_MS;
+            console.warn('[LibraryStore] Download queue interrupted, will retry:', error);
         } finally {
             this._processingQueue = false;
             if (nextScheduleDelayMs !== null) {

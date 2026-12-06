@@ -1,0 +1,63 @@
+/* Critical Photos shell, available before the optional gallery stylesheet. */
+.photos-window {
+    --mac-window-width: 960px;
+    --mac-window-height: 680px;
+    --mac-window-min-width: 600px;
+    --mac-window-min-height: 400px;
+    --mac-window-max-width: min(1400px, 95vw);
+    --mac-window-max-height: min(900px, 90vh);
+}
+
+.photos-window.is-expanded {
+    width: min(1400px, 95vw);
+    max-width: 1400px;
+    height: min(900px, 90vh);
+}
+
+.photos-titlebar {
+    z-index: 20;
+}
+
+.photos-style-placeholder {
+    display: none;
+}
+
+.photos-window[data-photos-styles-pending] > .photos-style-placeholder {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--mac-content-bg);
+}
+
+/* Keep the stable window controls, never expose an unstyled gallery or viewer. */
+.photos-window[data-photos-styles-pending] > :not(.photos-titlebar, .photos-style-placeholder) {
+    display: none;
+}
+
+/* Usable baseline on stylesheet failure. The lazy stylesheet refines this. */
+.photos-header-actions {
+    pointer-events: auto;
+}
+
+:where(.photos-immersive-viewer) {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+}
+
+:where(.photos-immersive-viewer.is-visible) {
+    visibility: visible;
+    z-index: 50;
+    background: var(--mac-content-bg);
+}
+
+:where(.photos-gallery) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--photos-card-min-width, 196px), 1fr));
+    gap: 12px;
+}
+
+:where(.photos-card-img, .immersive-image) {
+    max-width: 100%;
+}

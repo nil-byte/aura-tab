@@ -5,14 +5,16 @@ const state = vi.hoisted(() => ({ entries: new Map() }));
 
 vi.mock('../scripts/shared/storage.js', async (importOriginal) => ({
     ...(await importOriginal()),
-    idbRequest: vi.fn(async (_db, _storeName, _mode, operation) => operation({
-        get: (id) => state.entries.get(id),
-        put: (entry) => {
-            state.entries.set(entry.id, entry);
-            return entry;
-        },
-        delete: (id) => state.entries.delete(id)
-    }))
+    idbRequest: vi.fn(async (_db, _storeName, _mode, operation) =>
+        operation({
+            get: (id) => state.entries.get(id),
+            put: (entry) => {
+                state.entries.set(entry.id, entry);
+                return entry;
+            },
+            delete: (id) => state.entries.delete(id)
+        })
+    )
 }));
 
 vi.mock('../scripts/domains/backgrounds/image-pipeline.js', () => ({
@@ -45,7 +47,8 @@ describe('Local files metadata/blob consistency', () => {
     });
 
     it('rolls back a newly stored blob when metadata persistence fails', async () => {
-        const { localFilesManager } = await import('../scripts/domains/backgrounds/source-local.js');
+        const { localFilesManager } =
+            await import('../scripts/domains/backgrounds/source-local.js');
         const file = new File(['full'], 'new.jpg', { type: 'image/jpeg' });
         chrome.storage.local.set.mockRejectedValueOnce(new Error('metadata write failed'));
 
@@ -56,7 +59,8 @@ describe('Local files metadata/blob consistency', () => {
     });
 
     it('restores deleted blobs and metadata in memory when persistence fails', async () => {
-        const { localFilesManager, saveLocalFileBlobs } = await import('../scripts/domains/backgrounds/source-local.js');
+        const { localFilesManager, saveLocalFileBlobs } =
+            await import('../scripts/domains/backgrounds/source-local.js');
         const full = new Blob(['full'], { type: 'image/jpeg' });
         const small = new Blob(['small'], { type: 'image/jpeg' });
         await saveLocalFileBlobs('local-existing.jpg', { full, small });
@@ -64,6 +68,12 @@ describe('Local files metadata/blob consistency', () => {
             id: 'local-existing.jpg',
             size: full.size + small.size
         });
+        setStorageData(
+            {
+                backgroundFiles: Object.fromEntries(localFilesManager.files)
+            },
+            'local'
+        );
         chrome.storage.local.set.mockRejectedValueOnce(new Error('metadata write failed'));
 
         await localFilesManager.deleteFile('local-existing.jpg', { silent: true });
@@ -73,7 +83,8 @@ describe('Local files metadata/blob consistency', () => {
     });
 
     it('rolls back an undo restore when metadata persistence fails', async () => {
-        const { localFilesManager } = await import('../scripts/domains/backgrounds/source-local.js');
+        const { localFilesManager } =
+            await import('../scripts/domains/backgrounds/source-local.js');
         const full = new Blob(['full'], { type: 'image/jpeg' });
         const small = new Blob(['small'], { type: 'image/jpeg' });
         chrome.storage.local.set.mockRejectedValueOnce(new Error('metadata write failed'));
@@ -90,11 +101,15 @@ describe('Local files metadata/blob consistency', () => {
     });
 
     it('queues a trailing metadata write when state changes during persistence', async () => {
-        const { localFilesManager } = await import('../scripts/domains/backgrounds/source-local.js');
+        const { localFilesManager } =
+            await import('../scripts/domains/backgrounds/source-local.js');
         let releaseFirstWrite;
-        chrome.storage.local.set.mockImplementationOnce(() => new Promise((resolve) => {
-            releaseFirstWrite = resolve;
-        }));
+        chrome.storage.local.set.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    releaseFirstWrite = resolve;
+                })
+        );
         localFilesManager.files.set('first', { id: 'first', size: 1 });
 
         const firstSave = localFilesManager.saveToStorage();
@@ -110,12 +125,16 @@ describe('Local files metadata/blob consistency', () => {
     });
 
     it('preserves metadata written by another tab before the local save acquires storage', async () => {
-        const { localFilesManager } = await import('../scripts/domains/backgrounds/source-local.js');
-        setStorageData({
-            backgroundFiles: {
-                external: { id: 'external', size: 1 }
-            }
-        }, 'local');
+        const { localFilesManager } =
+            await import('../scripts/domains/backgrounds/source-local.js');
+        setStorageData(
+            {
+                backgroundFiles: {
+                    external: { id: 'external', size: 1 }
+                }
+            },
+            'local'
+        );
         localFilesManager.files.set('local', { id: 'local', size: 1 });
 
         await localFilesManager.saveToStorage();
@@ -127,13 +146,17 @@ describe('Local files metadata/blob consistency', () => {
     });
 
     it('removes only the requested metadata while preserving other tabs entries', async () => {
-        const { localFilesManager } = await import('../scripts/domains/backgrounds/source-local.js');
-        setStorageData({
-            backgroundFiles: {
-                external: { id: 'external', size: 1 },
-                local: { id: 'local', size: 1 }
-            }
-        }, 'local');
+        const { localFilesManager } =
+            await import('../scripts/domains/backgrounds/source-local.js');
+        setStorageData(
+            {
+                backgroundFiles: {
+                    external: { id: 'external', size: 1 },
+                    local: { id: 'local', size: 1 }
+                }
+            },
+            'local'
+        );
         localFilesManager.files.set('local', { id: 'local', size: 1 });
 
         await localFilesManager.saveToStorage({ removeIds: ['local'] });
@@ -144,14 +167,22 @@ describe('Local files metadata/blob consistency', () => {
     });
 
     it('selects from the latest stored metadata without resurrecting a stale local entry', async () => {
-        const { localFilesManager } = await import('../scripts/domains/backgrounds/source-local.js');
-        setStorageData({
-            backgroundFiles: {
-                current: { id: 'current', size: 1, selected: false }
-            }
-        }, 'local');
+        const { localFilesManager } =
+            await import('../scripts/domains/backgrounds/source-local.js');
+        setStorageData(
+            {
+                backgroundFiles: {
+                    current: { id: 'current', size: 1, selected: false }
+                }
+            },
+            'local'
+        );
         localFilesManager.files.set('current', { id: 'current', size: 1, selected: false });
-        localFilesManager.files.set('deleted-elsewhere', { id: 'deleted-elsewhere', size: 1, selected: true });
+        localFilesManager.files.set('deleted-elsewhere', {
+            id: 'deleted-elsewhere',
+            size: 1,
+            selected: true
+        });
 
         await localFilesManager.selectFile('current');
 
@@ -161,19 +192,35 @@ describe('Local files metadata/blob consistency', () => {
     });
 
     it('applies external metadata changes while a local save is pending', async () => {
-        const { localFilesManager } = await import('../scripts/domains/backgrounds/source-local.js');
+        const { localFilesManager } =
+            await import('../scripts/domains/backgrounds/source-local.js');
         await localFilesManager.init();
 
-        localFilesManager._pendingSave = new Promise(() => {});
-        triggerStorageChange({
-            backgroundFiles: {
-                oldValue: {},
-                newValue: {
-                    external: { id: 'external', size: 1 }
-                }
-            }
-        }, 'local');
-
-        expect(localFilesManager.files.get('external')).toEqual({ id: 'external', size: 1 });
+        let release;
+        chrome.storage.local.set.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    release = resolve;
+                })
+        );
+        const writing = localFilesManager.saveToStorage();
+        await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+        try {
+            triggerStorageChange(
+                {
+                    backgroundFiles: {
+                        oldValue: {},
+                        newValue: {
+                            external: { id: 'external', size: 1 }
+                        }
+                    }
+                },
+                'local'
+            );
+            expect(localFilesManager.files.get('external')).toEqual({ id: 'external', size: 1 });
+        } finally {
+            release();
+            await writing;
+        }
     });
 });

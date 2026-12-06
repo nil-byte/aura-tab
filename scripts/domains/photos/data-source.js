@@ -32,25 +32,37 @@ export const PHOTOS_DATA_METHODS = {
         });
     },
 
-    async _getItemsForCategory(category) {
+    async _getItemsForCategory(category, options = {}) {
         switch (category) {
             case 'all':
-                return this._getAllItems();
+                return this._getAllItems(options);
             case 'favorites':
-                return this._getFavoriteItems();
+                return this._getFavoriteItems(null, options);
             case 'local':
-                return this._getLocalItems();
+                return this._getLocalItems(options);
             default:
                 if (this._isRemoteProviderCategory(category)) {
-                    return this._getFavoriteItems(category);
+                    return this._getFavoriteItems(category, options);
                 }
                 return [];
         }
     },
 
-    async _getAllItems() {
-        const favorites = await this._getFavoriteItems();
-        const local = await this._getLocalItems();
+    async _getAllItems(options = {}) {
+        const rawLocalFiles = await this._readLocalFiles(options?.localScope);
+        const favorites = await this._getFavoriteItems(null, {
+            ...options,
+            prefetchedLocalFiles: rawLocalFiles
+        });
+        const local = rawLocalFiles.map((file) => ({
+            id: file.id,
+            name: 'Local Image',
+            thumbnail: file.urls.small,
+            fullImage: file.urls.full || null,
+            source: 'local',
+            localData: file,
+            isLocalPresent: true
+        }));
         const seen = new Set();
         const all = [];
         for (const item of [...favorites, ...local]) {
@@ -62,7 +74,7 @@ export const PHOTOS_DATA_METHODS = {
         return all;
     },
 
-    async _getFavoriteItems(provider = null) {
+    async _getFavoriteItems(provider = null, options = {}) {
         try {
             const { libraryStore } = await import('../backgrounds/library-store.js');
             await libraryStore.init();
@@ -80,12 +92,10 @@ export const PHOTOS_DATA_METHODS = {
             const localIdSet = new Set(localFavoriteIds);
             const localCardsById = new Map();
             if (localIdSet.size > 0) {
-                const { localFilesManager } = await import('../backgrounds/source-local.js');
-                await localFilesManager.init();
-                const files = await localFilesManager.getAllFiles('photos-window', true, {
-                    includeFull: false,
-                    includeSmall: true
-                });
+                let files = options?.prefetchedLocalFiles;
+                if (!Array.isArray(files)) {
+                    files = await this._readLocalFiles(options?.localScope);
+                }
                 for (const file of files) {
                     if (!localIdSet.has(file.id)) continue;
                     localCardsById.set(file.id, {
@@ -120,27 +130,31 @@ export const PHOTOS_DATA_METHODS = {
         }
     },
 
-    async _getLocalItems() {
+    async _readLocalFiles(scope = 'photos-window') {
         try {
             const { localFilesManager } = await import('../backgrounds/source-local.js');
             await localFilesManager.init();
-            const files = await localFilesManager.getAllFiles('photos-window', true, {
+            return await localFilesManager.getAllFiles(scope, false, {
                 includeFull: false,
                 includeSmall: true
             });
-            return files.map((file) => ({
-                id: file.id,
-                name: 'Local Image',
-                thumbnail: file.urls.small,
-                fullImage: file.urls.full || null,
-                source: 'local',
-                localData: file,
-                isLocalPresent: true
-            }));
         } catch (error) {
             console.warn('[PhotosWindow] Failed to load local files:', error);
             return [];
         }
+    },
+
+    async _getLocalItems(options = {}) {
+        const files = await this._readLocalFiles(options?.localScope);
+        return files.map((file) => ({
+            id: file.id,
+            name: 'Local Image',
+            thumbnail: file.urls.small,
+            fullImage: file.urls.full || null,
+            source: 'local',
+            localData: file,
+            isLocalPresent: true
+        }));
     },
 
     async _handleLocalFilesUpload(files) {
@@ -149,7 +163,12 @@ export const PHOTOS_DATA_METHODS = {
             const { localFilesManager } = await import('../backgrounds/source-local.js');
             await localFilesManager.init();
             await localFilesManager.addFiles(files, { origin: 'photos-window' });
-            await this._renderCategory(this._currentCategory || 'local');
+            if (!this._isOpen) return;
+            if (['all', 'local'].includes(this._currentCategory)) {
+                await this._refreshAfterStateChange({ context: 'external' });
+            } else {
+                this._scheduleCountRefresh();
+            }
         } catch (error) {
             console.error('[PhotosWindow] Failed to upload local files:', error);
             toast(t('bgUploadFailed') + ': ' + (error.message || t('unknownError')));
@@ -162,35 +181,26 @@ export const PHOTOS_DATA_METHODS = {
             const { localFilesManager } = await import('../backgrounds/source-local.js');
             await Promise.all([libraryStore.init(), localFilesManager.init()]);
             const allFavorites = libraryStore.getAll();
-            const localIds = await localFilesManager.getAllFileIds();
+            const localIds = new Set(await localFilesManager.getAllFileIds());
+            const allIds = new Set(localIds);
             const counts = {
                 all: 0,
-                favorites: allFavorites.length,
-                local: localIds.length,
+                favorites: 0,
+                local: localIds.size,
                 ...createRemoteProviderCounts()
             };
             for (const fav of allFavorites) {
-                const provider = fav?.provider;
-                if (provider && Object.hasOwn(counts, provider)) {
-                    counts[provider]++;
+                if (fav.kind === 'local') {
+                    if (!localIds.has(fav.localFileId || fav.id)) continue;
+                } else if (fav.kind === 'remote') {
+                    allIds.add(fav.id);
+                    if (this._isRemoteProviderCategory(fav.provider)) counts[fav.provider]++;
+                } else {
+                    continue;
                 }
+                counts.favorites++;
             }
-            const seen = new Set();
-            let uniqueCount = 0;
-            for (const item of allFavorites) {
-                const id = item?.id;
-                if (id && !seen.has(id)) {
-                    seen.add(id);
-                    uniqueCount++;
-                }
-            }
-            for (const id of localIds) {
-                if (!seen.has(id)) {
-                    seen.add(id);
-                    uniqueCount++;
-                }
-            }
-            counts.all = uniqueCount;
+            counts.all = allIds.size;
             this._updateCountDisplay('count-all', counts.all);
             this._updateCountDisplay('count-favorites', counts.favorites);
             this._updateCountDisplay('count-local', counts.local);
@@ -242,15 +252,24 @@ export const PHOTOS_DATA_METHODS = {
             action: {
                 label: t('photosStorageClearAction'),
                 onClick: async () => {
+                    if (this.isDestroyed || this._clearingAssetsCache) return;
+                    this._clearingAssetsCache = true;
+                    this._assetCacheEpoch++;
                     try {
-                        await assetsStore.clear();
+                        if ((await assetsStore.clear()) === false) {
+                            throw new Error('Could not clear the image cache');
+                        }
                         toast(t('photosStorageCleared'));
                         await this._updateStorageStats();
                         this._thumbLoadedCache.clear();
+                        this._thumbUpgradeAttempted.clear();
                         this._invalidateCategoryCache(null);
                     } catch (error) {
                         console.error('[PhotosWindow] Failed to clear cache:', error);
                         toast(t('photosStorageClearFailed'));
+                    } finally {
+                        this._assetCacheEpoch++;
+                        this._clearingAssetsCache = false;
                     }
                 }
             }

@@ -18,7 +18,7 @@ describe('background policy', () => {
 
     it('should increase prepare timeout for online source when smart crop is enabled', () => {
         const settings = { type: 'unsplash', smartCropEnabled: true };
-        expect(getPrepareTimeoutMs(settings, 140, 'unsplash')).toBe(360);
+        expect(getPrepareTimeoutMs(settings, 140, 'unsplash')).toBe(180);
         expect(getPrepareTimeoutMs(settings, 700, 'unsplash')).toBe(700);
     });
 
@@ -28,17 +28,18 @@ describe('background policy', () => {
     });
 
     it('should resolve render mode and apply options consistently', () => {
-        expect(resolveRenderMode({ type: 'unsplash', smartCropEnabled: true }, 'unsplash')).toBe('single-stage');
+        expect(resolveRenderMode({ type: 'unsplash', smartCropEnabled: true }, 'unsplash')).toBe('progressive');
         expect(resolveRenderMode({ type: 'files', smartCropEnabled: true }, 'files')).toBe('progressive');
         expect(getApplyOptions({ type: 'unsplash', smartCropEnabled: true }, 'unsplash')).toEqual({
-            renderMode: 'single-stage'
+            renderMode: 'progressive'
         });
     });
 
-    it('should disable preload only for tabs frequency on online sources', () => {
+    it('should disable preload for tabs frequency on preloaded online sources and for bing daily source', () => {
         expect(shouldPreloadNextBackground({ type: 'unsplash', frequency: 'tabs' }, 'unsplash')).toBe(false);
         expect(shouldPreloadNextBackground({ type: 'pixabay', frequency: 'tabs' }, 'pixabay')).toBe(false);
         expect(shouldPreloadNextBackground({ type: 'bing', frequency: 'tabs' }, 'bing')).toBe(false);
+        expect(shouldPreloadNextBackground({ type: 'bing', frequency: 'hour' }, 'bing')).toBe(false);
         expect(shouldPreloadNextBackground({ type: 'files', frequency: 'tabs' }, 'files')).toBe(true);
         expect(shouldPreloadNextBackground({ type: 'unsplash', frequency: 'hour' }, 'unsplash')).toBe(true);
     });

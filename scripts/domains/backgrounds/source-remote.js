@@ -1,14 +1,14 @@
 import { API_CONFIG } from './types.js';
 import { t } from '../../platform/i18n.js';
-import { fetchWithRetry } from '../../shared/net.js';
+import { fetchAndReadWithTimeout, fetchWithRetry } from '../../shared/net.js';
 import { browserServices } from '../../platform/browser-services.js';
+import { resolveDisplayTargetWidth } from './controller-actions.js';
 
-const PIXABAY_PER_PAGE = 200;
-const PIXABAY_MAX_RESULTS_PER_QUERY = 500; // Pixabay docs: API returns at most 500 results per query
-const PIXABAY_RANDOM_PAGE_MAX = Math.max(
-    1,
-    Math.ceil(PIXABAY_MAX_RESULTS_PER_QUERY / PIXABAY_PER_PAGE)
-);
+export { resolveDisplayTargetWidth };
+
+const PIXABAY_PER_PAGE = 30;
+const PIXABAY_RANDOM_PAGE_MAX = 3;
+const PEXELS_PER_PAGE = 30;
 const PEXELS_RANDOM_PAGE_MAX = 25;
 const BING_ENDPOINT = 'https://www.bing.com/HPImageArchive.aspx';
 const BING_DEFAULT_MARKET = 'en-US';
@@ -73,25 +73,33 @@ function appendImageParams(baseUrl, params) {
     }
 }
 
-async function buildDetailedApiError(response, source) {
+function buildDetailedApiError(response, source) {
     const fallback = t('bgApiRequestFailed', { source, status: response.status });
-    try {
-        const text = (await response.text()).trim();
-        if (!text) return fallback;
-        const compact = text.replace(/\s+/g, ' ').slice(0, 180);
-        return `${source} API request failed: ${response.status} (${compact})`;
-    } catch {
-        return fallback;
-    }
+    if (!response.detail) return fallback;
+    const compact = response.detail.replace(/\s+/g, ' ').slice(0, 180);
+    return `${source} API request failed: ${response.status} (${compact})`;
 }
 
-async function fetchWithProviderRetry(url, options = {}) {
+async function fetchWithProviderRetry(
+    url,
+    options = {},
+    readErrorDetail = (response) => response.status === 403 && !hasExhaustedRateLimit(response)
+) {
     try {
         return await fetchWithRetry(url, options, {
             timeoutMs: API_CONFIG.timeout,
             retryCount: API_CONFIG.retryCount,
             retryDelayMs: API_CONFIG.retryDelay,
-            shouldRetry: (res) => res.status >= 500
+            fetchAttempt: (endpoint, request, timeout) =>
+                fetchAndReadWithTimeout(endpoint, request, timeout, async (response) => {
+                    const { status, ok, headers } = response;
+                    if (ok) return { status, ok, headers, data: await response.json() };
+                    if (status < 500 && readErrorDetail(response)) {
+                        return { status, ok, headers, detail: (await response.text()).trim() };
+                    }
+                    void response.body?.cancel().catch(() => {});
+                    return { status, ok, headers };
+                })
         });
     } catch (error) {
         if (error?.name === 'AbortError') {
@@ -104,6 +112,11 @@ async function fetchWithProviderRetry(url, options = {}) {
 function getHeaderValue(response, key) {
     if (!response?.headers?.get) return '';
     return response.headers.get(key) || response.headers.get(key.toLowerCase()) || '';
+}
+
+function hasExhaustedRateLimit(response) {
+    const remaining = Number.parseInt(getHeaderValue(response, 'X-Ratelimit-Remaining'), 10);
+    return Number.isFinite(remaining) && remaining <= 0;
 }
 
 function isRateLimitDetail(text) {
@@ -129,15 +142,7 @@ function isAuthFailureDetail(text) {
     );
 }
 
-async function readErrorText(response) {
-    try {
-        return (await response.text()).trim();
-    } catch {
-        return '';
-    }
-}
-
-async function handleApiError(response, source, { treatForbiddenAsInvalid = true } = {}) {
+function handleApiError(response, source, { treatForbiddenAsInvalid = true } = {}) {
     if (response.status === 401) {
         throw new Error(t('bgApiKeyInvalidWithSource', { source }));
     }
@@ -147,13 +152,11 @@ async function handleApiError(response, source, { treatForbiddenAsInvalid = true
     }
 
     if (response.status === 403) {
-        const remainingRaw = getHeaderValue(response, 'X-Ratelimit-Remaining');
-        const remaining = Number.parseInt(remainingRaw, 10);
-        if (Number.isFinite(remaining) && remaining <= 0) {
+        if (hasExhaustedRateLimit(response)) {
             throw new Error(t('bgApiRateLimitWithSource', { source }));
         }
 
-        const detail = await readErrorText(response);
+        const { detail } = response;
         if (isRateLimitDetail(detail)) {
             throw new Error(t('bgApiRateLimitWithSource', { source }));
         }
@@ -186,7 +189,22 @@ function pickRandomItem(items) {
     return items[Math.floor(Math.random() * items.length)] || null;
 }
 
-function buildUnsplashUrls(photo) {
+function sampleRandomItems(items, count = 1) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    const targetCount = Math.max(1, Math.min(items.length, Math.floor(count) || 1));
+    if (targetCount === 1) {
+        const picked = pickRandomItem(items);
+        return picked ? [picked] : [];
+    }
+    const copy = [...items];
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy.slice(0, targetCount);
+}
+
+function buildUnsplashUrls(photo, options = {}) {
     const baseUrl = photo?.urls?.raw || photo?.urls?.full;
 
     if (!baseUrl) {
@@ -196,8 +214,16 @@ function buildUnsplashUrls(photo) {
         };
     }
 
+    const targetWidth = resolveDisplayTargetWidth(options?.targetWidth);
+
     return {
-        full: baseUrl,
+        full: appendImageParams(baseUrl, {
+            w: targetWidth,
+            fit: 'max',
+            auto: 'format',
+            fm: 'webp',
+            q: '82'
+        }),
         small: appendImageParams(baseUrl, {
             w: 1280,
             auto: 'format',
@@ -207,7 +233,26 @@ function buildUnsplashUrls(photo) {
     };
 }
 
-function buildPexelsUrls(photo) {
+function mapUnsplashPhoto(data, options = {}) {
+    if (!data || !data.urls) return null;
+    const urls = buildUnsplashUrls(data, options);
+    const downloadUrl = data.urls.raw || data.urls.full;
+
+    return {
+        format: 'image',
+        id: data.id || `unsplash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        urls,
+        downloadUrl,
+        downloadLocation: data.links?.download_location || undefined,
+        username: data.user?.name,
+        page: data.links?.html,
+        color: data.color,
+        width: Number.isFinite(data.width) ? data.width : undefined,
+        height: Number.isFinite(data.height) ? data.height : undefined
+    };
+}
+
+function buildPexelsUrls(photo, options = {}) {
     const baseUrl =
         photo?.src?.original || photo?.src?.large2x || photo?.src?.large || photo?.src?.landscape;
 
@@ -218,8 +263,17 @@ function buildPexelsUrls(photo) {
         };
     }
 
+    const targetWidth = resolveDisplayTargetWidth(options?.targetWidth);
+
     return {
-        full: baseUrl,
+        full: appendImageParams(baseUrl, {
+            w: targetWidth,
+            fit: 'max',
+            auto: 'compress',
+            cs: 'tinysrgb',
+            fm: 'webp',
+            q: '82'
+        }),
         small: appendImageParams(baseUrl, {
             w: 1280,
             auto: 'compress',
@@ -233,13 +287,25 @@ export const unsplashProvider = {
     name: 'Unsplash',
     requiresApiKey: true,
 
-    async fetchRandom(apiKey, query) {
+    async fetchRandom(apiKey, query, options = {}) {
+        const items = await this.fetchBatch(apiKey, 1, query, options);
+        if (!items[0]) {
+            throw new Error(t('bgApiDataError', { source: 'Unsplash' }));
+        }
+        return items[0];
+    },
+
+    async fetchBatch(apiKey, count = 3, query = '', options = {}) {
         validateApiKey(apiKey, 'Unsplash');
 
         const normalizedQuery = normalizeQuery(query);
+        const clampedCount = Math.max(1, Math.min(5, Math.floor(count) || 1));
         const params = new URLSearchParams({
             content_filter: 'high'
         });
+        if (clampedCount > 1) {
+            params.set('count', String(clampedCount));
+        }
         if (normalizedQuery) {
             params.set('query', normalizedQuery);
         }
@@ -249,43 +315,61 @@ export const unsplashProvider = {
             { headers: { Authorization: `Client-ID ${apiKey.trim()}` } }
         );
 
-        await handleApiError(response, 'Unsplash', { treatForbiddenAsInvalid: false });
+        handleApiError(response, 'Unsplash', { treatForbiddenAsInvalid: false });
 
-        const data = await response.json();
+        const { data } = response;
+        const list = Array.isArray(data) ? data : [data];
+        const mapped = list.map((item) => mapUnsplashPhoto(item, options)).filter(Boolean);
 
-        if (!data || !data.urls) {
+        if (mapped.length === 0) {
             throw new Error(t('bgApiDataError', { source: 'Unsplash' }));
         }
 
-        // Unsplash API requirement: Trigger download_location for statistics
-        if (data.links?.download_location) {
-            fetch(data.links.download_location, {
-                headers: { Authorization: `Client-ID ${apiKey.trim()}` }
-            }).catch(() => {}); // Fire and forget
-        }
-
-        const urls = buildUnsplashUrls(data);
-        const downloadUrl = data.urls.raw || data.urls.full;
-
-        return {
-            format: 'image',
-            id: data.id || `unsplash-${Date.now()}`,
-            urls,
-            downloadUrl,
-            username: data.user?.name,
-            page: data.links?.html,
-            color: data.color,
-            width: Number.isFinite(data.width) ? data.width : undefined,
-            height: Number.isFinite(data.height) ? data.height : undefined
-        };
+        return mapped;
     }
 };
+
+function mapPixabayHit(randomImage) {
+    if (!randomImage) return null;
+    const fullUrl =
+        randomImage.fullHDURL ||
+        randomImage.largeImageURL ||
+        randomImage.webformatURL ||
+        randomImage.previewURL;
+    const smallUrl = randomImage.webformatURL || randomImage.previewURL || fullUrl;
+
+    if (!fullUrl || !smallUrl) return null;
+
+    return {
+        format: 'image',
+        id: String(
+            randomImage.id || `pixabay-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+        ),
+        urls: {
+            full: fullUrl,
+            small: smallUrl
+        },
+        downloadUrl: randomImage.imageURL || fullUrl,
+        username: randomImage.user,
+        page: randomImage.pageURL,
+        width: Number.isFinite(randomImage.imageWidth) ? randomImage.imageWidth : undefined,
+        height: Number.isFinite(randomImage.imageHeight) ? randomImage.imageHeight : undefined
+    };
+}
 
 export const pixabayProvider = {
     name: 'Pixabay',
     requiresApiKey: true,
 
     async fetchRandom(apiKey, query) {
+        const items = await this.fetchBatch(apiKey, 1, query);
+        if (!items[0]) {
+            throw new Error(t('bgApiDataError', { source: 'Pixabay' }));
+        }
+        return items[0];
+    },
+
+    async fetchBatch(apiKey, count = 3, query = '') {
         validateApiKey(apiKey, 'Pixabay');
 
         const normalizedQuery = normalizeQuery(query);
@@ -302,56 +386,41 @@ export const pixabayProvider = {
             params.set('q', normalizedQuery);
         }
 
-        let response = await fetchWithProviderRetry(`https://pixabay.com/api/?${params}`);
+        const requestPage = () =>
+            fetchWithProviderRetry(`https://pixabay.com/api/?${params}`, {}, (response) => {
+                if (response.status === 403) return !hasExhaustedRateLimit(response);
+                if (response.status === 400 && params.get('page') !== '1') return false;
+                return response.status !== 401 && response.status !== 429;
+            });
+        let response = await requestPage();
 
         // Some requests return 400 on high page numbers (e.g., page exceeds available window), fallback to first page.
         if (response.status === 400 && initialPage !== 1) {
             params.set('page', '1');
-            response = await fetchWithProviderRetry(`https://pixabay.com/api/?${params}`);
+            response = await requestPage();
         }
 
         if (response.status === 401 || response.status === 403 || response.status === 429) {
-            await handleApiError(response, 'Pixabay');
+            handleApiError(response, 'Pixabay');
         }
         if (!response.ok) {
-            throw new Error(await buildDetailedApiError(response, 'Pixabay'));
+            throw new Error(buildDetailedApiError(response, 'Pixabay'));
         }
 
-        const data = await response.json();
+        const { data } = response;
 
         if (!data.hits || data.hits.length === 0) {
             throw new Error(t('bgNoResults'));
         }
 
-        const randomImage = pickRandomItem(data.hits);
-        if (!randomImage) {
-            throw new Error(t('bgNoResults'));
-        }
+        const sampled = sampleRandomItems(data.hits, count);
+        const mapped = sampled.map(mapPixabayHit).filter(Boolean);
 
-        const fullUrl =
-            randomImage.fullHDURL ||
-            randomImage.largeImageURL ||
-            randomImage.webformatURL ||
-            randomImage.previewURL;
-        const smallUrl = randomImage.webformatURL || randomImage.previewURL || fullUrl;
-
-        if (!fullUrl || !smallUrl) {
+        if (mapped.length === 0) {
             throw new Error(t('bgApiDataError', { source: 'Pixabay' }));
         }
 
-        return {
-            format: 'image',
-            id: String(randomImage.id || `pixabay-${Date.now()}`),
-            urls: {
-                full: fullUrl,
-                small: smallUrl
-            },
-            downloadUrl: randomImage.imageURL || fullUrl,
-            username: randomImage.user,
-            page: randomImage.pageURL,
-            width: Number.isFinite(randomImage.imageWidth) ? randomImage.imageWidth : undefined,
-            height: Number.isFinite(randomImage.imageHeight) ? randomImage.imageHeight : undefined
-        };
+        return mapped;
     }
 };
 
@@ -365,9 +434,9 @@ async function fetchPexelsCuratedPhotos(apiKey, page, perPage) {
         headers: { Authorization: apiKey.trim() }
     });
 
-    await handleApiError(response, 'Pexels');
+    handleApiError(response, 'Pexels');
 
-    const data = await response.json();
+    const { data } = response;
     return Array.isArray(data?.photos) ? data.photos : [];
 }
 
@@ -383,22 +452,50 @@ async function fetchPexelsSearchPhotos(apiKey, query, page, perPage) {
         headers: { Authorization: apiKey.trim() }
     });
 
-    await handleApiError(response, 'Pexels');
+    handleApiError(response, 'Pexels');
 
-    const data = await response.json();
+    const { data } = response;
     return Array.isArray(data?.photos) ? data.photos : [];
+}
+
+function mapPexelsPhoto(randomPhoto, options = {}) {
+    if (!randomPhoto) return null;
+    const urls = buildPexelsUrls(randomPhoto, options);
+    const originalUrl = randomPhoto?.src?.original || urls.full;
+
+    return {
+        format: 'image',
+        id: String(
+            randomPhoto.id || `pexels-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+        ),
+        urls,
+        downloadUrl: originalUrl,
+        username: randomPhoto.photographer,
+        page: randomPhoto.url,
+        color: randomPhoto.avg_color,
+        width: Number.isFinite(randomPhoto.width) ? randomPhoto.width : undefined,
+        height: Number.isFinite(randomPhoto.height) ? randomPhoto.height : undefined
+    };
 }
 
 export const pexelsProvider = {
     name: 'Pexels',
     requiresApiKey: true,
 
-    async fetchRandom(apiKey, query) {
+    async fetchRandom(apiKey, query, options = {}) {
+        const items = await this.fetchBatch(apiKey, 1, query, options);
+        if (!items[0]) {
+            throw new Error(t('bgNoResults'));
+        }
+        return items[0];
+    },
+
+    async fetchBatch(apiKey, count = 3, query = '', options = {}) {
         validateApiKey(apiKey, 'Pexels');
 
         const normalizedQuery = normalizeQuery(query);
         const randomPage = randomInt(1, PEXELS_RANDOM_PAGE_MAX);
-        const perPage = 80;
+        const perPage = PEXELS_PER_PAGE;
 
         let photos = normalizedQuery
             ? await fetchPexelsSearchPhotos(apiKey, normalizedQuery, randomPage, perPage)
@@ -412,49 +509,42 @@ export const pexelsProvider = {
             throw new Error(t('bgNoResults'));
         }
 
-        const randomPhoto = pickRandomItem(photos);
-        if (!randomPhoto) {
+        const sampled = sampleRandomItems(photos, count);
+        const mapped = sampled.map((photo) => mapPexelsPhoto(photo, options)).filter(Boolean);
+        if (mapped.length === 0) {
             throw new Error(t('bgNoResults'));
         }
 
-        const urls = buildPexelsUrls(randomPhoto);
-        const originalUrl = randomPhoto?.src?.original || urls.full;
-
-        return {
-            format: 'image',
-            id: String(randomPhoto.id || `pexels-${Date.now()}`),
-            urls,
-            downloadUrl: originalUrl,
-            username: randomPhoto.photographer,
-            page: randomPhoto.url,
-            color: randomPhoto.avg_color,
-            width: Number.isFinite(randomPhoto.width) ? randomPhoto.width : undefined,
-            height: Number.isFinite(randomPhoto.height) ? randomPhoto.height : undefined
-        };
+        return mapped;
     }
 };
 
-function buildBingUrls(image) {
+function buildBingUrls(image, options = {}) {
     const urlPath = typeof image?.url === 'string' ? image.url : '';
     const urlBase = typeof image?.urlbase === 'string' ? image.urlbase : '';
 
     if (urlBase) {
         const queryJoiner = urlBase.includes('?') ? '&' : '?';
+        const uhdUrl = `https://www.bing.com${urlBase}_UHD.jpg${queryJoiner}rf=LaDigue_UHD.jpg&pid=hp`;
+        const fhdUrl = `https://www.bing.com${urlBase}_1920x1080.jpg${queryJoiner}rf=LaDigue_1920x1080.jpg&pid=hp`;
+        const smallUrl = `https://www.bing.com${urlBase}_1366x768.jpg${queryJoiner}rf=LaDigue_1366x768.jpg&pid=hp`;
+        const targetWidth = resolveDisplayTargetWidth(options?.targetWidth);
         return {
-            full: `https://www.bing.com${urlBase}_UHD.jpg${queryJoiner}rf=LaDigue_UHD.jpg&pid=hp`,
-            small: `https://www.bing.com${urlBase}_1366x768.jpg${queryJoiner}rf=LaDigue_1366x768.jpg&pid=hp`
+            full: targetWidth <= 1920 ? fhdUrl : uhdUrl,
+            small: smallUrl,
+            downloadUrl: uhdUrl
         };
     }
 
     const full = urlPath ? `https://www.bing.com${urlPath}` : '';
-    return { full, small: full };
+    return { full, small: full, downloadUrl: full };
 }
 
 export const bingProvider = {
     name: 'Bing',
     requiresApiKey: false,
 
-    async fetchRandom() {
+    async fetchRandom(_apiKey, _query, options = {}) {
         const market = resolveBingMarket();
         const params = new URLSearchParams({
             format: 'js',
@@ -463,18 +553,22 @@ export const bingProvider = {
             mkt: market
         });
 
-        const response = await fetchWithProviderRetry(`${BING_ENDPOINT}?${params}`);
+        const response = await fetchWithProviderRetry(
+            `${BING_ENDPOINT}?${params}`,
+            {},
+            () => false
+        );
         if (!response.ok) {
             throw new Error(t('bgApiRequestFailed', { source: 'Bing', status: response.status }));
         }
 
-        const data = await response.json();
+        const { data } = response;
         const image = Array.isArray(data?.images) ? data.images[0] : null;
         if (!image) {
             throw new Error(t('bgNoResults'));
         }
 
-        const urls = buildBingUrls(image);
+        const urls = buildBingUrls(image, options);
         if (!urls.full || !urls.small) {
             throw new Error(t('bgApiDataError', { source: 'Bing' }));
         }
@@ -483,12 +577,20 @@ export const bingProvider = {
         return {
             format: 'image',
             id: `bing-${startDate || Date.now()}-${market.toLowerCase()}`,
-            urls,
-            downloadUrl: urls.full,
+            urls: {
+                full: urls.full,
+                small: urls.small
+            },
+            downloadUrl: urls.downloadUrl || urls.full,
             username: image.copyright || 'Bing',
             page: 'https://www.bing.com',
             color: image?.dominantColor || undefined
         };
+    },
+
+    async fetchBatch(apiKey, _count = 1, query = '', options = {}) {
+        const item = await this.fetchRandom(apiKey, query, options);
+        return item ? [item] : [];
     }
 };
 

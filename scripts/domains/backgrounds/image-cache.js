@@ -1,10 +1,12 @@
 import { CACHE_CONFIG } from './types.js';
 import { t } from '../../platform/i18n.js';
-import { fetchWithTimeout } from '../../shared/net.js';
 import { blobUrlManager } from './blob-url-manager.js';
 
 const CACHE_INDEX_STORAGE_KEY = 'aura:bgCacheIndex:v1';
 const CACHE_INDEX_VERSION = 1;
+const CACHE_CREATED_AT_HEADER = 'X-Aura-Cache-Created-At';
+const CACHE_SIZE_HEADER = 'X-Aura-Cache-Size';
+const CACHE_INITIAL_ACCESS_HEADER = 'X-Aura-Cache-Initial-Access';
 
 let _cachePromise = null;
 let _cacheCleanupScheduled = false;
@@ -12,6 +14,7 @@ let _cacheCleanupTask = null;
 let _cacheStartupCleanupPlanned = false;
 const pendingDownloads = new Map();
 let memoryIndex = createEmptyCacheIndex();
+let memoryIndexDirty = false;
 
 async function withIndexLock(task) {
     const locks = globalThis.navigator?.locks;
@@ -68,10 +71,10 @@ function sanitizeCacheEntry(entry) {
 
 function loadCacheIndex() {
     try {
-        const raw = localStorage.getItem(CACHE_INDEX_STORAGE_KEY);
-        if (!raw) return createEmptyCacheIndex();
-
-        const parsed = JSON.parse(raw);
+        const storage = globalThis.localStorage;
+        if (!storage) return memoryIndex;
+        const raw = storage.getItem(CACHE_INDEX_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
         const index = createEmptyCacheIndex();
         const entries = parsed?.entries;
         if (entries && typeof entries === 'object') {
@@ -80,6 +83,20 @@ function loadCacheIndex() {
                 const safe = sanitizeCacheEntry(value);
                 if (safe) {
                     index.entries[url] = safe;
+                }
+            }
+        }
+        if (memoryIndexDirty) {
+            // Reads can still work after quota errors. Merge the unpersisted
+            // accesses without discarding a newer revision written by another tab.
+            for (const [url, entry] of Object.entries(memoryIndex.entries)) {
+                const durable = index.entries[url];
+                if (
+                    !durable ||
+                    entry.createdAt > durable.createdAt ||
+                    (entry.createdAt === durable.createdAt && entry.lastAccess > durable.lastAccess)
+                ) {
+                    index.entries[url] = entry;
                 }
             }
         }
@@ -92,18 +109,21 @@ function loadCacheIndex() {
 function persistCacheIndex(index) {
     memoryIndex = index;
     try {
-        localStorage.setItem(CACHE_INDEX_STORAGE_KEY, JSON.stringify(index));
-    } catch {}
+        globalThis.localStorage?.setItem(CACHE_INDEX_STORAGE_KEY, JSON.stringify(index));
+        memoryIndexDirty = false;
+    } catch {
+        memoryIndexDirty = true;
+    }
 }
 
-function touchCacheIndex(url, size, { keepCreatedAt = true } = {}) {
+function touchCacheIndex(url, size, storedAt = undefined) {
     if (typeof url !== 'string' || !url) return;
     const index = loadCacheIndex();
     const now = Date.now();
     const existing = sanitizeCacheEntry(index.entries[url]);
     const normalizedSize =
         Number.isFinite(size) && size >= 0 ? Math.floor(size) : (existing?.size ?? 0);
-    const createdAt = keepCreatedAt ? (existing?.createdAt ?? now) : now;
+    const createdAt = storedAt ?? existing?.createdAt ?? now;
     index.entries[url] = {
         size: normalizedSize,
         createdAt,
@@ -112,19 +132,57 @@ function touchCacheIndex(url, size, { keepCreatedAt = true } = {}) {
     persistCacheIndex(index);
 }
 
-function removeCacheIndexEntries(urls) {
-    if (!urls || urls.length === 0) return;
-    const index = loadCacheIndex();
-    let changed = false;
-    for (const url of urls) {
-        if (typeof url !== 'string' || !url) continue;
-        if (Object.prototype.hasOwnProperty.call(index.entries, url)) {
-            delete index.entries[url];
-            changed = true;
-        }
+function readCacheMetadata(response) {
+    const createdAt = Number(response?.headers?.get?.(CACHE_CREATED_AT_HEADER));
+    const size = Number(response?.headers?.get?.(CACHE_SIZE_HEADER));
+    if (!(createdAt > 0) || !Number.isFinite(createdAt) || !(size > 0) || !Number.isFinite(size)) {
+        return null;
     }
-    if (changed) {
-        persistCacheIndex(index);
+    const lastAccess = Number(response.headers.get(CACHE_INITIAL_ACCESS_HEADER));
+    return {
+        size,
+        createdAt,
+        lastAccess: Number.isFinite(lastAccess) && lastAccess > 0 ? lastAccess : createdAt
+    };
+}
+
+function cacheResponseWithMetadata(response, blob, { createdAt, lastAccess = createdAt }) {
+    const headers = new Headers(response.headers);
+    headers.set(CACHE_CREATED_AT_HEADER, String(createdAt));
+    headers.set(CACHE_SIZE_HEADER, String(blob.size));
+    headers.set(CACHE_INITIAL_ACCESS_HEADER, String(lastAccess));
+    return new Response(blob, {
+        status: response.status,
+        statusText: response.statusText,
+        headers
+    });
+}
+
+async function readOrMigrateCacheMetadata(cache, request, now) {
+    try {
+        const response = await cache.match(request);
+        if (!response?.ok || response.type === 'opaque') return null;
+        const metadata = readCacheMetadata(response);
+        if (metadata) return metadata;
+
+        // Older builds put the original response directly into CacheStorage.
+        // A worker cannot read the old page-side index, so adopt the entry once.
+        const blob = await response.blob();
+        const responseDate = Date.parse(response.headers.get('Date'));
+        const ageKnown = Number.isFinite(responseDate) && responseDate > 0 && responseDate <= now;
+        const entry = {
+            size: blob.size,
+            createdAt: ageKnown ? responseDate : now,
+            lastAccess: ageKnown ? responseDate : 1
+        };
+        try {
+            await cache.put(request, cacheResponseWithMetadata(response, blob, entry));
+        } catch {
+            // Count the bytes even if storage pressure prevents annotating them.
+        }
+        return entry;
+    } catch {
+        return null;
     }
 }
 
@@ -154,6 +212,21 @@ async function runCacheCleanup() {
         const index = loadCacheIndex();
         const now = Date.now();
 
+        // CacheStorage survives worker restarts. Recover worker-written metadata
+        // from the cached responses, even if no page has displayed them yet.
+        if (typeof cache.keys === 'function') {
+            const requests = await cache.keys();
+            const urls = new Set(requests.map((request) => request.url));
+            for (const url of Object.keys(index.entries)) {
+                if (!urls.has(url)) delete index.entries[url];
+            }
+            for (const request of requests) {
+                if (index.entries[request.url]) continue;
+                const metadata = await readOrMigrateCacheMetadata(cache, request, now);
+                if (metadata) index.entries[request.url] = metadata;
+            }
+        }
+
         const toDelete = new Set();
         const activeEntries = [];
         let totalBytes = 0;
@@ -182,11 +255,24 @@ async function runCacheCleanup() {
             totalBytes -= entry.size;
         }
 
-        if (toDelete.size > 0) {
-            const urls = Array.from(toDelete);
-            await Promise.all(urls.map((url) => cache.delete(url).catch(() => false)));
-            removeCacheIndexEntries(urls);
+        let needsRescan = false;
+        for (const url of toDelete) {
+            try {
+                // A worker may have replaced this URL without updating the page index.
+                const metadata = readCacheMetadata(await cache.match(url));
+                if (metadata && metadata.createdAt !== index.entries[url]?.createdAt) {
+                    index.entries[url] = metadata;
+                    needsRescan = true;
+                    continue;
+                }
+                await cache.delete(url);
+                delete index.entries[url];
+            } catch {
+                // Keep accounting for an entry if the physical deletion failed.
+            }
         }
+        persistCacheIndex(index);
+        if (needsRescan) scheduleCacheCleanup();
     }).finally(() => {
         _cacheCleanupTask = null;
     });
@@ -223,23 +309,30 @@ async function _matchCacheFirst(url) {
 function downloadToCache(cache, url, timeout) {
     if (pendingDownloads.has(url)) return pendingDownloads.get(url);
     const download = (async () => {
-        const response = await fetchWithTimeout(url, {}, timeout);
-        if (!response.ok || response.type === 'opaque') {
-            throw new Error(t('imageRequestFailed', { status: response.status }));
-        }
-        const writing = cache.put(url, response.clone()).then(
-            () => true,
-            () => false
-        );
-        const blob = await response.blob();
-        const stored = writing.then(async (ok) => {
-            if (ok) {
-                await withIndexLock(() =>
-                    touchCacheIndex(url, blob.size, { keepCreatedAt: false })
-                );
-                scheduleCacheCleanup();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeout);
+        let response;
+        let blob;
+        try {
+            response = await fetch(url, { signal: controller.signal });
+            if (!response.ok || response.type === 'opaque') {
+                throw new Error(t('imageRequestFailed', { status: response.status }));
             }
-            return ok;
+            blob = await response.blob();
+        } finally {
+            clearTimeout(timer);
+        }
+
+        const createdAt = Date.now();
+        const stored = withIndexLock(async () => {
+            try {
+                await cache.put(url, cacheResponseWithMetadata(response, blob, { createdAt }));
+                touchCacheIndex(url, blob.size, createdAt);
+                scheduleCacheCleanup();
+                return true;
+            } catch {
+                return false;
+            }
         });
         return { blob, stored };
     })();
@@ -264,7 +357,11 @@ export async function warmCacheUrl(url) {
 async function cachedObjectUrl(response, url, scope) {
     const blob = await response.blob();
     // Cache accounting must never hold the decoded bytes behind a busy index lock.
-    void withIndexLock(() => touchCacheIndex(url, blob.size)).then(scheduleCacheCleanup, () => {});
+    const { createdAt } = readCacheMetadata(response) || {};
+    void withIndexLock(() => touchCacheIndex(url, blob.size, createdAt)).then(
+        scheduleCacheCleanup,
+        () => {}
+    );
     return blobUrlManager.create(blob, scope);
 }
 

@@ -3,10 +3,14 @@ import { clamp } from '../../shared/text.js';
 import { blobUrlManager } from './blob-url-manager.js';
 import { getCachedObjectUrl } from './image-cache.js';
 
+function rgbToHex(r, g, b) {
+    return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
 export function getAverageColor(img) {
     try {
         const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) return null;
         canvas.width = 10;
         canvas.height = 10;
@@ -24,7 +28,117 @@ export function getAverageColor(img) {
         r = Math.round(r / total);
         g = Math.round(g / total);
         b = Math.round(b / total);
-        return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+        return rgbToHex(r, g, b);
+    } catch {
+        return null;
+    }
+}
+
+function coverPositionFraction(value, start, end) {
+    if (value === 'center') return 0.5;
+    if (value === start) return 0;
+    if (value === end) return 1;
+    if (!/^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(value)) return NaN;
+    const percent = parseFloat(value);
+    return percent <= 100 ? percent / 100 : NaN;
+}
+
+/** @typedef {{size?: string, position?: string, width?: number, height?: number}} ZoneGeometry */
+
+/** @param {ZoneGeometry} [geometry] */
+function getCoverSampleRect(img, geometry) {
+    const { size, position, width, height } = geometry || {};
+    const imageWidth = img.naturalWidth || img.width;
+    const imageHeight = img.naturalHeight || img.height;
+    if (
+        size !== 'cover' ||
+        ![width, height, imageWidth, imageHeight].every((n) => Number.isFinite(n) && n > 0)
+    ) {
+        return null;
+    }
+
+    // Wallpaper positions are expressed as x/y percentages or the centered default.
+    const parts = (position || 'center').trim().split(/\s+/);
+    if (parts.length > 2) return null;
+    const [x, y = 'center'] = parts;
+    const xFraction = coverPositionFraction(x, 'left', 'right');
+    const yFraction = coverPositionFraction(y, 'top', 'bottom');
+    if (!Number.isFinite(xFraction) || !Number.isFinite(yFraction)) return null;
+
+    const scale = Math.max(width / imageWidth, height / imageHeight);
+    const visibleWidth = Math.min(imageWidth, width / scale);
+    const visibleHeight = Math.min(imageHeight, height / scale);
+    return [
+        (imageWidth - visibleWidth) * xFraction,
+        (imageHeight - visibleHeight) * yFraction,
+        visibleWidth,
+        visibleHeight
+    ];
+}
+
+/**
+ * Sample average colors across 3 horizontal zones + overall image
+ * in a single 12x12 canvas readback. With measurable cover geometry, sample
+ * the visible portion of the image instead of the full source:
+ * - top: rows 0..2 (top corner buttons / top Dock)
+ * - center: rows 4..7 (clock / date / search bar)
+ * - bottom: rows 9..11 (bottom Dock / photo-info corner)
+ * @param {ZoneGeometry} [geometry]
+ */
+export function getZoneColors(img, geometry) {
+    try {
+        if (!img) return null;
+        const size = 12;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return null;
+        canvas.width = size;
+        canvas.height = size;
+        const rect = getCoverSampleRect(img, geometry);
+        if (rect) {
+            const [x, y, width, height] = rect;
+            ctx.drawImage(img, x, y, width, height, 0, 0, size, size);
+        } else {
+            ctx.drawImage(img, 0, 0, size, size);
+        }
+        const data = ctx.getImageData(0, 0, size, size).data;
+
+        const zones = {
+            top: { r: 0, g: 0, b: 0, n: 0 },
+            center: { r: 0, g: 0, b: 0, n: 0 },
+            bottom: { r: 0, g: 0, b: 0, n: 0 },
+            overall: { r: 0, g: 0, b: 0, n: 0 }
+        };
+
+        for (let y = 0; y < size; y++) {
+            const band =
+                y < 3 ? zones.top : y >= 9 ? zones.bottom : y >= 4 && y <= 7 ? zones.center : null;
+            for (let x = 0; x < size; x++) {
+                const idx = (y * size + x) * 4;
+                const r = data[idx];
+                const g = data[idx + 1];
+                const b = data[idx + 2];
+                zones.overall.r += r;
+                zones.overall.g += g;
+                zones.overall.b += b;
+                zones.overall.n++;
+                if (band) {
+                    band.r += r;
+                    band.g += g;
+                    band.b += b;
+                    band.n++;
+                }
+            }
+        }
+
+        const avg = (z) =>
+            rgbToHex(Math.round(z.r / z.n), Math.round(z.g / z.n), Math.round(z.b / z.n));
+        return {
+            top: avg(zones.top),
+            center: avg(zones.center),
+            bottom: avg(zones.bottom),
+            overall: avg(zones.overall)
+        };
     } catch {
         return null;
     }
@@ -37,7 +151,20 @@ const DEFAULT_FOCAL_POINT = Object.freeze({
 });
 const ANALYSIS_MAX_EDGE = 96;
 const ANALYSIS_TIMEOUT_MS = 8000;
+const MAX_ANALYSIS_CACHE_ENTRIES = 64;
 const _analysisCache = new Map();
+
+function setAnalysisCache(cacheKey, entry) {
+    if (_analysisCache.has(cacheKey)) {
+        _analysisCache.delete(cacheKey);
+    } else if (_analysisCache.size >= MAX_ANALYSIS_CACHE_ENTRIES) {
+        const oldestKey = _analysisCache.keys().next().value;
+        if (oldestKey !== undefined) {
+            _analysisCache.delete(oldestKey);
+        }
+    }
+    _analysisCache.set(cacheKey, entry);
+}
 
 function toPercent(value) {
     return `${value.toFixed(2)}%`;
@@ -49,19 +176,35 @@ function createCacheKey(url, targetAspect) {
     return `${url}::${aspectBucket}`;
 }
 
-function loadImage(url, timeoutMs = ANALYSIS_TIMEOUT_MS) {
+function loadImage(url, timeoutMs = ANALYSIS_TIMEOUT_MS, signal = null) {
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(new Error('crop-image-aborted'));
+            return;
+        }
+
         const img = new Image();
         let timer = null;
         let settled = false;
+        let abortHandler = null;
 
         const cleanup = () => {
             if (timer) {
                 clearTimeout(timer);
                 timer = null;
             }
+            if (signal && abortHandler) {
+                signal.removeEventListener('abort', abortHandler);
+                abortHandler = null;
+            }
             img.onload = null;
             img.onerror = null;
+        };
+
+        const cancelNetworkLoad = () => {
+            try {
+                img.src = '';
+            } catch {}
         };
 
         const settle = (handler) => {
@@ -72,8 +215,21 @@ function loadImage(url, timeoutMs = ANALYSIS_TIMEOUT_MS) {
         };
 
         timer = setTimeout(() => {
-            settle(() => reject(new Error('crop-image-timeout')));
+            settle(() => {
+                cancelNetworkLoad();
+                reject(new Error('crop-image-timeout'));
+            });
         }, timeoutMs);
+
+        if (signal) {
+            abortHandler = () => {
+                settle(() => {
+                    cancelNetworkLoad();
+                    reject(new Error('crop-image-aborted'));
+                });
+            };
+            signal.addEventListener('abort', abortHandler, { once: true });
+        }
 
         if (/^https?:\/\//i.test(url)) {
             img.crossOrigin = 'anonymous';
@@ -160,7 +316,7 @@ function calculateSaliencyFocalPoint(imageData, width, height) {
     return { x, y, source: 'smartcrop' };
 }
 
-function computeCoverPosition(focalPoint, imageWidth, imageHeight, targetAspect) {
+export function computeCoverPosition(focalPoint, imageWidth, imageHeight, targetAspect) {
     if (
         !Number.isFinite(imageWidth) ||
         !Number.isFinite(imageHeight) ||
@@ -211,14 +367,14 @@ function computeCoverPosition(focalPoint, imageWidth, imageHeight, targetAspect)
     };
 }
 
-async function analyzeImageForCrop(url, targetAspect) {
+async function analyzeImageForCrop(url, targetAspect, { signal = null } = {}) {
     let img;
     if (/^https?:\/\//i.test(url)) {
         const cropScope = `smartcrop-${Date.now()}-${Math.random().toString(16).slice(2)}`;
         const cachedUrl = await getCachedObjectUrl(url, cropScope).catch(() => null);
         if (cachedUrl) {
             try {
-                img = await loadImage(cachedUrl);
+                img = await loadImage(cachedUrl, ANALYSIS_TIMEOUT_MS, signal);
             } catch {
                 // A cache hit is not proof that the contents can be decoded.
             } finally {
@@ -226,7 +382,10 @@ async function analyzeImageForCrop(url, targetAspect) {
             }
         }
     }
-    img ??= await loadImage(url);
+    if (signal?.aborted) {
+        throw new Error('crop-image-aborted');
+    }
+    img ??= await loadImage(url, ANALYSIS_TIMEOUT_MS, signal);
 
     const originalWidth = img.naturalWidth || img.width || 0;
     const originalHeight = img.naturalHeight || img.height || 0;
@@ -287,14 +446,22 @@ async function analyzeImageForCrop(url, targetAspect) {
     };
 }
 
-export async function analyzeCropForBackground(url, targetAspect) {
+export async function analyzeCropForBackground(url, targetAspect, options = {}) {
     if (!url || typeof url !== 'string') {
         return null;
     }
 
+    const externalSignal = options?.signal || null;
     const cacheKey = createCacheKey(url, targetAspect);
-    if (_analysisCache.has(cacheKey)) {
-        return _analysisCache.get(cacheKey);
+    const cached = _analysisCache.get(cacheKey);
+    // A caller's short prepare deadline must not cancel another caller's analysis.
+    if (
+        !externalSignal?.aborted &&
+        cached &&
+        (!cached.signal || cached.signal === externalSignal)
+    ) {
+        setAnalysisCache(cacheKey, cached);
+        return cached.task;
     }
 
     const fallback = {
@@ -306,17 +473,52 @@ export async function analyzeCropForBackground(url, targetAspect) {
         }
     };
 
-    const task = runWithTimeout(analyzeImageForCrop(url, targetAspect), ANALYSIS_TIMEOUT_MS)
+    if (externalSignal?.aborted) {
+        return fallback;
+    }
+
+    const internalController = typeof AbortController === 'function' ? new AbortController() : null;
+    let combinedSignal = externalSignal || internalController?.signal || null;
+    let cleanupSignal = null;
+    if (externalSignal && internalController) {
+        if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+            combinedSignal = AbortSignal.any([externalSignal, internalController.signal]);
+        } else {
+            const onExternalAbort = () => internalController.abort();
+            externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+            combinedSignal = internalController.signal;
+            cleanupSignal = () => externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+    }
+
+    const entry = { signal: externalSignal, task: null };
+    entry.task = runWithTimeout(
+        analyzeImageForCrop(url, targetAspect, { signal: combinedSignal }),
+        ANALYSIS_TIMEOUT_MS,
+        { onTimeout: () => internalController?.abort() }
+    )
         .then(({ timedOut, result }) => {
             if (timedOut || !result) {
+                if (_analysisCache.get(cacheKey) === entry) {
+                    _analysisCache.delete(cacheKey);
+                }
                 return fallback;
             }
+            entry.signal = null;
             return result;
         })
-        .catch(() => fallback);
+        .catch(() => {
+            if (_analysisCache.get(cacheKey) === entry) {
+                _analysisCache.delete(cacheKey);
+            }
+            return fallback;
+        })
+        .finally(() => {
+            cleanupSignal?.();
+        });
 
-    _analysisCache.set(cacheKey, task);
-    return task;
+    setAnalysisCache(cacheKey, entry);
+    return entry.task;
 }
 
 export function clearCropAnalysisCache() {

@@ -98,6 +98,7 @@ export function renderPhotosWindowShell() {
                     <button type="button" class="mac-window-btn mac-window-btn--expand" id="photosExpand" data-i18n="ariaExpand" data-i18n-attr="aria-label" aria-label="Expand"></button>
                 </div>
             </div>
+            <div class="photos-style-placeholder" aria-hidden="true"></div>
             <!-- Sidebar -->
             <div class="mac-sidebar photos-sidebar">
                 <nav class="mac-sidebar-menu photos-sidebar-menu" id="photosMenu" role="tablist">
@@ -156,7 +157,7 @@ export function renderPhotosWindowShell() {
                 </div>
             </div>
             <!-- Immersive Image Viewer -->
-            <div class="photos-immersive-viewer" id="photosImmersiveViewer">
+            <div class="photos-immersive-viewer" id="photosImmersiveViewer" tabindex="-1" inert>
                 <div class="immersive-backdrop" id="immersiveBackdrop"></div>
                 <!-- Loading Indicator -->
                 <div class="immersive-loading" id="immersiveLoading" style="display: none;">
