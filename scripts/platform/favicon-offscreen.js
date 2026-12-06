@@ -1,6 +1,8 @@
+import { getFaviconDocumentBase } from '../shared/favicon-resource.js';
+
 const PARSE_PAGE_MESSAGE = 'faviconOffscreenParsePage';
-const PARSE_MANIFEST_MESSAGE = 'faviconOffscreenParseManifest';
 const INSPECT_IMAGE_MESSAGE = 'faviconOffscreenInspectImage';
+const IMAGE_LOAD_DEADLINE_MS = 3000;
 
 function toHttpUrl(value, baseUrl) {
     try {
@@ -11,21 +13,33 @@ function toHttpUrl(value, baseUrl) {
     }
 }
 
-function sizeHint(value) {
-    if (typeof value !== 'string') return 0;
-    return value.split(/\s+/).reduce((largest, token) => {
-        const match = /^(\d+)x(\d+)$/i.exec(token);
-        return match ? Math.max(largest, Number(match[1]), Number(match[2])) : largest;
-    }, 0);
+function sizeHint(value, href = '', type = '') {
+    if (typeof value === 'string' && /\bany\b/i.test(value)) {
+        return 512;
+    }
+    const parsed =
+        typeof value === 'string'
+            ? value.split(/\s+/).reduce((largest, token) => {
+                  const match = /^(\d+)x(\d+)$/i.exec(token);
+                  return match ? Math.max(largest, Number(match[1]), Number(match[2])) : largest;
+              }, 0)
+            : 0;
+    if (parsed > 0) return parsed;
+    if (/svg/i.test(String(type)) || /\.svg(?:\?|$)/i.test(String(href))) {
+        return 512;
+    }
+    return 0;
 }
 
 function parsePage(html, pageUrl) {
     const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    const baseUrl = getFaviconDocumentBase(doc, pageUrl);
     const candidates = [];
     const manifests = [];
     doc.querySelectorAll('link[href]').forEach((link) => {
         const rels = (link.getAttribute('rel') || '').toLowerCase().split(/\s+/).filter(Boolean);
-        const href = toHttpUrl(link.getAttribute('href'), pageUrl);
+        const rawHref = link.getAttribute('href');
+        const href = toHttpUrl(rawHref, baseUrl);
         if (!href) return;
         if (rels.includes('manifest')) {
             manifests.push(href);
@@ -33,14 +47,18 @@ function parsePage(html, pageUrl) {
         }
         const sourceKind = rels.includes('icon')
             ? 'html-icon'
-            : rels.includes('apple-touch-icon')
+            : rels.includes('apple-touch-icon') || rels.includes('apple-touch-icon-precomposed')
               ? 'apple-touch'
               : '';
         if (!sourceKind) return;
         candidates.push({
             url: href,
             sourceKind,
-            sizeHint: sizeHint(link.getAttribute('sizes') || ''),
+            sizeHint: sizeHint(
+                link.getAttribute('sizes') || '',
+                rawHref || href,
+                link.getAttribute('type') || ''
+            ),
             purpose: ''
         });
     });
@@ -64,7 +82,7 @@ function parseManifest(text, manifestUrl) {
             {
                 url,
                 sourceKind: 'manifest',
-                sizeHint: sizeHint(icon?.sizes || ''),
+                sizeHint: sizeHint(icon?.sizes || '', url, icon?.type || ''),
                 purpose
             }
         ];
@@ -80,11 +98,22 @@ async function inspectImage(bytes, contentType) {
         const objectUrl = URL.createObjectURL(blob);
         try {
             const image = new Image();
-            await new Promise((resolve, reject) => {
-                image.onload = resolve;
-                image.onerror = reject;
-                image.src = objectUrl;
-            });
+            let timer;
+            try {
+                await new Promise((resolve, reject) => {
+                    image.onload = resolve;
+                    image.onerror = reject;
+                    timer = setTimeout(
+                        () => reject(new Error('Favicon decode timed out')),
+                        IMAGE_LOAD_DEADLINE_MS
+                    );
+                    image.src = objectUrl;
+                });
+            } finally {
+                clearTimeout(timer);
+                image.onload = null;
+                image.onerror = null;
+            }
             return {
                 valid: true,
                 width: image.naturalWidth || 0,
@@ -102,10 +131,6 @@ async function inspectImage(bytes, contentType) {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === PARSE_PAGE_MESSAGE) {
         sendResponse(parsePage(message.html, message.pageUrl));
-        return false;
-    }
-    if (message?.type === PARSE_MANIFEST_MESSAGE) {
-        sendResponse(parseManifest(message.text, message.manifestUrl));
         return false;
     }
     if (message?.type === INSPECT_IMAGE_MESSAGE) {

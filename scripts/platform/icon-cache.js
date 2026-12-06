@@ -1,6 +1,24 @@
 import { openIdb, idbRequest, idbBatch, idbCursorAll, idbCursorEach } from '../shared/storage.js';
 import { buildIconCacheKey } from '../shared/text.js';
+import { runWithTimeout } from '../shared/net.js';
 import { browserServices } from './browser-services.js';
+
+const REFRESH_DECODE_TIMEOUT_MS = 3000;
+
+async function canDisplayIcon(blob) {
+    let objectUrl;
+    try {
+        objectUrl = URL.createObjectURL(blob);
+        const image = new Image();
+        image.src = objectUrl;
+        const { timedOut } = await runWithTimeout(image.decode(), REFRESH_DECODE_TIMEOUT_MS);
+        return !timedOut;
+    } catch {
+        return false;
+    } finally {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+    }
+}
 
 /**
  * Naming convention:
@@ -21,6 +39,10 @@ class IconCacheManager {
         MAX_NEGATIVE_CACHE_SIZE: 200
     };
     static DEGRADED_THRESHOLD = 3;
+    static DEGRADED_RETRY_INTERVAL_MS = 10000;
+    static MEMORY_CACHE_LIMIT = 250;
+    static LAST_ACCESSED_WRITE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+    static EVICTION_DEBOUNCE_MS = 2000;
 
     #db = null;
     #dbPromise = null;
@@ -28,11 +50,21 @@ class IconCacheManager {
     #storeUnsubscribe = null;
     #quicklinkDeleteTimers = new Map();
     #pruneTimer = null;
+    #evictionTimer = null;
+    #evictionInFlight = false;
+    #evictionPending = false;
     #initPromise = null;
     #initialized = false;
+    #memoryCache = new Map();
+    #memoryRevision = 0;
+    /** @type {BroadcastChannel | null | undefined} */
+    #invalidationChannel;
+    #persistedAccess = new WeakMap();
+    #pendingAccess = new WeakSet();
     #negativeCache = new Map();
     #initFailed = false;
     #consecutiveFailures = 0;
+    #retryAt = 0;
 
     async init() {
         if (this.#destroyed) return;
@@ -57,35 +89,66 @@ class IconCacheManager {
 
     async _doInit() {
         await this._openDb();
-        await this._repairCacheData();
     }
 
-    async _repairCacheData() {
-        if (this.#destroyed) return;
+    #getInvalidationChannel() {
+        if (this.#destroyed) return null;
+        if (this.#invalidationChannel !== undefined) return this.#invalidationChannel;
+        this.#invalidationChannel = null;
         try {
-            const db = await this._openDb();
-            const { STORE_NAME } = IconCacheManager.CONFIG;
-            const entries =
-                (await idbRequest(db, STORE_NAME, 'readonly', (store) => store.getAll())) || [];
-            if (entries.length === 0) return;
-
-            const hasCorruption = entries.some((entry) => {
-                if (!entry || typeof entry !== 'object') return true;
-                if (typeof entry.cacheKey !== 'string' || !entry.cacheKey) return true;
-                return !this._reconstructBlob(entry.blob);
-            });
-
-            if (hasCorruption) {
-                console.warn('[IconCacheManager] Corrupted entries detected, clearing cache');
-                await this.clear();
+            const Channel = globalThis.window?.BroadcastChannel;
+            if (typeof Channel === 'function') {
+                const channel = new Channel(`${IconCacheManager.CONFIG.DB_NAME}:invalidate:v1`);
+                channel.onmessage = ({ data }) => {
+                    if (this.#destroyed) return;
+                    if (data?.type === 'clear') {
+                        this.#memoryRevision++;
+                        this.#memoryCache.clear();
+                        this.clearNegativeCache();
+                    } else if (data?.type === 'keys' && Array.isArray(data.keys)) {
+                        this.#memoryRevision++;
+                        for (const key of data.keys) {
+                            if (typeof key === 'string') this.#memoryCache.delete(key);
+                        }
+                    }
+                };
+                this.#invalidationChannel = channel;
             }
-        } catch (error) {
-            console.error('[IconCacheManager] Cache repair error:', error);
+        } catch {
+            // If local invalidation is unavailable, do not keep a stale mirror of IndexedDB.
+        }
+        return this.#invalidationChannel;
+    }
+
+    #publishInvalidation(keys = null) {
+        this.#memoryRevision++;
+        try {
+            this.#getInvalidationChannel()?.postMessage(
+                keys ? { type: 'keys', keys } : { type: 'clear' }
+            );
+        } catch {
+            // IndexedDB already committed. A notification failure cannot undo it.
+            this.#invalidationChannel?.close();
+            this.#invalidationChannel = null;
+            this.#memoryCache.clear();
         }
     }
 
+    #setMemoryCache(cacheKey, entry) {
+        if (!cacheKey || !entry || !this.#getInvalidationChannel()) return;
+        if (this.#memoryCache.has(cacheKey)) {
+            this.#memoryCache.delete(cacheKey);
+        } else if (this.#memoryCache.size >= IconCacheManager.MEMORY_CACHE_LIMIT) {
+            const oldestKey = this.#memoryCache.keys().next().value;
+            if (oldestKey !== undefined) {
+                this.#memoryCache.delete(oldestKey);
+            }
+        }
+        this.#memoryCache.set(cacheKey, entry);
+    }
+
     isDegraded() {
-        return this.#initFailed || this.#consecutiveFailures >= IconCacheManager.DEGRADED_THRESHOLD;
+        return this.#initFailed || Date.now() < this.#retryAt;
     }
 
     isStale(_entry) {
@@ -94,10 +157,14 @@ class IconCacheManager {
 
     _resetDegradedState() {
         this.#consecutiveFailures = 0;
+        this.#retryAt = 0;
     }
 
     _recordFailure() {
         this.#consecutiveFailures++;
+        if (this.#consecutiveFailures >= IconCacheManager.DEGRADED_THRESHOLD) {
+            this.#retryAt = Date.now() + IconCacheManager.DEGRADED_RETRY_INTERVAL_MS;
+        }
         if (this.#consecutiveFailures === IconCacheManager.DEGRADED_THRESHOLD) {
             console.warn('[IconCacheManager] Entering degraded mode after consecutive failures');
         }
@@ -157,6 +224,21 @@ class IconCacheManager {
         if (this.#destroyed || !cacheKey) return null;
         if (this.isDegraded()) return null;
 
+        const channel = this.#getInvalidationChannel();
+        const revision = this.#memoryRevision;
+        const cached = channel && this.#memoryCache.get(cacheKey);
+        if (cached) {
+            const blob = this._reconstructBlob(cached.blob);
+            if (blob && blob.size >= 32) {
+                const now = Date.now();
+                this._updateLastAccessedAtAsync(cacheKey, now, cached);
+                cached.lastAccessedAt = now;
+                this.#setMemoryCache(cacheKey, cached);
+                return cached;
+            }
+            this.#memoryCache.delete(cacheKey);
+        }
+
         try {
             const db = await this._openDb();
             const { STORE_NAME } = IconCacheManager.CONFIG;
@@ -181,8 +263,7 @@ class IconCacheManager {
             }
 
             const now = Date.now();
-            this._updateLastAccessedAtAsync(cacheKey, now);
-            return {
+            const normalized = {
                 blob,
                 sourceUrl: entry.sourceUrl || '',
                 sourceKind: entry.sourceKind || 'legacy',
@@ -196,6 +277,11 @@ class IconCacheManager {
                 lastAccessedAt: now,
                 size: blob.size
             };
+            this.#persistedAccess.set(normalized, entry.lastAccessedAt);
+            // A reply that began before invalidation must not warm the LRU again.
+            if (revision === this.#memoryRevision) this.#setMemoryCache(cacheKey, normalized);
+            this._updateLastAccessedAtAsync(cacheKey, now, normalized);
+            return normalized;
         } catch (error) {
             this._recordFailure();
             console.error('[IconCacheManager] get error:', error);
@@ -217,32 +303,57 @@ class IconCacheManager {
         return null;
     }
 
-    _updateLastAccessedAtAsync(cacheKey, timestamp) {
-        if (this.#destroyed || !cacheKey) return;
-        const db = this.#db;
-        if (!db) return;
+    _updateLastAccessedAtAsync(cacheKey, timestamp, cached) {
+        if (this.#destroyed || !this.#db || this.#pendingAccess.has(cached)) return;
+        const persistedAt = this.#persistedAccess.get(cached);
+        if (
+            Number.isFinite(persistedAt) &&
+            persistedAt > 0 &&
+            timestamp - persistedAt < IconCacheManager.LAST_ACCESSED_WRITE_INTERVAL_MS
+        )
+            return;
 
-        queueMicrotask(() => {
+        try {
+            const tx = this.#db.transaction(IconCacheManager.CONFIG.STORE_NAME, 'readwrite');
+            const store = tx.objectStore(IconCacheManager.CONFIG.STORE_NAME);
+            const request = store.get(cacheKey);
+            let wrote = false;
+            this.#pendingAccess.add(cached);
+            tx.onabort = () => this.#pendingAccess.delete(cached);
+            tx.oncomplete = () => {
+                this.#pendingAccess.delete(cached);
+                if (wrote) this.#persistedAccess.set(cached, timestamp);
+            };
+            request.onsuccess = () => {
+                const entry = request.result;
+                if (this.#destroyed || !entry || entry.cachedAt !== cached.cachedAt) return;
+                if (entry.lastAccessedAt >= timestamp) {
+                    this.#persistedAccess.set(cached, entry.lastAccessedAt);
+                    return;
+                }
+                entry.lastAccessedAt = timestamp;
+                store.put(entry);
+                wrote = true;
+            };
+        } catch {
+            this.#pendingAccess.delete(cached);
+        }
+    }
+
+    _scheduleEviction() {
+        if (this.#destroyed) return;
+        if (this.#evictionInFlight) {
+            this.#evictionPending = true;
+            return;
+        }
+        if (this.#evictionTimer) return;
+        this.#evictionTimer = setTimeout(() => {
+            this.#evictionTimer = null;
             if (this.#destroyed) return;
-            try {
-                if (!db.objectStoreNames.contains(IconCacheManager.CONFIG.STORE_NAME)) return;
-            } catch {
-                return;
-            }
-
-            try {
-                const tx = db.transaction(IconCacheManager.CONFIG.STORE_NAME, 'readwrite');
-                const store = tx.objectStore(IconCacheManager.CONFIG.STORE_NAME);
-                const getRequest = store.get(cacheKey);
-                getRequest.onsuccess = () => {
-                    if (this.#destroyed) return;
-                    const entry = getRequest.result;
-                    if (!entry) return;
-                    entry.lastAccessedAt = timestamp;
-                    store.put(entry);
-                };
-            } catch {}
-        });
+            void this._evictIfNeeded().catch((error) => {
+                console.warn('[IconCacheManager] Post-set eviction failed:', error);
+            });
+        }, IconCacheManager.EVICTION_DEBOUNCE_MS);
     }
 
     async set(cacheKey, blob, sourceUrl, metadata = {}) {
@@ -265,6 +376,8 @@ class IconCacheManager {
             return false;
         }
 
+        this.#getInvalidationChannel();
+        const revision = this.#memoryRevision;
         try {
             const db = await this._openDb();
             const now = Date.now();
@@ -287,18 +400,13 @@ class IconCacheManager {
                 store.put(entry)
             );
             this._resetDegradedState();
-
-            const scheduleEviction = () => {
-                if (this.#destroyed) return;
-                this._evictIfNeeded().catch((error) => {
-                    console.warn('[IconCacheManager] Post-set eviction failed:', error);
-                });
-            };
-            if (typeof requestIdleCallback === 'function') {
-                requestIdleCallback(scheduleEviction, { timeout: 5000 });
-            } else {
-                queueMicrotask(scheduleEviction);
-            }
+            const { cacheKey: _k, ...memEntry } = entry;
+            this.#persistedAccess.set(memEntry, entry.lastAccessedAt);
+            const canWarm = revision === this.#memoryRevision;
+            this.#memoryCache.delete(cacheKey);
+            this.#publishInvalidation([cacheKey]);
+            if (canWarm) this.#setMemoryCache(cacheKey, memEntry);
+            this._scheduleEviction();
             return true;
         } catch (error) {
             this._recordFailure();
@@ -314,7 +422,9 @@ class IconCacheManager {
             await idbRequest(db, IconCacheManager.CONFIG.STORE_NAME, 'readwrite', (store) =>
                 store.delete(cacheKey)
             );
+            this.#memoryCache.delete(cacheKey);
             this.#negativeCache.delete(cacheKey);
+            this.#publishInvalidation([cacheKey]);
         } catch (error) {
             console.error('[IconCacheManager] delete error:', error);
         }
@@ -327,10 +437,18 @@ class IconCacheManager {
             await idbRequest(db, IconCacheManager.CONFIG.STORE_NAME, 'readwrite', (store) =>
                 store.clear()
             );
-            this.clearNegativeCache();
+            this.invalidateMemory();
         } catch (error) {
             console.error('[IconCacheManager] clear error:', error);
         }
+    }
+
+    /** Invalidate page-local mirrors after a raw IndexedDB writer commits. */
+    invalidateMemory() {
+        if (this.#destroyed) return;
+        this.#memoryCache.clear();
+        this.clearNegativeCache();
+        this.#publishInvalidation();
     }
 
     async getStats() {
@@ -366,6 +484,11 @@ class IconCacheManager {
 
     async _evictIfNeeded() {
         if (this.#destroyed) return;
+        if (this.#evictionInFlight) {
+            this.#evictionPending = true;
+            return;
+        }
+        this.#evictionInFlight = true;
         try {
             const stats = await this.getStats();
             const { MAX_TOTAL_SIZE, MAX_ENTRIES, EVICTION_BATCH } = IconCacheManager.CONFIG;
@@ -391,15 +514,26 @@ class IconCacheManager {
                 currentCount--;
             }
 
-            if (toEvict.length > 0) {
-                await idbBatch(db, STORE_NAME, (store) => {
-                    for (const cacheKey of toEvict) {
-                        store.delete(cacheKey);
-                    }
-                });
+            if (toEvict.length === 0 || this.#destroyed) return;
+            const memoryEntries = toEvict.map((key) => this.#memoryCache.get(key));
+            await idbBatch(db, STORE_NAME, (store) => {
+                for (const cacheKey of toEvict) store.delete(cacheKey);
+            });
+            toEvict.forEach((key, i) => {
+                if (this.#memoryCache.get(key) === memoryEntries[i]) this.#memoryCache.delete(key);
+            });
+            this.#publishInvalidation(toEvict);
+            if (currentSize > MAX_TOTAL_SIZE || currentCount > MAX_ENTRIES) {
+                this.#evictionPending = true;
             }
         } catch (error) {
             console.error('[IconCacheManager] _evictIfNeeded error:', error);
+        } finally {
+            this.#evictionInFlight = false;
+            if (this.#evictionPending) {
+                this.#evictionPending = false;
+                this._scheduleEviction();
+            }
         }
     }
 
@@ -437,6 +571,7 @@ class IconCacheManager {
                     );
                     continue;
                 }
+                if (!(await canDisplayIcon(blob))) continue;
                 const success = await this.set(cacheKey, blob, url);
                 if (success) return true;
             }
@@ -516,7 +651,7 @@ class IconCacheManager {
 
         try {
             const hasOtherWithSameCacheKey = () => {
-                const allItems = store.getAllItems?.() || [];
+                const allItems = store.getAllItemsFlat?.() ?? store.getAllItems?.() ?? [];
                 return allItems.some((item) => this._buildCacheKeyFromItem(item) === cacheKey);
             };
 
@@ -546,21 +681,9 @@ class IconCacheManager {
     }
 
     async pruneUnreferencedQuicklinkIcons(store) {
-        if (this.#destroyed || !store?.getAllItems) return 0;
+        if (this.#destroyed || (!store?.getAllItemsFlat && !store?.getAllItems)) return 0;
 
         try {
-            const referencedKeys = new Set(
-                (store.getAllItems?.() || [])
-                    .map((item) => this._buildCacheKeyFromItem(item))
-                    .filter(Boolean)
-            );
-
-            for (const cacheKey of [...this.#negativeCache.keys()]) {
-                if (!referencedKeys.has(cacheKey)) {
-                    this.#negativeCache.delete(cacheKey);
-                }
-            }
-
             const db = await this._openDb();
             const entries =
                 (await idbRequest(
@@ -569,6 +692,19 @@ class IconCacheManager {
                     'readonly',
                     (objectStore) => objectStore.getAllKeys()
                 )) || [];
+            if (this.#destroyed) return 0;
+
+            // A quick link can be restored or added while IndexedDB is scanning.
+            const allItems = store.getAllItemsFlat?.() ?? store.getAllItems?.() ?? [];
+            const referencedKeys = new Set(
+                allItems.map((item) => this._buildCacheKeyFromItem(item)).filter(Boolean)
+            );
+
+            for (const cacheKey of [...this.#negativeCache.keys()]) {
+                if (!referencedKeys.has(cacheKey)) {
+                    this.#negativeCache.delete(cacheKey);
+                }
+            }
 
             const orphanKeys = entries.filter(
                 (cacheKey) =>
@@ -585,8 +721,10 @@ class IconCacheManager {
 
             for (const cacheKey of orphanKeys) {
                 this.#negativeCache.delete(cacheKey);
+                this.#memoryCache.delete(cacheKey);
             }
 
+            this.#publishInvalidation(orphanKeys);
             return orphanKeys.length;
         } catch (error) {
             console.error('[IconCacheManager] pruneUnreferencedQuicklinkIcons error:', error);
@@ -597,6 +735,8 @@ class IconCacheManager {
     destroy() {
         if (this.#destroyed) return;
         this.#destroyed = true;
+        this.#invalidationChannel?.close();
+        this.#invalidationChannel = null;
 
         if (this.#storeUnsubscribe) {
             this.#storeUnsubscribe();
@@ -610,7 +750,12 @@ class IconCacheManager {
             clearTimeout(this.#pruneTimer);
             this.#pruneTimer = null;
         }
+        if (this.#evictionTimer) {
+            clearTimeout(this.#evictionTimer);
+            this.#evictionTimer = null;
+        }
 
+        this.#memoryCache.clear();
         this.#negativeCache.clear();
         if (this.#db) {
             this.#db.close();

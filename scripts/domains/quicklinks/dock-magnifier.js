@@ -1,5 +1,5 @@
 import { createSvelteSpring } from '../../shared/animation.js';
-import { colorLuminance } from '../../shared/color.js';
+import { resolveBackdropTone } from '../../shared/color.js';
 import { syncDockTooltipBubble } from './dock-tooltip-shape.js';
 
 const MAGNIFIER_DEFAULTS = {
@@ -85,9 +85,6 @@ export const DOCK_MAGNIFIER_METHODS = {
         };
         this._events.add(this.container, 'mouseenter', () => {
             if (this.isDestroyed) return;
-            this._timers.requestAnimationFrame('tooltipBubbleWarm', () => {
-                this._syncAllTooltipBubbles();
-            });
             if (this.container?.classList.contains('magnify-off')) return;
             if (this.container?.dataset.position === 'top') return;
             cancelPendingLeave();
@@ -150,6 +147,7 @@ export const DOCK_MAGNIFIER_METHODS = {
             () => {
                 this._magnifierParams = null;
                 this._magnifierWidthInterpolator = null;
+                this._cachedSurfaceRadius = null;
                 this._scheduleMagnifierAnchorRefresh();
                 this._timers.requestAnimationFrame('glassSync', () => this._syncGlass());
             },
@@ -364,11 +362,18 @@ export const DOCK_MAGNIFIER_METHODS = {
             this._magnifierAnimating = false;
             return;
         }
+        // Phase 1 (READ): Sample clean previous-frame container rect before any style mutations.
+        const preRect = this.container.getBoundingClientRect();
+        this._syncGlass(preRect);
+
+        // Phase 2 (WRITE): Apply spring icon dimensions, skipping settled items below epsilon.
         const { baseIconSize, baseWidth, baseRadiusRatio } = this._magnifierParams;
+        const lastWritten = (this._magnifierLastWritten ??= new WeakMap());
         let allSettled = true;
         for (const [el, spring] of this._magnifierSprings) {
             if (!el.isConnected) {
                 this._magnifierSprings.delete(el);
+                lastWritten.delete(el);
                 continue;
             }
             const { value, settled } = spring.tick(now);
@@ -376,19 +381,24 @@ export const DOCK_MAGNIFIER_METHODS = {
             const scale = baseWidth > 0 ? value / baseWidth : 1;
             const iconSize = baseIconSize * scale;
             const radius = iconSize * baseRadiusRatio;
+            const nextZIndex =
+                scale > 1.001
+                    ? `${MAGNIFIER_DEFAULTS.zIndexBase + Math.round(scale * MAGNIFIER_DEFAULTS.zIndexScale)}`
+                    : '';
+
+            const prev = lastWritten.get(el);
+            if (prev && Math.abs(prev.iconSize - iconSize) < 0.015 && prev.zIndex === nextZIndex) {
+                continue;
+            }
+            lastWritten.set(el, { iconSize, zIndex: nextZIndex });
+
             el.style.setProperty('--ql-icon-size', `${iconSize.toFixed(3)}px`);
             el.style.setProperty('--ql-icon-radius', `${radius.toFixed(3)}px`);
-            if (scale > 1.001) {
-                const zIndex =
-                    MAGNIFIER_DEFAULTS.zIndexBase +
-                    Math.round(scale * MAGNIFIER_DEFAULTS.zIndexScale);
-                el.style.zIndex = `${zIndex}`;
-            } else {
-                el.style.zIndex = '';
+            if (el.style.zIndex !== nextZIndex) {
+                el.style.zIndex = nextZIndex;
             }
         }
         if (!allSettled) {
-            this._syncGlass();
             this._timers.requestAnimationFrame('magnifierAnim', (t) => this._tickMagnifier(t));
             return;
         }
@@ -402,28 +412,64 @@ export const DOCK_MAGNIFIER_METHODS = {
             this._magnifierParams = null;
             this._magnifierWidthInterpolator = null;
         }
-        this._syncGlass();
+        this._timers.requestAnimationFrame('glassSync', () => this._syncGlass());
     },
 
-    _applyBackdropTone(color) {
-        if (!this.container) return;
-        const luminance = colorLuminance(color);
-        if (luminance === null) {
-            delete this.container.dataset.backdropTone;
-            return;
+    _resolveDockBackdropColor() {
+        const position = this.container?.dataset?.position === 'top' ? 'top' : 'bottom';
+        if (this._backdropZones) {
+            return (
+                this._backdropZones[position] ||
+                this._backdropZones.overall ||
+                this._backdropColor ||
+                ''
+            );
         }
-        this.container.dataset.backdropTone = luminance > 0.45 ? 'light' : 'dark';
+        try {
+            const styles = getComputedStyle(document.documentElement);
+            return (
+                styles.getPropertyValue(`--ct-wallpaper-color-${position}`).trim() ||
+                this._backdropColor ||
+                styles.getPropertyValue('--ct-wallpaper-color').trim()
+            );
+        } catch {
+            return this._backdropColor || '';
+        }
+    },
+
+    _applyBackdropTone(color, overlayAlpha) {
+        this._backdropColor = color || '';
+        if (!this.container) return;
+        if (!Number.isFinite(overlayAlpha)) {
+            try {
+                overlayAlpha =
+                    parseFloat(
+                        document.documentElement?.style?.getPropertyValue('--bg-overlay') ||
+                            getComputedStyle(document.documentElement).getPropertyValue(
+                                '--bg-overlay'
+                            )
+                    ) || 0;
+            } catch {
+                overlayAlpha = 0;
+            }
+        }
+        const tone = resolveBackdropTone(color, { threshold: 0.45, overlayAlpha });
+        if (tone) {
+            this.container.dataset.backdropTone = tone;
+        } else {
+            delete this.container.dataset.backdropTone;
+        }
     },
 
     /**
      * Keeps the liquid glass in step with the Dock's box: the specular rim follows the pointer,
      * and the lens map (dock-lens.js) is rebuilt at rest or stretched while the Dock magnifies.
      */
-    _syncGlass() {
+    _syncGlass(prefetchedRect = null) {
         if (!this.container || !this.surface) return;
-        const rect = this.container.getBoundingClientRect();
-        const width = this.container.offsetWidth;
-        const height = this.container.offsetHeight;
+        const rect = prefetchedRect || this.container.getBoundingClientRect();
+        const width = rect.width || this.container.offsetWidth;
+        const height = rect.height || this.container.offsetHeight;
         if (this._hoverX !== null && rect.width > 0) {
             const ratio = Math.min(1, Math.max(0, (this._hoverX - rect.left) / rect.width));
             this.surface.style.setProperty('--glass-light-x', `${(ratio * 100).toFixed(1)}%`);
@@ -434,9 +480,11 @@ export const DOCK_MAGNIFIER_METHODS = {
         if (this.container.classList.contains('magnifying')) {
             this._lens.setLiveSize(width, height);
         } else {
-            const radius =
-                Number.parseFloat(getComputedStyle(this.surface).borderTopLeftRadius) || 0;
-            this._lens.setRestSize(width, height, radius);
+            if (this._cachedSurfaceRadius == null) {
+                this._cachedSurfaceRadius =
+                    Number.parseFloat(getComputedStyle(this.surface).borderTopLeftRadius) || 0;
+            }
+            this._lens.setRestSize(width, height, this._cachedSurfaceRadius);
         }
         this._lens.setViewportOrigin(rect.left, rect.top);
     },
@@ -482,15 +530,37 @@ export const DOCK_MAGNIFIER_METHODS = {
     _syncAllTooltipBubbles() {
         if (this.isDestroyed || !this.list) return;
         const direction = this.container?.dataset.position === 'top' ? 'up' : 'down';
+        const titleEls = [];
         for (const itemEl of this.list.querySelectorAll('.quicklink-item')) {
             const titleEl = itemEl.querySelector('.quicklink-title');
             if (titleEl instanceof HTMLElement) {
-                syncDockTooltipBubble(titleEl, { direction });
+                titleEls.push(titleEl);
             }
+        }
+        if (titleEls.length === 0) return;
+
+        // Read pass: sample shared CSS variables once and measure all boxes before mutating DOM.
+        const sharedStyle =
+            typeof getComputedStyle === 'function' ? getComputedStyle(titleEls[0]) : null;
+        const tailWidth = sharedStyle ? readPx(sharedStyle, '--ql-tooltip-caret-w', 22) : undefined;
+        const tailHeight = sharedStyle
+            ? readPx(sharedStyle, '--ql-tooltip-caret-h', 7.5)
+            : undefined;
+        const measurements = titleEls.map((titleEl) => ({
+            titleEl,
+            width: Math.round(titleEl.offsetWidth),
+            height: Math.round(titleEl.offsetHeight)
+        }));
+
+        // Write pass
+        for (const { titleEl, width, height } of measurements) {
+            if (width <= 0 || height <= 0) continue;
+            syncDockTooltipBubble(titleEl, { direction, width, height, tailWidth, tailHeight });
         }
     },
 
     _clearMagnifierInlineOverrides() {
+        this._magnifierLastWritten = new WeakMap();
         for (const el of this._collectMagnifierElements()) {
             el.style.removeProperty('--ql-icon-size');
             el.style.removeProperty('--ql-icon-radius');

@@ -69,29 +69,60 @@ export function lensDisplacement(px, py, width, height, radius, bezel) {
     return [-nx * sx * strength, -ny * sy * strength];
 }
 
+const MAP_CACHE_LIMIT = 8;
+const mapDataUrlCache = new Map();
+const NEUTRAL_RGBA_U32 = new Uint32Array(new Uint8ClampedArray([128, 128, 128, 255]).buffer)[0];
+
 function buildMapDataUrl(width, height, radius) {
     const w = Math.max(2, Math.round(width * LENS.mapResolution));
     const h = Math.max(2, Math.round(height * LENS.mapResolution));
+    const bezel = Math.min(LENS.maxBezelPx, radius * LENS.bezelRatio + 6) * LENS.mapResolution;
+    const r = radius * LENS.mapResolution;
+    const cacheKey = `${w}x${h}r${Math.round(r * 10)}`;
+    if (mapDataUrlCache.has(cacheKey)) {
+        const cached = mapDataUrlCache.get(cacheKey);
+        mapDataUrlCache.delete(cacheKey);
+        mapDataUrlCache.set(cacheKey, cached);
+        return cached;
+    }
+
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
     const image = ctx.createImageData(w, h);
-    const bezel = Math.min(LENS.maxBezelPx, radius * LENS.bezelRatio + 6) * LENS.mapResolution;
-    const r = radius * LENS.mapResolution;
+    const data = image.data;
+    new Uint32Array(data.buffer).fill(NEUTRAL_RGBA_U32);
+
+    const bezelSpan = Math.min(Math.ceil(bezel) + 1, Math.ceil(Math.max(w, h) / 2));
+    const leftStop = Math.min(bezelSpan, w);
+    const rightStart = Math.max(bezelSpan, w - bezelSpan);
+
+    const paintPixel = (x, y) => {
+        const [dx, dy] = lensDisplacement(x + 0.5, y + 0.5, w, h, r, bezel);
+        if (dx === 0 && dy === 0) return;
+        const i = (y * w + x) * 4;
+        data[i] = Math.round(128 + dx * 127);
+        data[i + 1] = Math.round(128 + dy * 127);
+    };
+
     for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-            const [dx, dy] = lensDisplacement(x + 0.5, y + 0.5, w, h, r, bezel);
-            const i = (y * w + x) * 4;
-            image.data[i] = Math.round(128 + dx * 127);
-            image.data[i + 1] = Math.round(128 + dy * 127);
-            image.data[i + 2] = 128;
-            image.data[i + 3] = 255;
+        if (y < bezelSpan || y >= h - bezelSpan) {
+            for (let x = 0; x < w; x++) paintPixel(x, y);
+        } else {
+            for (let x = 0; x < leftStop; x++) paintPixel(x, y);
+            for (let x = rightStart; x < w; x++) paintPixel(x, y);
         }
     }
     ctx.putImageData(image, 0, 0);
-    return canvas.toDataURL('image/png');
+    const url = canvas.toDataURL('image/png');
+    if (mapDataUrlCache.size >= MAP_CACHE_LIMIT) {
+        const oldestKey = mapDataUrlCache.keys().next().value;
+        if (oldestKey !== undefined) mapDataUrlCache.delete(oldestKey);
+    }
+    mapDataUrlCache.set(cacheKey, url);
+    return url;
 }
 
 export function isLensSupported() {

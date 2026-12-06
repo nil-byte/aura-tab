@@ -16,7 +16,7 @@ export const STORE_DOCK_METHODS = {
         for (const id of this.dockPins) {
             if (!id) continue;
             const item = this.getItem(id);
-            if (!item) continue;
+            if (!item || item.type === 'folder') continue;
             if (displayItems.length < dockLimit) {
                 displayItems.push(item);
             }
@@ -45,20 +45,28 @@ export const STORE_DOCK_METHODS = {
             this._dockCleanupScheduled = false;
             if (!nextPins || !Array.isArray(nextPins)) return;
             if (this._arraysEqual(this.dockPins, nextPins)) return;
-            const pinsToPersist = nextPins;
-            void this._enqueueWrite(async () => {
-                const committed = await this._commit({
-                    apply: ({ items }) => ({ items, dockPins: pinsToPersist })
+            void this._enqueueWrite(() =>
+                this._commit({
+                    includeItemsMap: true,
+                    apply: ({ items, dockPins, itemsById }) => {
+                        const candidates = this._collectDockPinCandidatesFromSnapshot(
+                            items,
+                            itemsById,
+                            { allowMissing: true }
+                        );
+                        return { items, dockPins: dockPins.filter((id) => candidates.has(id)) };
+                    }
+                })
+            )
+                .then(async (committed) => {
+                    if (this._destroyed) return;
+                    await this._applyCommittedStateToMemory(committed);
+                    this._notify('dockChanged', { dockPins: this.dockPins, reason: 'clean' });
+                })
+                .catch((error) => {
+                    console.warn('[Store] Dock cleanup commit failed:', error);
+                    this._reloadDataFromStorage();
                 });
-                this.dockPins = committed.dockPins;
-                this._notify('dockChanged', {
-                    dockPins: this.dockPins,
-                    reason: 'clean'
-                });
-            }).catch((error) => {
-                console.warn('[Store] Dock cleanup commit failed:', error);
-                this._reloadDataFromStorage();
-            });
         });
     },
     _getDockLimit() {
@@ -89,7 +97,7 @@ export const STORE_DOCK_METHODS = {
         }
         return out;
     },
-    _collectDockPinCandidatesFromSnapshot(items, itemsById) {
+    _collectDockPinCandidatesFromSnapshot(items, itemsById, { allowMissing = false } = {}) {
         const topLevelIds = [];
         for (const entry of this._normalizeItems(items)) {
             if (typeof entry === 'string' && entry !== CONFIG.PAGE_BREAK) {
@@ -98,16 +106,18 @@ export const STORE_DOCK_METHODS = {
         }
         const candidates = new Set();
         const hasItemsMap = itemsById instanceof Map;
+        const isCandidate = (id) => {
+            if (allowMissing && !itemsById.has(id)) return true;
+            const item = this._normalizeItemData(itemsById.get(id));
+            return item && item.type !== 'folder';
+        };
         for (const id of topLevelIds) {
             if (this._isSystemItemId(id)) {
                 candidates.add(id);
                 continue;
             }
             if (!hasItemsMap || this._isFolderId(id)) continue;
-            const item = this._normalizeItemData(itemsById.get(id));
-            if (item && item.type !== 'folder') {
-                candidates.add(id);
-            }
+            if (isCandidate(id)) candidates.add(id);
         }
         if (!hasItemsMap) return candidates;
         for (const folderId of topLevelIds) {
@@ -117,10 +127,7 @@ export const STORE_DOCK_METHODS = {
             for (const childId of folder.children) {
                 if (!childId || this._isSystemItemId(childId) || this._isFolderId(childId))
                     continue;
-                const child = this._normalizeItemData(itemsById.get(childId));
-                if (child && child.type !== 'folder') {
-                    candidates.add(childId);
-                }
+                if (isCandidate(childId)) candidates.add(childId);
             }
         }
         return candidates;
@@ -128,58 +135,65 @@ export const STORE_DOCK_METHODS = {
     async pinToDock(id) {
         this._assertNotDestroyed();
         if (!id) return { ok: false, reason: 'invalid' };
-        if (this.isPinned(id)) return { ok: true, reason: 'already' };
-        const dockLimit = this._getDockLimit();
-        if (dockLimit <= 0) return { ok: false, reason: 'disabled' };
-        const validPinsNow = this._getValidUniqueDockPinIds(this.dockPins);
-        if (validPinsNow.length >= dockLimit) return { ok: false, reason: 'full' };
         const targetItem = this.getItem(id);
         if (!targetItem || targetItem.type === 'folder') return { ok: false, reason: 'missing' };
-        await this._enqueueWrite(async () => {
-            const committed = await this._commit({
+        let result = { ok: false, reason: 'missing' };
+        const committed = await this._enqueueWrite(() =>
+            this._commit({
                 includeItemsMap: true,
                 apply: ({ items, dockPins, tags, itemsById }) => {
-                    const dockPinCandidates = this._collectDockPinCandidatesFromSnapshot(
+                    // Keep pins referenced by a layout even if an entity shard is still in flight.
+                    const candidates = this._collectDockPinCandidatesFromSnapshot(
                         items,
-                        itemsById
-                    );
-                    const isDockPinCandidate = (candidateId) => {
-                        return Boolean(candidateId) && dockPinCandidates.has(candidateId);
-                    };
-                    const cleaned = [];
-                    const seen = new Set();
-                    for (const pid of this._normalizeDockPins(dockPins)) {
-                        if (!pid || seen.has(pid)) continue;
-                        if (isDockPinCandidate(pid)) {
-                            seen.add(pid);
-                            cleaned.push(pid);
+                        itemsById,
+                        {
+                            allowMissing: true
                         }
+                    );
+                    const visibleOrPending = this._dedupeIdsPreserveOrder(
+                        dockPins.filter((pid) => candidates.has(pid))
+                    );
+                    const limit = this._getDockLimit();
+                    if (visibleOrPending.includes(id)) {
+                        result = { ok: true, reason: 'already' };
+                    } else if (!limit) {
+                        result = { ok: false, reason: 'disabled' };
+                    } else if (visibleOrPending.length >= limit) {
+                        result = { ok: false, reason: 'full' };
+                    } else if (
+                        candidates.has(id) &&
+                        (this._isSystemItemId(id) || itemsById.has(id))
+                    ) {
+                        result = { ok: true };
+                        return { items, dockPins: [...visibleOrPending, id], tags };
+                    } else {
+                        // This was a valid request in the visible view, but the item was removed.
+                        result = { ok: true, reason: 'noop' };
                     }
-                    if (!seen.has(id) && isDockPinCandidate(id)) {
-                        cleaned.push(id);
-                    }
-                    return { items, dockPins: cleaned, tags };
+                    return { items, dockPins, tags };
                 }
-            });
-            this.dockPins = committed.dockPins;
-        });
-        this._notify('dockChanged', { dockPins: this.dockPins, reason: 'pin', id });
-        return { ok: true };
+            })
+        );
+        await this._applyCommittedStateToMemory(committed);
+        if (result.ok && !result.reason) {
+            this._notify('dockChanged', { dockPins: this.dockPins, reason: 'pin', id });
+        }
+        return result;
     },
     async unpinFromDock(id) {
         this._assertNotDestroyed();
         if (!id) return { ok: false, reason: 'invalid' };
-        const before = this.dockPins.length;
-        await this._enqueueWrite(async () => {
-            const committed = await this._commit({
+        const before = this.dockPins;
+        const committed = await this._enqueueWrite(() =>
+            this._commit({
                 apply: ({ items, dockPins }) => ({
                     items,
                     dockPins: dockPins.filter((x) => x !== id)
                 })
-            });
-            this.dockPins = committed.dockPins;
-        });
-        if (this.dockPins.length === before) return { ok: true, reason: 'noop' };
+            })
+        );
+        await this._applyCommittedStateToMemory(committed);
+        if (this._arraysEqual(this.dockPins, before)) return { ok: true, reason: 'noop' };
         this._notify('dockChanged', {
             dockPins: this.dockPins,
             reason: 'unpin',
@@ -195,25 +209,26 @@ export const STORE_DOCK_METHODS = {
         const seen = new Set();
         const nextPins = [];
         for (const id of newIdList) {
+            if (nextPins.length >= dockLimit) break;
             if (!id || seen.has(id)) continue;
-            if (!this.getItem(id)) continue;
             seen.add(id);
             nextPins.push(id);
-            if (nextPins.length >= dockLimit) break;
         }
-        await this._enqueueWrite(async () => {
-            const committed = await this._commit({
+        const committed = await this._enqueueWrite(() =>
+            this._commit({
                 apply: ({ items, dockPins: basePins }) => {
-                    const localSeen = new Set(nextPins);
-                    const hiddenPins = basePins.filter((id) => !localSeen.has(id));
+                    const latestPins = new Set(basePins);
+                    const surviving = nextPins.filter((id) => latestPins.has(id));
+                    const moved = new Set(surviving);
+                    let index = 0;
                     return {
                         items,
-                        dockPins: [...nextPins, ...hiddenPins]
+                        dockPins: basePins.map((id) => (moved.has(id) ? surviving[index++] : id))
                     };
                 }
-            });
-            this.dockPins = committed.dockPins;
-        });
+            })
+        );
+        await this._applyCommittedStateToMemory(committed);
         if (!silent) {
             this._notify('dockChanged', {
                 dockPins: this.dockPins,

@@ -27,8 +27,11 @@ function readMs(style, prop, fallback) {
     if (!Number.isFinite(val)) return fallback;
     return raw.endsWith('s') && !raw.endsWith('ms') ? val * 1000 : val;
 }
+function iconHash(item) {
+    return `${item.url || ''}|${item.icon || ''}|${JSON.stringify(item.iconAppearance || null)}`;
+}
 function itemHash(item) {
-    return `${item._id}|${item.title || ''}|${item.url || ''}|${item.icon || ''}|${JSON.stringify(item.iconAppearance || null)}`;
+    return `${item._id}|${item.title || ''}|${iconHash(item)}`;
 }
 class Dock extends DisposableComponent {
     constructor() {
@@ -51,11 +54,17 @@ class Dock extends DisposableComponent {
         this._magnifierParams = null;
         this._magnifierLocked = false;
         this._magnifierAnchorCenters = new Map();
+        this._magnifierLastWritten = new WeakMap();
+        this._cachedSurfaceRadius = null;
         this._dragStyleBackup = null;
+        this._backdropColor = '';
+        this._backdropZones = null;
         this._unsubscribeStore = null;
         this._deferredRenderPending = false;
         this._deferredRenderUnsub = null;
         this._renderedState = new Map();
+        this._renderedIconState = new Map();
+        this._needsDragReconcile = false;
     }
     init() {
         if (this.isDestroyed || this.isInitialized) return;
@@ -114,6 +123,9 @@ class Dock extends DisposableComponent {
             this.container.dataset.position && this.container.dataset.position !== nextPosition;
         if (positionChanged) this._resetMagnifierImmediate();
         this.container.dataset.position = nextPosition;
+        if (positionChanged) {
+            this._applyBackdropTone(this._resolveDockBackdropColor());
+        }
         const enabled = Boolean(store.settings.enabled);
         this.container.classList.toggle('hidden', !enabled);
         this.container.classList.toggle('show', enabled);
@@ -132,6 +144,7 @@ class Dock extends DisposableComponent {
         this.container.classList.toggle('no-backdrop', !showBackdrop);
         this._magnifierParams = null;
         this._magnifierWidthInterpolator = null;
+        this._cachedSurfaceRadius = null;
         this._timers.requestAnimationFrame('tooltipBubbleWarm', () =>
             this._syncAllTooltipBubbles()
         );
@@ -144,13 +157,21 @@ class Dock extends DisposableComponent {
                 window.dispatchEvent(new CustomEvent('quicklink:add'));
             });
         }
-        // Liquid glass adapts its density to the wallpaper behind it.
-        this._applyBackdropTone(
-            getComputedStyle(document.documentElement).getPropertyValue('--ct-wallpaper-color')
-        );
-        this._events.add(window, 'background:applied', (e) =>
-            this._applyBackdropTone(e?.detail?.color)
-        );
+        // Liquid glass adapts its density to the wallpaper zone behind it.
+        this._applyBackdropTone(this._resolveDockBackdropColor());
+        this._events.add(window, 'background:applied', (e) => {
+            this._backdropZones = e?.detail?.zones || null;
+            const position = this.container?.dataset?.position === 'top' ? 'top' : 'bottom';
+            const nextColor =
+                this._backdropZones?.[position] ||
+                this._backdropZones?.overall ||
+                e?.detail?.color ||
+                this._resolveDockBackdropColor();
+            this._applyBackdropTone(nextColor);
+        });
+        this._events.add(window, 'background:filters-changed', (e) => {
+            this._applyBackdropTone(this._resolveDockBackdropColor(), e?.detail?.overlay);
+        });
         this._events.add(window, 'dock:reset-magnifier', () => {
             this._resetMagnifierImmediate();
         });
@@ -217,21 +238,29 @@ class Dock extends DisposableComponent {
     }
     _render() {
         if (!this.list || this.isDestroyed) return;
+        if (this._dragState && !this._dragState.canOperate) {
+            this._scheduleRender();
+            return;
+        }
         if (this._dragState?.isIdle) {
             this._cleanupLingeringFallback();
         }
         const dockItems = store.getDockItems();
         const newState = new Map(dockItems.map((item) => [item._id, itemHash(item)]));
-        const changes = this._computeChanges(newState);
+        let changes = this._computeChanges(newState);
         if (changes.type === 'none') {
-            return; // Nothing to do
+            if (!this._needsDragReconcile) return;
+            // Sortable has mutated the DOM independently of the render cache.
+            changes = { type: 'incremental' };
         }
+        this._needsDragReconcile = false;
         if (changes.type === 'full') {
             this._fullRender(dockItems);
         } else {
             this._incrementalRender(changes, dockItems);
         }
         this._renderedState = newState;
+        this._renderedIconState = new Map(dockItems.map((item) => [item._id, iconHash(item)]));
         this._scheduleMagnifierAnchorRefresh();
         this._timers.requestAnimationFrame('tooltipBubbleWarm', () =>
             this._syncAllTooltipBubbles()
@@ -249,7 +278,7 @@ class Dock extends DisposableComponent {
             oldIds.length !== newIds.length || !oldIds.every((id, i) => id === newIds[i]);
         const updates = [];
         for (const [id, hash] of newState) {
-            if (this._renderedState.get(id) !== hash) {
+            if (this._renderedState.has(id) && this._renderedState.get(id) !== hash) {
                 updates.push(id);
             }
         }
@@ -312,7 +341,9 @@ class Dock extends DisposableComponent {
             const el = this.list.querySelector(`.quicklink-item[data-id="${id}"]`);
             if (!el) continue;
             updateQuicklinkTitle(el, item, 'quicklink');
-            updateQuicklinkIcon(el, item, 'quicklink');
+            if (this._renderedIconState.get(id) !== iconHash(item)) {
+                updateQuicklinkIcon(el, item, 'quicklink');
+            }
         }
     }
     _createItemElement(item) {
@@ -350,12 +381,17 @@ class Dock extends DisposableComponent {
                 preventOnFilter: true,
                 onChoose: (evt) => {
                     this._magnifierLocked = true;
+                    // Sortable owns this node from pointer-down, before onStart can run.
+                    if (this._dragState?.state === 'cooldown') this._dragState.reset();
+                    this._dragState?.startDrag();
                     this._freezeDragAnchorStyles(evt);
                 },
                 onUnchoose: (evt) => {
                     this._magnifierLocked = false;
                     this._restoreFallbackDragStyles(evt);
                     document.body.classList.remove('app-dragging');
+                    // A click or cancelled choice does not receive onEnd. Do not swallow the click.
+                    if (!this.list?.classList.contains('in-drag')) this._dragState?.reset();
                 },
                 onStart: (evt) => {
                     this._magnifierLocked = false;
@@ -413,8 +449,6 @@ class Dock extends DisposableComponent {
                     }
                     this._timers.requestAnimationFrame('postDrag', () => {
                         this._cleanupLingeringFallback();
-                        const dockItems = store.getDockItems();
-                        this._renderedState = new Map(dockItems.map((i) => [i._id, itemHash(i)]));
                     });
                 }
             });
@@ -442,6 +476,7 @@ class Dock extends DisposableComponent {
         const fallback = document.querySelector('.quicklink-item.sortable-fallback');
         if (fallback instanceof HTMLElement) targets.push(fallback);
         for (const el of targets) {
+            this._magnifierLastWritten.delete(el);
             el.style.removeProperty('--ql-icon-size');
             el.style.removeProperty('--ql-icon-radius');
             el.style.removeProperty('--ql-font-size');
@@ -472,14 +507,10 @@ class Dock extends DisposableComponent {
         if (this._dragStyleBackup?.item === item) return;
         this._dragStyleBackup = {
             item,
-            width: item.style.width,
-            height: item.style.height,
             transform: item.style.getPropertyValue('transform'),
             transformPriority: item.style.getPropertyPriority('transform'),
             transition: item.style.getPropertyValue('transition'),
-            transitionPriority: item.style.getPropertyPriority('transition'),
-            iconSize: item.style.getPropertyValue('--ql-icon-size'),
-            fontSize: item.style.getPropertyValue('--ql-font-size')
+            transitionPriority: item.style.getPropertyPriority('transition')
         };
     }
     _freezeDragAnchorStyles(evt) {
@@ -494,8 +525,6 @@ class Dock extends DisposableComponent {
         const backup = this._dragStyleBackup;
         if (!backup?.item) return;
         if (item && backup.item !== item) return;
-        backup.item.style.width = backup.width;
-        backup.item.style.height = backup.height;
         if (backup.transform) {
             backup.item.style.setProperty(
                 'transform',
@@ -514,25 +543,22 @@ class Dock extends DisposableComponent {
         } else {
             backup.item.style.removeProperty('transition');
         }
-        if (backup.iconSize) {
-            backup.item.style.setProperty('--ql-icon-size', backup.iconSize);
-        } else {
-            backup.item.style.removeProperty('--ql-icon-size');
-        }
-        if (backup.fontSize) {
-            backup.item.style.setProperty('--ql-font-size', backup.fontSize);
-        } else {
-            backup.item.style.removeProperty('--ql-font-size');
-        }
         this._dragStyleBackup = null;
     }
-    _syncOrderFromDom() {
+    async _syncOrderFromDom() {
         if (!this.list || this.isDestroyed) return;
         const domOrder = Array.from(this.list.querySelectorAll('.quicklink-item'))
             .map((item) => item.dataset.id)
             .filter(Boolean);
         if (!domOrder.length) return;
-        store.reorderDock(domOrder, { silent: true });
+        try {
+            await store.reorderDock(domOrder, { silent: true });
+        } catch (error) {
+            console.warn('[Dock] Reorder failed:', error);
+        } finally {
+            this._needsDragReconcile = true;
+            this._scheduleRender();
+        }
     }
     _handleClick(e) {
         if (this.isDestroyed) return;
@@ -642,7 +668,9 @@ class Dock extends DisposableComponent {
         this._deferredRenderUnsub = null;
         this._deferredRenderPending = false;
         this._cleanupLingeringFallback();
+        this._restoreFallbackDragStyles();
         this._renderedState.clear();
+        this._renderedIconState.clear();
         this._magnifierSprings.clear();
         this.container = null;
         this.list = null;

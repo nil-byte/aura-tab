@@ -67,15 +67,53 @@ export async function idbRequest(db, storeName, mode, operation) {
             const tx = db.transaction(storeName, mode);
             const store = tx.objectStore(storeName);
             const request = operation(store);
+            const waitForTxComplete =
+                mode === 'readwrite' &&
+                typeof IDBTransaction !== 'undefined' &&
+                tx instanceof IDBTransaction;
 
-            request.onsuccess = () => resolve(request.result);
+            let settled = false;
+            let hasResult = false;
+            let resultValue;
+
+            const fail = (message, cause) => {
+                if (settled) return;
+                settled = true;
+                reject(new Error(message, { cause }));
+            };
+
+            request.onsuccess = () => {
+                resultValue = request.result;
+                hasResult = true;
+                if (!waitForTxComplete && !settled) {
+                    settled = true;
+                    resolve(resultValue);
+                }
+            };
             request.onerror = () =>
-                reject(
-                    new Error(
-                        `[IDB] Request failed: ${request.error?.message || 'Unknown error'}`,
-                        { cause: request.error }
-                    )
+                fail(
+                    `[IDB] Request failed: ${request.error?.message || 'Unknown error'}`,
+                    request.error
                 );
+
+            if (waitForTxComplete) {
+                tx.oncomplete = () => {
+                    if (!settled) {
+                        settled = true;
+                        resolve(hasResult ? resultValue : request.result);
+                    }
+                };
+                tx.onerror = () =>
+                    fail(
+                        `[IDB] Transaction failed: ${tx.error?.message || request.error?.message || 'Unknown error'}`,
+                        tx.error || request.error
+                    );
+                tx.onabort = () =>
+                    fail(
+                        `[IDB] Transaction aborted: ${tx.error?.message || request.error?.message || 'Unknown error'}`,
+                        tx.error || request.error
+                    );
+            }
         } catch (error) {
             reject(new Error(`[IDB] Transaction setup failed: ${error.message}`, { cause: error }));
         }

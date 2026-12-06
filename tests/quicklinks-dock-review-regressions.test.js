@@ -1,0 +1,271 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { IS_SAFARI } from '../scripts/platform/target.js';
+import { SYNC_DOC_KEYS } from '../scripts/platform/storage-model.js';
+import { getStorageData, setStorageData, triggerStorageChange } from './setup.js';
+import { freshDockWithMocks, mountDockDom } from './dock-test-helpers.js';
+
+const photo = '__SYSTEM_PHOTOS__';
+const settings = '__SYSTEM_SETTINGS__';
+const a = 'qlink_a';
+const b = 'qlink_b';
+const c = 'qlink_c';
+const item = (id, title = id) => ({ _id: id, title, url: `https://example.com/${id}` });
+const chromeSet = (id, links) => ({
+    quicklinksActiveSet: id,
+    [`quicklinksChunkSet_${id}_index`]: [`quicklinksChunkSet_${id}_0`],
+    [`quicklinksChunkSet_${id}_0`]: links
+});
+
+let store;
+let dock;
+async function initStore(seed) {
+    vi.resetModules();
+    setStorageData(seed);
+    ({ store } = await import('../scripts/domains/quicklinks/store.js'));
+    await store.init();
+    return store;
+}
+
+afterEach(() => {
+    store?.destroy();
+    dock?.destroy();
+    store = dock = undefined;
+    vi.restoreAllMocks();
+    vi.doUnmock('../scripts/domains/quicklinks/store.js');
+    vi.doUnmock('../scripts/libs/sortable-loader.js');
+    vi.doUnmock('../scripts/shared/favicon.js');
+    document.body.replaceChildren();
+});
+
+it.runIf(!IS_SAFARI)('keeps a published Chrome update successful if obsolete-key removal fails', async () => {
+    await initStore({
+        quicklinksItems: [photo, settings, a],
+        quicklinksDockPins: [a],
+        ...chromeSet('first', { [a]: item(a) })
+    });
+    await store.updateItem(a, { title: 'First edit' });
+    const remove = vi.spyOn(chrome.storage.sync, 'remove').mockClear().mockRejectedValueOnce(
+        new Error('MAX_WRITE_OPERATIONS_PER_MINUTE')
+    );
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    chrome.storage.sync.set.mockClear();
+    await store.updateItem(a, { title: 'Second edit' });
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(chrome.storage.sync.set.mock.calls.filter(([patch]) => patch.quicklinksActiveSet)).toHaveLength(1);
+    expect(store.getItem(a).title).toBe('Second edit');
+    expect(log).toHaveBeenCalled();
+});
+
+it.runIf(!IS_SAFARI)('keeps the last complete Chrome view and wakes up only for active data arriving late', async () => {
+    await initStore({
+        quicklinksItems: [photo, settings, a],
+        quicklinksDockPins: [a],
+        ...chromeSet('first', { [a]: item(a) })
+    });
+    const old = getStorageData();
+    const manifest = 'quicklinksChunkSet_next_index';
+    const chunk = 'quicklinksChunkSet_next_0';
+    const nextLayout = {
+        ...old,
+        quicklinksItems: [photo, settings, a, b],
+        quicklinksDockPins: [a, b],
+        quicklinksActiveSet: 'next'
+    };
+    setStorageData(nextLayout);
+    triggerStorageChange({ quicklinksActiveSet: { newValue: 'next' } });
+    await store._reloadQueue;
+    await store._writeQueue;
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([a]);
+    expect(getStorageData().quicklinksDockPins).toEqual([a, b]);
+    await expect(store.addItem(item(c))).rejects.toThrow();
+
+    const reload = vi.spyOn(store, '_reloadDataFromStorage');
+    triggerStorageChange({ quicklinksChunkSet_unpublished_0: { newValue: {} } });
+    expect(reload).not.toHaveBeenCalled();
+    setStorageData({ ...nextLayout, [manifest]: [chunk] });
+    triggerStorageChange({ [manifest]: { newValue: [chunk] } });
+    await store._reloadQueue;
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([a]);
+
+    const entities = { [a]: item(a, 'Updated A'), [b]: item(b) };
+    setStorageData({ ...nextLayout, [manifest]: [chunk], [chunk]: entities });
+    triggerStorageChange({ [chunk]: { newValue: entities } });
+    await store._reloadQueue;
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([a, b]);
+    expect(store.getItem(a).title).toBe('Updated A');
+});
+
+it.runIf(IS_SAFARI)('keeps Safari superseding layout changes when an earlier settings read is in flight', async () => {
+    const initial = {
+        quicklinksItems: [photo, settings, a],
+        quicklinksDockPins: [a],
+        [a]: item(a)
+    };
+    await initStore(initial);
+    const { browserServices } = await import('../scripts/platform/browser-services.js');
+    const raw = chrome.storage.sync;
+    const get = raw.get.bind(raw);
+    let release;
+    vi.spyOn(raw, 'get').mockImplementationOnce(async (keys) => {
+        const captured = await get(keys);
+        await new Promise((resolve) => { release = resolve; });
+        return captured;
+    });
+    const settingsRead = browserServices.storage.sync.get({ quicklinksEnabled: true });
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    setStorageData({
+        ...initial,
+        quicklinksItems: [photo, settings, a, b],
+        quicklinksDockPins: [b, a],
+        [b]: item(b)
+    });
+    const edit = store.updateItem(a, { title: 'Edited' });
+    release();
+    await Promise.all([settingsRead, edit]);
+    expect(getStorageData().quicklinksItems).toEqual([photo, settings, a, b]);
+    expect(getStorageData().quicklinksDockPins).toEqual([b, a]);
+    expect(store.getItem(a).title).toBe('Edited');
+});
+
+it.runIf(IS_SAFARI)('hydrates Safari edits from persisted entities, without rereading a paginated layout', async () => {
+    const seed = {
+        quicklinksItems: [photo, settings, a, '__PAGE_BREAK__', b],
+        quicklinksDockPins: [a],
+        [a]: item(a, 'Old A'),
+        [b]: item(b)
+    };
+    await initStore(seed);
+    setStorageData({ ...seed, [a]: item(a, 'New A') });
+    const load = vi.spyOn(store, '_loadItemsData');
+    await store.updateItem(b, { title: 'Edited B' });
+    expect(load).not.toHaveBeenCalled();
+    expect(store.getItem(a).title).toBe('New A');
+    expect(store.getPage(1).map(({ _id }) => _id)).toEqual([b]);
+    const lastWrite = chrome.storage.sync.set.mock.calls.at(-1)[0];
+    expect(Object.keys(lastWrite).filter((key) => key.startsWith(SYNC_DOC_KEYS.quicklinksEntitiesPrefix))).toHaveLength(1);
+});
+
+it('reorders only surviving Dock pins and leaves concurrently inserted pins in their slots', async () => {
+    const ids = [a, b, c];
+    const entities = Object.fromEntries(ids.map((id) => [id, item(id)]));
+    const seed = {
+        quicklinksItems: [photo, settings, ...ids],
+        quicklinksDockPins: [a, b, settings],
+        ...(IS_SAFARI ? entities : chromeSet('first', entities))
+    };
+    await initStore(seed);
+    setStorageData({ ...seed, quicklinksDockPins: [a, c, settings] });
+    await store.reorderDock([settings, b, a]);
+    expect(getStorageData().quicklinksDockPins).toEqual([settings, c, a]);
+    expect(store.dockPins).toEqual([settings, c, a]);
+});
+
+it('updates a title-derived fallback without replacing the favicon request', async () => {
+    const fixture = await freshDockWithMocks();
+    dock = fixture.dock;
+    const { store: dockStore } = fixture;
+    const favicon = await import('../scripts/shared/favicon.js');
+    vi.spyOn(favicon, 'setImageSrcWithFallback').mockImplementation((_img, _urls, fallback) => fallback());
+    mountDockDom();
+    dock.init();
+    const el = dock.list.querySelector('[data-id="id-1"]');
+    const image = el.querySelector('img');
+    expect(el.querySelector('.icon-auto-fallback').textContent).toBe('A');
+    const items = dockStore.getDockItems();
+    dockStore.getDockItems.mockReturnValue([{ ...items[0], title: 'Zebra' }, items[1]]);
+    dock._render();
+    expect(el.querySelector('.icon-auto-fallback').textContent).toBe('Z');
+    expect(el.querySelector('img')).toBe(image);
+});
+
+it('reapplies settled magnifier styles after drag cleanup clears the DOM', async () => {
+    const fixture = await freshDockWithMocks();
+    dock = fixture.dock;
+    mountDockDom();
+    dock.init();
+    const el = dock.list.querySelector('[data-id="id-1"]');
+    dock._magnifierParams = { baseIconSize: 48, baseWidth: 57.6, baseRadiusRatio: 0.2 };
+    dock._magnifierSprings.set(el, { tick: () => ({ value: 72, settled: true }) });
+    dock._tickMagnifier(1);
+    expect(el.style.getPropertyValue('--ql-icon-size')).toBe('60.000px');
+    dock._cleanupAfterDragEnd({ item: el });
+    expect(el.style.getPropertyValue('--ql-icon-size')).toBe('');
+    dock._tickMagnifier(2);
+    expect(el.style.getPropertyValue('--ql-icon-size')).toBe('60.000px');
+    expect(el.style.zIndex).not.toBe('');
+});
+
+it.runIf(!IS_SAFARI)('does not replace a Chrome active set that arrives before its layout on cold start', async () => {
+    const active = chromeSet('incoming', { [a]: item(a) });
+    await initStore(active);
+    expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+    expect(getStorageData().quicklinksActiveSet).toBe('incoming');
+
+    const layout = [photo, settings, a];
+    setStorageData({ ...active, quicklinksItems: layout, quicklinksDockPins: [a] });
+    triggerStorageChange({ quicklinksItems: { newValue: layout } });
+    await store._reloadQueue;
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([a]);
+});
+
+it('creates a late fallback with the current title, not the request-time title', async () => {
+    const fixture = await freshDockWithMocks();
+    dock = fixture.dock;
+    const { store: dockStore } = fixture;
+    const favicon = await import('../scripts/shared/favicon.js');
+    const requests = [];
+    vi.spyOn(favicon, 'setImageSrcWithFallback').mockImplementation((_img, _urls, show) => requests.push(show));
+    mountDockDom();
+    dock.init();
+    const items = dockStore.getDockItems();
+    dockStore.getDockItems.mockReturnValue([{ ...items[0], title: 'Zebra' }, items[1]]);
+    dock._render();
+    expect(requests).toHaveLength(2);
+    requests[0]();
+    expect(dock.list.querySelector('[data-id="id-1"] .icon-auto-fallback').textContent).toBe('Z');
+});
+
+it('restores the Dock DOM when a drop write fails without changing the cached store order', async () => {
+    const fixture = await freshDockWithMocks();
+    dock = fixture.dock;
+    mountDockDom();
+    dock.init();
+    const itemEl = dock.list.querySelector('[data-id="id-1"]');
+    dock.list.append(itemEl);
+    fixture.store.reorderDock.mockRejectedValueOnce(new Error('sync unavailable'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await dock._syncOrderFromDom();
+    dock._render();
+    expect(Array.from(dock.list.children, (node) => node.dataset.id)).toEqual(['id-1', 'id-2']);
+    expect(dock.list.firstElementChild).toBe(itemEl);
+    expect(warn).toHaveBeenCalledWith('[Dock] Reorder failed:', expect.any(Error));
+});
+
+it.runIf(!IS_SAFARI)('does not delete an incoming Dock pin that sync delivers before its entity', async () => {
+    const previous = {
+        quicklinksItems: [photo, settings, a],
+        quicklinksDockPins: [a],
+        ...chromeSet('previous', { [a]: item(a) })
+    };
+    await initStore(previous);
+    const pins = [a, b];
+    setStorageData({ ...previous, quicklinksDockPins: pins });
+    triggerStorageChange({ quicklinksDockPins: { newValue: pins } });
+    await Promise.resolve();
+    await store._writeQueue;
+    expect(getStorageData().quicklinksDockPins).toEqual(pins);
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([a]);
+
+    const incoming = {
+        quicklinksItems: [photo, settings, a, b],
+        quicklinksDockPins: pins,
+        ...chromeSet('incoming', { [a]: item(a), [b]: item(b) })
+    };
+    setStorageData(incoming);
+    triggerStorageChange({
+        quicklinksActiveSet: { newValue: 'incoming' },
+        quicklinksItems: { newValue: incoming.quicklinksItems }
+    });
+    await store._reloadQueue;
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual(pins);
+});

@@ -8,6 +8,7 @@ import {
     buildIconCacheKey,
     discoverFaviconUrlCandidates,
     getFaviconUrlCandidates,
+    releaseFaviconImage,
     setImageSrcWithFallback
 } from '../../shared/favicon.js';
 import { modalLayer } from '../../platform/modal-layer.js';
@@ -45,6 +46,9 @@ class QuickLinksApp extends DisposableComponent {
         this.refs = {};
         /** @type {HTMLElement | null} */
         this._previousActiveElement = null;
+        this._dialogRevision = 0;
+        this._savingDialogRevision = null;
+        this._editBaseline = null;
         this.editState = {
             isEditing: false,
             editingId: null,
@@ -232,6 +236,8 @@ class QuickLinksApp extends DisposableComponent {
 
     openDialog(link = null, source = null) {
         if (!this.dialogOverlay || this.isDestroyed) return;
+        this._dialogRevision += 1;
+        this._debouncedPreview.cancel();
 
         const activeEl = document.activeElement;
         if (activeEl instanceof HTMLElement && !this.dialogOverlay.contains(activeEl)) {
@@ -279,6 +285,9 @@ class QuickLinksApp extends DisposableComponent {
 
         this.refs.deleteBtn?.classList.toggle('hidden', !this.editState.isEditing);
         refreshIconRow?.classList.toggle('hidden', !this.editState.isEditing);
+        if (this.refs.refreshIconBtn) this.refs.refreshIconBtn.disabled = false;
+        if (this.refs.refreshIconLabel)
+            this.refs.refreshIconLabel.textContent = t('iconCacheRefreshBtn');
 
         if (titleInput) titleInput.value = link ? link.title : '';
         if (urlInput) urlInput.value = link ? link.url : '';
@@ -294,6 +303,17 @@ class QuickLinksApp extends DisposableComponent {
                 dockCheckbox.checked = store.hasDockCapacity();
             }
         }
+        const originalUrl = this._normalizeUrl(link?.url || '');
+        this._editBaseline = this.editState.isEditing
+            ? {
+                  title: link.title?.trim() || this._getTitleFromUrl(originalUrl),
+                  url: originalUrl,
+                  icon: link.icon?.trim() || '',
+                  iconAppearance: appearance || undefined,
+                  tags: nextTags.slice(),
+                  pinned: Boolean(dockCheckbox?.checked)
+              }
+            : null;
 
         this._clearUrlValidation();
         this._updatePreviewIcon();
@@ -338,6 +358,10 @@ class QuickLinksApp extends DisposableComponent {
         }
         this.dialogOverlay.setAttribute('aria-hidden', 'true');
         modalLayer.unregister(MODAL_ID);
+        this._dialogRevision += 1;
+        this._editBaseline = null;
+        this._debouncedPreview.cancel();
+        this._releasePreviewIcon();
 
         const wasFromLaunchpad = this.editState.source === 'launchpad';
 
@@ -382,7 +406,15 @@ class QuickLinksApp extends DisposableComponent {
     }
 
     async _handleDialogSave() {
+        const revision = this._dialogRevision;
+        if (
+            !this.dialogOverlay?.classList.contains('active') ||
+            this._savingDialogRevision === revision
+        )
+            return;
         const { titleInput, urlInput, iconInput, dockCheckbox } = this.refs;
+        const editingId = this.editState.isEditing ? this.editState.editingId : null;
+        const baseline = this._editBaseline;
 
         const title = titleInput?.value.trim() || '';
         let url = urlInput?.value.trim() || '';
@@ -412,63 +444,77 @@ class QuickLinksApp extends DisposableComponent {
 
         url = this._normalizeUrl(url);
         const wantPinned = Boolean(dockCheckbox?.checked);
+        const draft = {
+            title: title || this._getTitleFromUrl(url),
+            url,
+            icon,
+            iconAppearance,
+            tags: this.editState.tags.slice()
+        };
 
+        this._savingDialogRevision = revision;
         try {
-            if (this.editState.isEditing && this.editState.editingId) {
-                await store.updateItem(this.editState.editingId, {
-                    title: title || this._getTitleFromUrl(url),
-                    url,
-                    icon,
-                    iconAppearance,
-                    tags: this.editState.tags
-                });
+            let saved;
+            if (editingId) {
+                // An unchanged field belongs to the latest sync snapshot, not this open form.
+                const updates = Object.fromEntries(
+                    Object.entries(draft).filter(
+                        ([key, value]) => JSON.stringify(value) !== JSON.stringify(baseline?.[key])
+                    )
+                );
+                saved = Object.keys(updates).length
+                    ? await store.updateItem(editingId, updates)
+                    : store.getItem(editingId);
+                if (!saved) return;
 
-                if (wantPinned) {
-                    const result = await store.pinToDock(this.editState.editingId);
+                if (wantPinned && !baseline?.pinned) {
+                    const result = await store.pinToDock(editingId);
                     if (!result?.ok && result?.reason === 'full') {
                         toast(t('toastSavedButDockFull'));
                     }
-                } else {
-                    await store.unpinFromDock(this.editState.editingId);
+                } else if (!wantPinned && baseline?.pinned) {
+                    await store.unpinFromDock(editingId);
                 }
             } else {
-                const item = await store.addItem({
-                    title: title || this._getTitleFromUrl(url),
-                    url,
-                    icon,
-                    iconAppearance,
-                    tags: this.editState.tags
-                });
+                saved = await store.addItem(draft);
 
-                if (wantPinned && item?._id) {
-                    const result = await store.pinToDock(item._id);
+                if (wantPinned && saved?._id) {
+                    const result = await store.pinToDock(saved._id);
                     if (!result?.ok && result?.reason === 'full') {
                         toast(t('toastSavedButDockFull'));
                     }
                 }
             }
 
-            this._cacheIconAfterSave(url, icon);
+            this._cacheIconAfterSave(saved.url, saved.icon);
 
-            this.closeDialog();
+            if (revision === this._dialogRevision) this.closeDialog();
         } catch (error) {
             console.error('[QuickLinksApp] Save failed:', error);
+        } finally {
+            if (this._savingDialogRevision === revision) this._savingDialogRevision = null;
         }
     }
 
     async _handleDialogDelete() {
-        if (!this.editState.editingId) return;
+        const id = this.editState.editingId;
+        const revision = this._dialogRevision;
+        if (!id || this._savingDialogRevision === revision) return;
 
+        this._savingDialogRevision = revision;
         try {
-            await store.deleteItem(this.editState.editingId);
-            this.closeDialog();
+            await store.deleteItem(id);
+            if (revision === this._dialogRevision) this.closeDialog();
         } catch (error) {
             console.error('[QuickLinksApp] Delete failed:', error);
+        } finally {
+            if (this._savingDialogRevision === revision) this._savingDialogRevision = null;
         }
     }
 
     async _handleRefreshIconCache() {
         if (!this.editState.editingId) return;
+        const revision = this._dialogRevision;
 
         const { urlInput, iconInput, refreshIconBtn, refreshIconLabel } = this.refs;
         const url = urlInput?.value.trim();
@@ -504,6 +550,7 @@ class QuickLinksApp extends DisposableComponent {
                 ? await iconCache.refreshIcon(cacheKey, [customIconUrl])
                 : await this._discoverAndCacheIcon(cacheKey, normalizedUrl);
 
+            if (revision !== this._dialogRevision) return;
             if (success) {
                 toast(t('iconCacheRefreshed'));
                 this._updatePreviewIcon();
@@ -512,15 +559,22 @@ class QuickLinksApp extends DisposableComponent {
             }
         } catch (error) {
             console.error('[QuickLinksApp] Refresh icon cache failed:', error);
-            toast(t('iconCacheRefreshFailed'));
+            if (revision === this._dialogRevision) toast(t('iconCacheRefreshFailed'));
         } finally {
-            if (refreshIconBtn) {
-                refreshIconBtn.disabled = false;
-            }
-            if (refreshIconLabel) {
-                refreshIconLabel.textContent = originalLabel || t('iconCacheRefreshBtn');
+            if (revision === this._dialogRevision) {
+                if (refreshIconBtn) refreshIconBtn.disabled = false;
+                if (refreshIconLabel) {
+                    refreshIconLabel.textContent = originalLabel || t('iconCacheRefreshBtn');
+                }
             }
         }
+    }
+
+    _releasePreviewIcon() {
+        const previewIcon = this.refs.previewIcon;
+        const img = previewIcon?.querySelector('img');
+        if (img) releaseFaviconImage(img);
+        previewIcon?.replaceChildren();
     }
 
     _updatePreviewIcon() {
@@ -531,16 +585,7 @@ class QuickLinksApp extends DisposableComponent {
         const title = titleInput?.value.trim();
         const customIcon = this.editState.iconMode === 'custom' ? iconInput?.value.trim() : '';
 
-        const oldImg = previewIcon.querySelector('img');
-        if (oldImg?.src?.startsWith('blob:')) {
-            try {
-                URL.revokeObjectURL(oldImg.src);
-            } catch {
-                /* revokeObjectURL may fail for non-blob URLs */
-            }
-        }
-
-        previewIcon.replaceChildren();
+        this._releasePreviewIcon();
         previewIcon.classList.remove('is-empty');
 
         if (this.editState.iconMode === 'text') {
@@ -572,13 +617,6 @@ class QuickLinksApp extends DisposableComponent {
             let fallbackNode = null;
             const fallbackToInitial = () => {
                 if (fallbackNode) return;
-                if (img.src?.startsWith('blob:')) {
-                    try {
-                        URL.revokeObjectURL(img.src);
-                    } catch {
-                        /* revokeObjectURL may fail for non-blob URLs */
-                    }
-                }
                 img.style.display = 'none';
                 fallbackNode = document.createElement('span');
                 fallbackNode.className = 'preview-fallback';
@@ -903,7 +941,9 @@ class QuickLinksApp extends DisposableComponent {
     destroy() {
         if (this.isDestroyed) return;
 
+        this._dialogRevision += 1;
         this._debouncedPreview.cancel();
+        this._releasePreviewIcon();
 
         if (this.dialogOverlay?.classList.contains('active')) {
             this.dialogOverlay.classList.remove('active');

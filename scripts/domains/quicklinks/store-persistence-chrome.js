@@ -3,6 +3,26 @@ import { setStorageInChunks } from '../../shared/storage.js';
 import { CONFIG, PHOTOS_ITEM_ID, SETTINGS_ITEM_ID, STORE_ERROR_CODES } from './store-schema.js';
 
 const syncStorage = browserServices.storage.sync;
+const utf8Encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
+
+function utf8ByteLength(str) {
+    if (utf8Encoder) {
+        return utf8Encoder.encode(str).byteLength;
+    }
+    try {
+        return new Blob([str]).size;
+    } catch {
+        return str.length * 2;
+    }
+}
+
+function syncBytes(data) {
+    return Object.entries(data).reduce(
+        (total, [key, value]) =>
+            total + utf8ByteLength(key) + utf8ByteLength(JSON.stringify(value)),
+        0
+    );
+}
 
 const CHROME_STORAGE_KEYS = Object.freeze({
     STORAGE_REVISION_KEY: 'quicklinksRevision',
@@ -12,11 +32,21 @@ const CHROME_STORAGE_KEYS = Object.freeze({
 
 // Chrome stores link entities in immutable chunk sets (quicklinksActiveSet / quicklinksChunkSet_*).
 export const CHROME_PERSISTENCE = {
-    _isItemDataChangeKey(key) {
-        // Chunk sets are immutable staging data. A new snapshot becomes visible
-        // only when ACTIVE_SET_KEY changes; reacting to individual chunk writes
-        // can reload the previous active set in the middle of our own commit.
-        return key.startsWith(CONFIG.LINK_PREFIX) || key === CHROME_STORAGE_KEYS.ACTIVE_SET_KEY;
+    _trackItemDataChange(changes) {
+        const pointer = changes[CHROME_STORAGE_KEYS.ACTIVE_SET_KEY];
+        // Remember the announced set before the async read. A late chunk event can arrive
+        // while that read is still resolving. Unpublished staging writes remain silent.
+        if (pointer) this._announcedActiveSetId = pointer.newValue ?? null;
+    },
+    _isItemDataChangeKey(key, changes) {
+        const setId = this._extractChunkSetId(key);
+        return (
+            key.startsWith(CONFIG.LINK_PREFIX) ||
+            key === CHROME_STORAGE_KEYS.ACTIVE_SET_KEY ||
+            (setId !== null &&
+                changes?.[key]?.newValue !== undefined &&
+                (setId === this._pendingActiveSetId || setId === this._announcedActiveSetId))
+        );
     },
     _generateStorageRevision() {
         if (globalThis.crypto?.randomUUID) {
@@ -58,27 +88,6 @@ export const CHROME_PERSISTENCE = {
         }
         return null;
     },
-    async _getActiveChunkSetMeta() {
-        const activeData = await syncStorage.get({
-            [CHROME_STORAGE_KEYS.ACTIVE_SET_KEY]: null
-        });
-        const activeSetId =
-            typeof activeData?.[CHROME_STORAGE_KEYS.ACTIVE_SET_KEY] === 'string'
-                ? activeData[CHROME_STORAGE_KEYS.ACTIVE_SET_KEY]
-                : null;
-        if (!activeSetId) {
-            return {
-                activeSetId: null,
-                indexKey: null,
-                chunkKeys: []
-            };
-        }
-        const indexKey = this._chunkSetIndexKey(activeSetId);
-        const indexData = await syncStorage.get({ [indexKey]: [] });
-        const rawChunkKeys = Array.isArray(indexData?.[indexKey]) ? indexData[indexKey] : [];
-        const chunkKeys = rawChunkKeys.filter((key) => this._isChunkSetChunkKey(key, activeSetId));
-        return { activeSetId, indexKey, chunkKeys };
-    },
     async _removeSyncInBatches(keys, batchSize = 200) {
         if (!Array.isArray(keys) || keys.length === 0) return;
         const safe = keys.filter(Boolean);
@@ -86,32 +95,61 @@ export const CHROME_PERSISTENCE = {
             await syncStorage.remove(safe.slice(i, i + batchSize));
         }
     },
-    async _readChunkedItemsMap() {
-        const meta = await this._getActiveChunkSetMeta();
-        if (meta.chunkKeys.length === 0) {
+    _hasMissingLayoutEntities(items, itemsById) {
+        return items.some(
+            (id) => id !== CONFIG.PAGE_BREAK && !this._isSystemItemId(id) && !itemsById.has(id)
+        );
+    },
+    _readChunkSnapshot(data) {
+        const pointer = data[CHROME_STORAGE_KEYS.ACTIVE_SET_KEY];
+        const activeSetId = typeof pointer === 'string' && pointer ? pointer : null;
+        const itemsById = new Map();
+        if (!activeSetId) {
+            const hasLayoutEntities = this._hasMissingLayoutEntities(
+                this._normalizeItems(data.quicklinksItems),
+                itemsById
+            );
             return {
-                activeSetId: meta.activeSetId,
-                indexKey: meta.indexKey,
+                activeSetId,
+                indexKey: null,
                 chunkKeys: [],
-                chunksByKey: {},
-                itemsById: new Map()
+                itemsById,
+                complete: !hasLayoutEntities
             };
         }
-        const defaultsForChunks = Object.fromEntries(meta.chunkKeys.map((key) => [key, {}]));
-        const rawChunks = await syncStorage.get(defaultsForChunks);
-        const chunksByKey = {};
-        const itemsById = new Map();
-        for (const key of meta.chunkKeys) {
-            const obj = rawChunks?.[key];
-            const safeObj = obj && typeof obj === 'object' ? obj : {};
-            chunksByKey[key] = safeObj;
-            for (const [id, item] of Object.entries(safeObj)) {
-                if (typeof id === 'string' && id) {
-                    itemsById.set(id, item);
-                }
+        const indexKey = this._chunkSetIndexKey(activeSetId);
+        const chunkKeys = data[indexKey];
+        if (
+            !Array.isArray(data.quicklinksItems) ||
+            !Array.isArray(chunkKeys) ||
+            !chunkKeys.every((key) => {
+                const chunk = data[key];
+                return (
+                    this._isChunkSetChunkKey(key, activeSetId) &&
+                    chunk &&
+                    typeof chunk === 'object' &&
+                    !Array.isArray(chunk)
+                );
+            })
+        ) {
+            return { activeSetId, complete: false };
+        }
+        for (const key of chunkKeys) {
+            for (const [id, item] of Object.entries(data[key])) {
+                if (id) itemsById.set(id, item);
             }
         }
-        return { ...meta, chunksByKey, itemsById };
+        // Sync can deliver layout and pointer changes separately, even when the set's
+        // own manifest and chunks are already present.
+        if (this._hasMissingLayoutEntities(this._normalizeItems(data.quicklinksItems), itemsById)) {
+            return { activeSetId, complete: false };
+        }
+        return { activeSetId, indexKey, chunkKeys, itemsById, complete: true };
+    },
+    _readCompleteChunkSnapshot(data) {
+        const snapshot = this._readChunkSnapshot(data);
+        if (!snapshot.complete) throw new Error('[Store] Active quicklinks snapshot is incomplete');
+        return snapshot;
     },
     _packItemMapToChunks(itemsById, setId) {
         const entries = Array.from(itemsById.entries()).filter(
@@ -123,21 +161,29 @@ export const CHROME_PERSISTENCE = {
         let currentIndex = 0;
         let currentKey = this._chunkSetChunkKey(setId, currentIndex);
         let current = {};
+        let currentBytes = 2;
+        let currentCount = 0;
         const flush = () => {
-            if (Object.keys(current).length === 0) return;
+            if (currentCount === 0) return;
             chunkKeys.push(currentKey);
             chunksByKey[currentKey] = current;
             currentIndex += 1;
             currentKey = this._chunkSetChunkKey(setId, currentIndex);
             current = {};
+            currentBytes = 2;
+            currentCount = 0;
         };
         for (const [id, item] of entries) {
-            const candidate = { ...current, [id]: item };
-            const size = this._estimateSize(candidate);
-            if (size > CONFIG.CHUNK_MAX_BYTES && Object.keys(current).length > 0) {
+            const entryBytes =
+                utf8ByteLength(JSON.stringify(id)) + 1 + utf8ByteLength(JSON.stringify(item));
+            const addedBytes = entryBytes + (currentCount > 0 ? 1 : 0);
+            if (currentBytes + addedBytes > CONFIG.CHUNK_MAX_BYTES && currentCount > 0) {
                 flush();
             }
+            const nextAddedBytes = entryBytes + (currentCount > 0 ? 1 : 0);
             current[id] = item;
+            currentBytes += nextAddedBytes;
+            currentCount += 1;
         }
         flush();
         return {
@@ -146,25 +192,17 @@ export const CHROME_PERSISTENCE = {
             chunksByKey
         };
     },
-    async _readItemsByIds(ids) {
-        const idsToRead = Array.isArray(ids) ? ids.filter(Boolean) : [];
-        const itemsById = {};
-        const { chunkKeys } = await this._getActiveChunkSetMeta();
-        if (chunkKeys.length > 0) {
-            const defaultsForChunks = Object.fromEntries(chunkKeys.map((key) => [key, {}]));
-            const chunks = await syncStorage.get(defaultsForChunks);
-            for (const key of chunkKeys) {
-                const obj = chunks?.[key];
-                if (!obj || typeof obj !== 'object') continue;
-                for (const id of idsToRead) {
-                    if (typeof itemsById[id] !== 'undefined') continue;
-                    if (Object.prototype.hasOwnProperty.call(obj, id)) {
-                        itemsById[id] = obj[id];
-                    }
-                }
-            }
-        }
-        return { itemsById };
+    async _readItemsByIds(ids, prefetchedSyncData = null) {
+        const { itemsById } = this._readCompleteChunkSnapshot(
+            prefetchedSyncData ?? (await syncStorage.get(null))
+        );
+        return {
+            itemsById: Object.fromEntries(
+                (Array.isArray(ids) ? ids : [])
+                    .filter((id) => itemsById.has(id))
+                    .map((id) => [id, itemsById.get(id)])
+            )
+        };
     },
     _isRetryableError(error) {
         if (!error) return false;
@@ -183,6 +221,15 @@ export const CHROME_PERSISTENCE = {
         }
         return CONFIG.SYNC_QUOTA_BYTES_FALLBACK;
     },
+    _assertChunkPublishFits(base, staged, updates) {
+        const limit = this._getSyncQuotaBytes();
+        const stagingSnapshot = { ...base, ...staged };
+        const peak = Math.max(
+            syncBytes(stagingSnapshot),
+            syncBytes({ ...stagingSnapshot, ...updates })
+        );
+        if (peak > limit) throw new Error(`sync quota exceeded (${peak}/${limit})`);
+    },
     async _precheckBulkAddSyncQuota({ itemsToSet, apply }) {
         if (!itemsToSet || typeof itemsToSet !== 'object' || Object.keys(itemsToSet).length === 0) {
             return { ok: true };
@@ -191,25 +238,8 @@ export const CHROME_PERSISTENCE = {
             return { ok: true };
         }
         try {
-            const quotaBytes = this._getSyncQuotaBytes();
-            if (!Number.isFinite(quotaBytes) || quotaBytes <= 0) {
-                return { ok: true };
-            }
-            const currentAll = await syncStorage.get(null);
-            const currentBytes = this._estimateSize(currentAll);
-            if (currentBytes >= quotaBytes) {
-                return {
-                    ok: false,
-                    errorCode: STORE_ERROR_CODES.SYNC_QUOTA_EXCEEDED,
-                    errorMessage: `sync quota exceeded (${currentBytes}/${quotaBytes})`
-                };
-            }
-            const base = await syncStorage.get({
-                quicklinksItems: [],
-                quicklinksDockPins: [],
-                quicklinksTags: []
-            });
-            const chunkSnapshot = await this._readChunkedItemsMap();
+            const base = await syncStorage.get(null);
+            const chunkSnapshot = this._readCompleteChunkSnapshot(base);
             const next = apply({
                 items: this._normalizeItems(base.quicklinksItems),
                 dockPins: this._normalizeDockPins(base.quicklinksDockPins),
@@ -222,7 +252,7 @@ export const CHROME_PERSISTENCE = {
                 if (!id || !value || typeof value !== 'object') continue;
                 itemsMap.set(id, value);
             }
-            const probeSetId = `quota_probe_${Date.now().toString(36)}`;
+            const probeSetId = this._generateChunkSetId();
             const packed = this._packItemMapToChunks(itemsMap, probeSetId);
             const stagedChunkData = {
                 [packed.indexKey]: packed.chunkKeys,
@@ -232,32 +262,19 @@ export const CHROME_PERSISTENCE = {
                 storageVersion: CONFIG.STORAGE_VERSION,
                 quicklinksItems: nextItems,
                 quicklinksDockPins: nextDockPins,
-                [CHROME_STORAGE_KEYS.STORAGE_REVISION_KEY]: 'quota_probe_revision',
+                [CHROME_STORAGE_KEYS.STORAGE_REVISION_KEY]: this._generateStorageRevision(),
                 [CHROME_STORAGE_KEYS.ACTIVE_SET_KEY]: probeSetId
             };
-            const cleanupKeys = [];
-            if (chunkSnapshot?.indexKey && chunkSnapshot.indexKey !== packed.indexKey) {
-                cleanupKeys.push(chunkSnapshot.indexKey, ...(chunkSnapshot.chunkKeys || []));
-            }
-            const obsoleteKeys = await this._collectObsoleteStorageKeys(probeSetId, cleanupKeys);
-            const projected = {
-                ...currentAll,
-                ...stagedChunkData,
-                ...updates
-            };
-            for (const key of obsoleteKeys) {
-                delete projected[key];
-            }
-            const projectedBytes = this._estimateSize(projected);
-            if (projectedBytes > quotaBytes) {
+            this._assertChunkPublishFits(base, stagedChunkData, updates);
+            return { ok: true };
+        } catch (error) {
+            if (error?.message?.startsWith('sync quota exceeded')) {
                 return {
                     ok: false,
                     errorCode: STORE_ERROR_CODES.SYNC_QUOTA_EXCEEDED,
-                    errorMessage: `sync quota exceeded (${projectedBytes}/${quotaBytes})`
+                    errorMessage: error.message
                 };
             }
-            return { ok: true };
-        } catch (error) {
             console.warn('[Store] Sync quota precheck failed, import blocked:', error);
             return {
                 ok: false,
@@ -266,28 +283,21 @@ export const CHROME_PERSISTENCE = {
             };
         }
     },
-    async _collectObsoleteStorageKeys(activeSetId, extraKeys = []) {
-        const all = await syncStorage.get(null);
-        const obsolete = new Set(extraKeys.filter(Boolean));
-        for (const key of Object.keys(all)) {
-            const setId = this._extractChunkSetId(key);
-            if (setId && setId !== activeSetId) {
-                obsolete.add(key);
-            }
-        }
-        if (!activeSetId) {
-            return Array.from(obsolete);
-        }
-        return Array.from(obsolete).filter((key) => {
-            if (key === this._chunkSetIndexKey(activeSetId)) return false;
-            if (this._isChunkSetChunkKey(key, activeSetId)) return false;
-            return true;
-        });
-    },
-    async _cleanupObsoleteStorage(activeSetId, extraKeys = []) {
+    async _cleanupChunkKeys(keys = []) {
+        // An unreferenced set can still be in flight from another device. Only retire the set
+        // we just replaced or keys from our own failed attempt.
+        for (const key of keys) this._obsoleteChunkKeys.add(key);
+        if (this._obsoleteChunkKeys.size === 0) return;
         try {
-            const keys = await this._collectObsoleteStorageKeys(activeSetId, extraKeys);
-            await this._removeSyncInBatches(keys);
+            const pointerKey = CHROME_STORAGE_KEYS.ACTIVE_SET_KEY;
+            const { [pointerKey]: activeSetId } = await syncStorage.get(pointerKey);
+            for (const key of this._obsoleteChunkKeys) {
+                // A backup restore can make a formerly obsolete generation active again.
+                if (this._extractChunkSetId(key) === activeSetId)
+                    this._obsoleteChunkKeys.delete(key);
+            }
+            await this._removeSyncInBatches([...this._obsoleteChunkKeys]);
+            this._obsoleteChunkKeys.clear();
         } catch (error) {
             console.warn('[Store] Cleanup obsolete storage failed:', error);
         }
@@ -300,23 +310,20 @@ export const CHROME_PERSISTENCE = {
         _retryCount = 0
     }) {
         this._assertNotDestroyed();
+        let stagedKeys = [];
         try {
-            const base = await syncStorage.get({
-                quicklinksItems: [],
-                quicklinksDockPins: [],
-                quicklinksTags: [],
-                [CHROME_STORAGE_KEYS.STORAGE_REVISION_KEY]: null,
-                [CHROME_STORAGE_KEYS.ACTIVE_SET_KEY]: null
-            });
+            if (this._obsoleteChunkKeys.size > 0) await this._cleanupChunkKeys();
+            const storageChangeVersion = this._storageChangeVersion;
+            const base = await syncStorage.get(null);
+            const chunkSnapshot = this._readCompleteChunkSnapshot(base);
             const baseItems = this._normalizeItems(base.quicklinksItems);
             const baseDockPins = this._normalizeDockPins(base.quicklinksDockPins);
             const baseTags = this._normalizeTagLibrary(base.quicklinksTags);
-            const chunkSnapshot = includeItemsMap ? await this._readChunkedItemsMap() : null;
             const next = apply({
                 items: baseItems,
                 dockPins: baseDockPins,
                 tags: baseTags,
-                itemsById: chunkSnapshot?.itemsById ?? null
+                itemsById: includeItemsMap ? chunkSnapshot.itemsById : null
             });
             const { nextItems, nextDockPins } = this._normalizeCommitItemsAndDock(next);
             const nextTags = this._normalizeTagLibrary(next?.tags ?? baseTags);
@@ -335,12 +342,22 @@ export const CHROME_PERSISTENCE = {
             const idsToRemove = Array.isArray(itemIdsToRemove)
                 ? itemIdsToRemove.filter(Boolean)
                 : [];
+            const itemUpdates = next.itemsToSet ?? itemsToSet;
             const hasItemsToSet = Boolean(
-                itemsToSet && typeof itemsToSet === 'object' && Object.keys(itemsToSet).length > 0
+                itemUpdates &&
+                typeof itemUpdates === 'object' &&
+                Object.keys(itemUpdates).length > 0
             );
             const hasItemChanges = hasItemsToSet || idsToRemove.length > 0;
+            const assertCompleteLayout = (map) => {
+                if (this._hasMissingLayoutEntities(nextItems, map)) {
+                    throw new Error(
+                        '[Store] Cannot publish a layout with missing quicklink entities'
+                    );
+                }
+            };
             if (hasItemsToSet) {
-                for (const [key, value] of Object.entries(itemsToSet)) {
+                for (const [key, value] of Object.entries(itemUpdates)) {
                     if (!value || typeof value !== 'object') continue;
                     const size = this._estimateSize({ [key]: value });
                     if (size > CONFIG.QUOTA_BYTES_PER_ITEM) {
@@ -351,44 +368,62 @@ export const CHROME_PERSISTENCE = {
                 }
             }
             if (!hasItemChanges) {
+                assertCompleteLayout(chunkSnapshot.itemsById);
                 await syncStorage.set(updates);
-                return { items: nextItems, dockPins: nextDockPins, tags: nextTags };
+                return {
+                    items: nextItems,
+                    dockPins: nextDockPins,
+                    tags: nextTags,
+                    itemsById:
+                        includeItemsMap || chunkSnapshot.activeSetId !== this._lastLoadedActiveSetId
+                            ? chunkSnapshot.itemsById
+                            : null,
+                    activeSetId: chunkSnapshot.activeSetId,
+                    storageChangeVersion
+                };
             }
             const {
                 indexKey: baseIndexKey,
                 chunkKeys: baseChunkKeys,
                 itemsById: baseChunkItems
-            } = chunkSnapshot ?? (await this._readChunkedItemsMap());
+            } = chunkSnapshot;
             const itemsMap = new Map(baseChunkItems);
             for (const id of idsToRemove) {
                 itemsMap.delete(id);
             }
             if (hasItemsToSet) {
-                for (const [id, value] of Object.entries(itemsToSet)) {
+                for (const [id, value] of Object.entries(itemUpdates)) {
                     if (!id || !value || typeof value !== 'object') continue;
                     itemsMap.set(id, value);
                 }
             }
+            assertCompleteLayout(itemsMap);
             const nextSetId = this._generateChunkSetId();
             const packed = this._packItemMapToChunks(itemsMap, nextSetId);
             const stagedChunkData = {
                 [packed.indexKey]: packed.chunkKeys,
                 ...packed.chunksByKey
             };
-            if (Object.keys(stagedChunkData).length > 0) {
-                await setStorageInChunks('sync', stagedChunkData);
-            }
-            await syncStorage.set({
+            const published = {
                 ...updates,
                 [CHROME_STORAGE_KEYS.ACTIVE_SET_KEY]: nextSetId
-            });
-            const cleanupKeys = [];
-            if (baseIndexKey && baseIndexKey !== packed.indexKey) {
-                cleanupKeys.push(baseIndexKey, ...baseChunkKeys);
-            }
-            await this._cleanupObsoleteStorage(nextSetId, cleanupKeys);
-            return { items: nextItems, dockPins: nextDockPins, tags: nextTags };
+            };
+            this._assertChunkPublishFits(base, stagedChunkData, published);
+            stagedKeys = Object.keys(stagedChunkData);
+            await setStorageInChunks('sync', stagedChunkData);
+            await syncStorage.set(published);
+            stagedKeys = [];
+            await this._cleanupChunkKeys(baseIndexKey ? [baseIndexKey, ...baseChunkKeys] : []);
+            return {
+                items: nextItems,
+                dockPins: nextDockPins,
+                tags: nextTags,
+                itemsById: itemsMap,
+                activeSetId: nextSetId,
+                storageChangeVersion
+            };
         } catch (error) {
+            if (stagedKeys.length > 0) await this._cleanupChunkKeys(stagedKeys);
             if (_retryCount < CONFIG.MAX_COMMIT_RETRIES && this._isRetryableError(error)) {
                 console.warn(
                     `[Store] Commit failed, retrying (${_retryCount + 1}/${CONFIG.MAX_COMMIT_RETRIES}):`,
@@ -430,7 +465,7 @@ export const CHROME_PERSISTENCE = {
             [CHROME_STORAGE_KEYS.ACTIVE_SET_KEY]: setId,
             [indexKey]: []
         });
-        await this._cleanupObsoleteStorage(setId);
+        this._lastLoadedActiveSetId = setId;
         return {
             quicklinksItems: defaultItems,
             quicklinksDockPins: [],

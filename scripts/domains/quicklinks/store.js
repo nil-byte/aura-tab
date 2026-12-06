@@ -1,5 +1,6 @@
 import { t } from '../../platform/i18n.js';
 import { browserServices } from '../../platform/browser-services.js';
+import { withQuicklinksWrite } from '../../shared/storage-write-lock.js';
 import { normalizeIconAppearance } from './icon-appearance.js';
 import {
     ALLOWED_URL_PROTOCOLS,
@@ -42,6 +43,7 @@ export {
 };
 
 const syncStorage = browserServices.storage.sync;
+const utf8Encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
 
 class Store {
     constructor() {
@@ -65,6 +67,15 @@ class Store {
         this._reloadQueue = Promise.resolve();
         this._storageChangeHandler = null;
         this._lastLocalStorageRevision = null;
+        this._lastLoadedActiveSetId = null;
+        this._announcedActiveSetId = null;
+        this._pendingActiveSetId = null;
+        this._awaitingChunkSnapshot = false;
+        this._obsoleteChunkKeys = new Set();
+        this._storageChangeVersion = 0;
+        this._committedViewVersion = 0;
+        this._dockPinsChangeVersion = 0;
+        this._tagsChangeVersion = 0;
         this._dockCleanupScheduled = false;
         this._pendingDockCleanup = null;
         this._destroyed = false;
@@ -111,29 +122,10 @@ class Store {
     }
     async _withCrossTabLock(task) {
         this._assertNotDestroyed();
-        const locks = globalThis.navigator?.locks;
-        if (locks?.request) {
-            let taskFailed = false;
-            let taskError = null;
-            try {
-                return await locks.request('aura-tab:store', { mode: 'exclusive' }, async () => {
-                    try {
-                        return await task();
-                    } catch (error) {
-                        taskFailed = true;
-                        taskError = error;
-                        throw error;
-                    }
-                });
-            } catch (error) {
-                if (taskFailed) {
-                    throw taskError || error;
-                }
-                console.warn('[Store] Web Locks unavailable, falling back:', error);
-                return task();
-            }
-        }
-        return task();
+        return withQuicklinksWrite(async () => {
+            this._assertNotDestroyed();
+            return task();
+        });
     }
     _enqueueWrite(task) {
         this._assertNotDestroyed();
@@ -217,7 +209,7 @@ class Store {
         this._pageSizeHint = safe;
         this._rebuildPagesCache();
     }
-    async _loadItemsData(itemIds) {
+    async _loadItemsData(itemIds, prefetchedSyncData = null) {
         const normalizedIds = this._normalizeItems(itemIds);
         const idsToLoad = normalizedIds.filter(
             (entry) =>
@@ -238,7 +230,7 @@ class Store {
             this._rebuildPagesCache();
             return;
         }
-        const { itemsById } = await this._readItemsByIds(idsToLoad);
+        const { itemsById } = await this._readItemsByIds(idsToLoad, prefetchedSyncData);
         this._itemsCache.clear();
         for (const sysId of SYSTEM_ITEM_IDS) {
             this._itemsCache.set(sysId, this._getSystemItem(sysId));
@@ -253,7 +245,10 @@ class Store {
         // Second pass: load folder children not yet in cache
         const missingChildIds = this._collectMissingFolderChildIds();
         if (missingChildIds.length > 0) {
-            const { itemsById: childItemsById } = await this._readItemsByIds(missingChildIds);
+            const { itemsById: childItemsById } = await this._readItemsByIds(
+                missingChildIds,
+                prefetchedSyncData
+            );
             for (const childId of missingChildIds) {
                 const rawChild = childItemsById[childId];
                 const child = this._normalizeItemData(rawChild);
@@ -270,6 +265,48 @@ class Store {
         });
         this._items = this._normalizeItemsStructure(filteredItems);
         this._rebuildPagesCache();
+    }
+    _hydrateItemsFromMap(itemIds, itemsMap) {
+        const normalizedIds = this._normalizeItems(itemIds);
+        this._itemsCache.clear();
+        for (const sysId of SYSTEM_ITEM_IDS) {
+            this._itemsCache.set(sysId, this._getSystemItem(sysId));
+        }
+        for (const id of normalizedIds) {
+            if (id === CONFIG.PAGE_BREAK || this._isSystemItemId(id)) continue;
+            const item = this._normalizeItemData(itemsMap.get(id));
+            if (item) {
+                this._itemsCache.set(id, item);
+            }
+        }
+        for (const id of this._collectMissingFolderChildIds()) {
+            const item = this._normalizeItemData(itemsMap.get(id));
+            if (item) this._itemsCache.set(id, item);
+        }
+        this._pruneInvalidFolderChildren();
+        const filteredItems = normalizedIds.filter((entry) => {
+            if (entry === CONFIG.PAGE_BREAK) return true;
+            return typeof entry === 'string' && this._itemsCache.has(entry);
+        });
+        this._items = this._normalizeItemsStructure(filteredItems);
+        this._rebuildPagesCache();
+    }
+    _canReuseCachedItems(normalizedIds) {
+        for (const entry of normalizedIds) {
+            if (entry === CONFIG.PAGE_BREAK || typeof entry !== 'string') continue;
+            if (this._isSystemItemId(entry)) {
+                if (!this._itemsCache.has(entry)) return false;
+                continue;
+            }
+            const item = this._itemsCache.get(entry);
+            if (!item) return false;
+            if (item.type === 'folder' && Array.isArray(item.children)) {
+                for (const childId of item.children) {
+                    if (!this._itemsCache.has(childId)) return false;
+                }
+            }
+        }
+        return true;
     }
     _collectMissingFolderChildIds() {
         const missing = [];
@@ -294,9 +331,13 @@ class Store {
     }
     _estimateSize(data) {
         try {
-            return new Blob([JSON.stringify(data)]).size;
+            const json = JSON.stringify(data);
+            if (utf8Encoder) {
+                return utf8Encoder.encode(json).byteLength;
+            }
+            return new Blob([json]).size;
         } catch {
-            return JSON.stringify(data).length * 2;
+            return String(data || '').length * 2;
         }
     }
     _normalizeCommitItemsAndDock(next) {
@@ -411,11 +452,43 @@ class Store {
                 item.tags.some((t) => t.toLowerCase() === normalizedQuery)
         );
     }
-    async _applyCommittedStateToMemory({ items, dockPins, tags }) {
+    async _applyCommittedStateToMemory({
+        items,
+        dockPins,
+        tags,
+        itemsById = null,
+        activeSetId = undefined,
+        storageChangeVersion = this._storageChangeVersion
+    }) {
         this._assertNotDestroyed();
+        if (storageChangeVersion !== this._storageChangeVersion) {
+            // A sync event overtook this commit's captured baseline. Re-read, rather than
+            // replaying its returned map and restoring state that storage already replaced.
+            await this._reloadDataFromStorage();
+            return;
+        }
+        this._committedViewVersion += 1;
         this.dockPins = Array.isArray(dockPins) ? dockPins : [];
         if (Array.isArray(tags)) {
             this.tags = this._normalizeTagLibrary(tags);
+        }
+        if (itemsById instanceof Map) {
+            this._hydrateItemsFromMap(items, itemsById);
+            if (typeof activeSetId !== 'undefined') {
+                this._lastLoadedActiveSetId = activeSetId;
+            }
+            return;
+        }
+        if (
+            itemsById === null &&
+            (typeof activeSetId === 'undefined' || activeSetId === this._lastLoadedActiveSetId)
+        ) {
+            const normalizedIds = this._normalizeItems(items);
+            if (this._canReuseCachedItems(normalizedIds)) {
+                this._items = this._normalizeItemsStructure(normalizedIds);
+                this._rebuildPagesCache();
+                return;
+            }
         }
         await this._loadItemsData(items);
     }
@@ -438,27 +511,32 @@ class Store {
     async init() {
         this._assertNotDestroyed();
         await this.loadSettings();
-        await this.loadData();
+        // Subscribe before the first snapshot so late storage chunks cannot be missed.
+        const initialLoad = this.loadData();
+        this._reloadQueue = initialLoad;
+        this._initStorageListener();
+        if ((await initialLoad) === false) return;
         await this._ensureSystemItemsPersisted();
-        const { quicklinksTags } = await syncStorage.get({ quicklinksTags: [] });
-        this.tags = this._normalizeTagLibrary(quicklinksTags);
         const dockLimit = this._getDockLimit();
         if (
             (!Array.isArray(this.dockPins) || this.dockPins.length === 0) &&
             this.getAllItems().length > 0
         ) {
             this.dockPins = this.getAllItems()
+                .filter((item) => item.type !== 'folder')
                 .slice(0, dockLimit)
                 .map((item) => item._id);
-            await this._enqueueWrite(async () => {
-                const committed = await this._commit({
-                    apply: ({ items }) => ({ items, dockPins: this.dockPins })
-                });
-                this.dockPins = committed.dockPins;
-            });
+            const committed = await this._enqueueWrite(() =>
+                this._commit({
+                    apply: ({ items, dockPins }) => ({
+                        items,
+                        dockPins: dockPins.length > 0 ? dockPins : this.dockPins
+                    })
+                })
+            );
+            await this._applyCommittedStateToMemory(committed);
         }
         this._reconcileDockPins();
-        this._initStorageListener();
     }
     _initStorageListener() {
         if (this._storageChangeHandler || this._destroyed) return;
@@ -475,16 +553,24 @@ class Store {
         const itemsStructureChanged = Boolean(changes.quicklinksItems);
         const dockPinsChanged = Boolean(changes.quicklinksDockPins);
         const tagsChanged = Boolean(changes.quicklinksTags);
-        const itemDataChanged = changeKeys.some((key) => this._isItemDataChangeKey(key));
+        this._trackItemDataChange?.(changes);
+        const itemDataChanged = changeKeys.some((key) => this._isItemDataChangeKey(key, changes));
         if (!itemsStructureChanged && !dockPinsChanged && !itemDataChanged && !tagsChanged) return;
+        this._storageChangeVersion += 1;
         if (tagsChanged) {
+            this._tagsChangeVersion += 1;
             this.tags = this._normalizeTagLibrary(changes.quicklinksTags?.newValue);
             this._notify('tagsChanged', this.getTags());
             if (!itemsStructureChanged && !dockPinsChanged && !itemDataChanged) {
                 return;
             }
         }
-        if (!itemsStructureChanged && !itemDataChanged && dockPinsChanged) {
+        if (
+            !itemsStructureChanged &&
+            !itemDataChanged &&
+            dockPinsChanged &&
+            !this._awaitingChunkSnapshot
+        ) {
             this._handleDockPinsOnlyChange(changes);
             return;
         }
@@ -545,18 +631,18 @@ class Store {
         this._notify('dockChanged', { dockPins: this.dockPins, reason: 'limit' });
     }
     _handleDockPinsOnlyChange(changes) {
-        const nextPins = Array.isArray(changes.quicklinksDockPins.newValue)
-            ? changes.quicklinksDockPins.newValue.filter(Boolean)
-            : [];
-        this.dockPins = nextPins;
-        this._reconcileDockPins();
+        this._dockPinsChangeVersion += 1;
+        this.dockPins = this._dedupeIdsPreserveOrder(
+            this._normalizeDockPins(changes.quicklinksDockPins.newValue)
+        );
+        // A synced Pin can arrive before its entity. Omit it from the view until the
+        // entity arrives, but don't write a removal back to sync.
         this._notify('dockChanged', { dockPins: this.dockPins, reason: 'storage' });
     }
     _reloadDataFromStorage() {
         const reload = async () => {
             try {
-                await this.loadData();
-                this._reconcileDockPins();
+                if ((await this.loadData()) === false) return;
                 this._notify('reordered', {
                     pages: this.pages,
                     dockPins: this.dockPins,
@@ -589,32 +675,58 @@ class Store {
     }
     async loadData() {
         this._assertNotDestroyed();
+        const committedViewVersion = this._committedViewVersion;
+        const pinsVersion = this._dockPinsChangeVersion;
+        const tagsVersion = this._tagsChangeVersion;
         try {
             const syncData = await syncStorage.get(null);
+            if (this._destroyed || committedViewVersion !== this._committedViewVersion) {
+                return false;
+            }
             let persisted = {
                 quicklinksItems: syncData.quicklinksItems,
-                quicklinksDockPins: syncData.quicklinksDockPins
+                quicklinksDockPins: syncData.quicklinksDockPins,
+                quicklinksTags: syncData.quicklinksTags
             };
             const hasQuicklinksItemsKey = Object.prototype.hasOwnProperty.call(
                 syncData,
                 'quicklinksItems'
             );
+            const snapshot = this._readChunkSnapshot?.(syncData);
+            if (snapshot && !snapshot.complete) {
+                // Preserve the last complete layout, entities and pins until this set arrives.
+                this._pendingActiveSetId = snapshot.activeSetId;
+                this._awaitingChunkSnapshot = true;
+                return false;
+            }
             if (!hasQuicklinksItemsKey || !Array.isArray(persisted.quicklinksItems)) {
                 persisted = await this._enqueueWrite(async () => this._initializeLatestSchema());
             }
-            this.dockPins = Array.isArray(persisted.quicklinksDockPins)
-                ? persisted.quicklinksDockPins.filter(Boolean)
-                : [];
-            this.dockPins = this._dedupeIdsPreserveOrder(this._normalizeDockPins(this.dockPins));
+            if (this._destroyed) return false;
             const quicklinksItems = Array.isArray(persisted.quicklinksItems)
                 ? persisted.quicklinksItems
                 : [];
-            await this._loadItemsData(quicklinksItems);
+            const itemsMap = snapshot?.itemsById ?? this._readItemsMapFromSync?.(syncData);
+            if (itemsMap && hasQuicklinksItemsKey && Array.isArray(syncData.quicklinksItems)) {
+                this._hydrateItemsFromMap(quicklinksItems, itemsMap);
+                if (snapshot) this._lastLoadedActiveSetId = snapshot.activeSetId;
+            } else {
+                await this._loadItemsData(quicklinksItems, hasQuicklinksItemsKey ? syncData : null);
+            }
+            if (pinsVersion === this._dockPinsChangeVersion) {
+                this.dockPins = this._dedupeIdsPreserveOrder(
+                    this._normalizeDockPins(persisted.quicklinksDockPins)
+                );
+            }
+            this._pendingActiveSetId = null;
+            this._awaitingChunkSnapshot = false;
+            if (tagsVersion === this._tagsChangeVersion) {
+                this.tags = this._normalizeTagLibrary(persisted.quicklinksTags);
+            }
+            return true;
         } catch (error) {
             console.error('[Store] loadData failed:', error);
-            this._items = [];
-            this._itemsCache.clear();
-            this._rebuildPagesCache();
+            return false;
         }
     }
     getAllItems() {
@@ -658,9 +770,8 @@ class Store {
         if (!id) return null;
         if (id === SETTINGS_ITEM_ID) return this._getSettingsItem();
         if (id === PHOTOS_ITEM_ID) return this._getPhotosItem();
-        // First try top-level pages, then fallback to cache (folder children)
         return (
-            this.getAllItems().find((item) => item?._id === id) ?? this._itemsCache.get(id) ?? null
+            this._itemsCache.get(id) ?? this.getAllItems().find((item) => item?._id === id) ?? null
         );
     }
     _getSettingsItem() {
@@ -1122,30 +1233,32 @@ class Store {
     }
     async updateItem(id, updates) {
         this._assertNotDestroyed();
-        const item = this.getItem(id);
-        if (!item) return null;
-        const previousItem = { ...item };
+        if (!this.getItem(id) || this._isSystemItemId(id)) return null;
+        let previousItem;
         const committed = await this._enqueueWrite(async () => {
             return this._commit({
-                itemsToSet: {
-                    [id]: {
-                        ...item,
-                        ...updates,
-                        _id: id // Ensure ID is immutable
-                    }
-                },
-                apply: ({ items, dockPins, tags }) => {
+                includeItemsMap: true,
+                apply: ({ items, dockPins, tags, itemsById }) => {
+                    const current = itemsById.get(id);
+                    previousItem = this._normalizeItemData(current);
+                    if (!previousItem) return { items, dockPins, tags };
                     const mergedTags = new Set(tags);
                     if (updates.tags && Array.isArray(updates.tags)) {
                         for (const t of updates.tags) {
                             mergedTags.add(t);
                         }
                     }
-                    return { items, dockPins, tags: Array.from(mergedTags) };
+                    return {
+                        items,
+                        dockPins,
+                        tags: Array.from(mergedTags),
+                        itemsToSet: { [id]: { ...current, ...updates, _id: id } }
+                    };
                 }
             });
         });
         await this._applyCommittedStateToMemory(committed);
+        if (!previousItem || !this.getItem(id)) return null;
         const position = this.getItemPosition(id);
         this._notify('itemUpdated', {
             previousItem,
@@ -1410,6 +1523,7 @@ class Store {
         const committed = await this._enqueueWrite(async () => {
             return this._commit({
                 apply: ({ items: baseItems, dockPins }) => {
+                    const currentIds = new Set(baseItems);
                     const desired = this._normalizePagesIds(desiredPagesIds);
                     let lastNonEmptyPageIndex = -1;
                     for (let i = 0; i < desired.length; i++) {
@@ -1422,7 +1536,7 @@ class Store {
                     const desiredWithBreaks = [];
                     for (let i = 0; i <= lastNonEmptyPageIndex; i++) {
                         const page = Array.isArray(desired[i]) ? desired[i] : [];
-                        const pageIds = page.filter((id) => id && itemMap.has(id));
+                        const pageIds = page.filter((id) => currentIds.has(id));
                         if (pageIds.length === 0) continue;
                         for (const id of pageIds) {
                             if (seen.has(id)) continue;
@@ -1431,7 +1545,7 @@ class Store {
                         }
                         let hasLaterNonEmpty = false;
                         for (let j = i + 1; j <= lastNonEmptyPageIndex; j++) {
-                            if (Array.isArray(desired[j]) && desired[j].length > 0) {
+                            if (desired[j].some((id) => currentIds.has(id))) {
                                 hasLaterNonEmpty = true;
                                 break;
                             }

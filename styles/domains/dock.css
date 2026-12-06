@@ -29,7 +29,7 @@
 
     --dock-separator-space: calc(var(--ql-icon-size) * var(--ql-separator-gap));
 
-    --quicklinks-dock-filter: blur(var(--dock-glass-blur)) saturate(180%);
+    --quicklinks-dock-filter: blur(var(--dock-glass-blur)) saturate(190%);
 
     position: fixed;
     bottom: var(--space-10);
@@ -184,9 +184,9 @@
 /* Adapt to what is behind the glass (Dock#_applyBackdropTone): denser over bright wallpapers so
    icons keep their contrast, clearer over dark ones. */
 .quicklinks-container[data-backdrop-tone="light"] {
-    --dock-glass-bg: rgba(255, 255, 255, 0.18);
+    --dock-glass-bg: rgba(28, 30, 36, 0.22);
     --dock-glass-shadow: rgba(0, 0, 0, 0.28);
-    --dock-glass-border: rgba(255, 255, 255, 0.28);
+    --dock-glass-border: rgba(255, 255, 255, 0.30);
     --glass-tooltip-bg: var(--glass-tooltip-bg-light-backdrop);
     --glass-tooltip-filter: var(--glass-tooltip-filter-light-backdrop);
     --ql-tooltip-shadow-filter:
@@ -197,6 +197,10 @@
 .quicklinks-container[data-backdrop-tone="dark"] {
     --dock-glass-bg: rgba(255, 255, 255, 0.08);
     --dock-glass-specular: rgba(255, 255, 255, 0.70);
+}
+
+.quicklinks-container:not(.has-lens) {
+    --dock-glass-blur: 20px;
 }
 
 /* Chromium: the surface shows a refracted copy of the wallpaper (dock-lens.js) instead of a

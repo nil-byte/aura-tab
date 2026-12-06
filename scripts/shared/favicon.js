@@ -1,3 +1,4 @@
+import { getFaviconDocumentBase, MAX_FAVICON_MANIFESTS_PER_PAGE } from './favicon-resource.js';
 import { iconCache } from '../platform/icon-cache.js';
 import { browserServices } from '../platform/browser-services.js';
 
@@ -6,6 +7,8 @@ import { browserServices } from '../platform/browser-services.js';
 import { normalizeIconCacheUrl } from './text.js';
 
 export { buildIconCacheKey } from './text.js';
+
+const DIRECT_FAVICON_TIMEOUT_MS = 3000;
 
 function safeUrl(url) {
     return normalizeIconCacheUrl(url);
@@ -96,6 +99,13 @@ export function setImageSrcWithFallback(img, urls, onExhausted, options = {}) {
         onResolved
     } = options;
     if (!img) return;
+    releaseFaviconImage(img);
+    let pendingNotified = false;
+    const notifyPending = () => {
+        if (pendingNotified) return;
+        pendingNotified = true;
+        onPending?.();
+    };
     const effectiveCacheKey = String(cacheKey || '').trim();
     const effectiveCacheMode = !enableCache ? 'disabled' : cacheMode;
     if (effectiveCacheMode !== 'disabled' && effectiveCacheKey) {
@@ -107,7 +117,7 @@ export function setImageSrcWithFallback(img, urls, onExhausted, options = {}) {
             cacheKey: effectiveCacheKey,
             customIconUrl,
             pageUrl,
-            onPending,
+            onPending: notifyPending,
             onResolved,
             cacheMode: effectiveCacheMode
         });
@@ -119,11 +129,31 @@ export function setImageSrcWithFallback(img, urls, onExhausted, options = {}) {
         skipSmall,
         desiredPx,
         pageUrl,
-        onPending,
+        onPending: notifyPending,
         onResolved
     });
 }
 const _loadingTokens = new WeakMap();
+const _blobListeners = new WeakMap();
+const _fallbackTokens = new WeakMap();
+const _inFlightDiscoveries = new Map();
+const _blobToObjectUrl = new WeakMap();
+const _urlToBlob = new Map();
+
+async function _discoverIconOnce(cacheKey, pageUrl) {
+    const key = cacheKey || pageUrl;
+    if (_inFlightDiscoveries.has(key)) {
+        return _inFlightDiscoveries.get(key);
+    }
+    const task = (async () => {
+        const { discoverIconViaBackground } = await import('../platform/icon-fetch-bridge.js');
+        return discoverIconViaBackground(pageUrl);
+    })().finally(() => {
+        _inFlightDiscoveries.delete(key);
+    });
+    _inFlightDiscoveries.set(key, task);
+    return task;
+}
 async function _loadIconWithCache(
     img,
     urls,
@@ -150,18 +180,6 @@ async function _loadIconWithCache(
     try {
         await iconCache.init();
         if (!isTokenValid()) return;
-        if (!customIconUrl && iconCache.isInNegativeCache(cacheKey)) {
-            _loadIconWithFallback(img, urls, onExhausted, {
-                minPx,
-                skipSvg,
-                skipSmall,
-                desiredPx,
-                pageUrl,
-                onPending,
-                onResolved
-            });
-            return;
-        }
         const entry = await iconCache.get(cacheKey);
         if (!isTokenValid()) return;
         let cacheValid = false;
@@ -201,37 +219,54 @@ async function _loadIconWithCache(
                             : undefined
                 });
             };
-            img.addEventListener('error', handleCachedBlobError, { once: true });
-            const setSuccess = _setImageFromBlob(img, entry.blob);
-            if (!setSuccess) {
-                img.removeEventListener('error', handleCachedBlobError);
-                handleCachedBlobError();
+            if (!_displayBlob(img, entry.blob, onResolved, handleCachedBlobError)) {
+                void handleCachedBlobError();
                 return;
             }
-            onResolved?.();
             if (needsRefresh && canWriteCache) {
                 _refreshCacheFromCandidates(cacheKey, customIconUrl ? [customIconUrl] : urls);
             }
             return;
         }
         if (customIconUrl && canWriteCache) {
-            if (!isCacheableCustomIcon) {
-                _loadIconWithFallback(img, urls, onExhausted, {
-                    minPx,
-                    skipSvg,
-                    skipSmall,
-                    desiredPx,
-                    pageUrl,
-                    onPending,
-                    onResolved
-                });
-                return;
+            const showCandidates = () => {
+                if (isTokenValid()) {
+                    _loadIconWithFallback(img, urls, onExhausted, {
+                        minPx,
+                        skipSvg,
+                        skipSmall,
+                        desiredPx,
+                        pageUrl,
+                        onPending,
+                        onResolved
+                    });
+                }
+            };
+            if (isCacheableCustomIcon) {
+                const blob = await browserServices.favicon.fetchImage(normalizedCustomIconUrl);
+                if (!isTokenValid()) return;
+                if (
+                    blob &&
+                    _displayBlob(
+                        img,
+                        blob,
+                        () => {
+                            if (!isTokenValid()) return;
+                            void iconCache.set(cacheKey, blob, normalizedCustomIconUrl);
+                            onResolved?.();
+                        },
+                        showCandidates
+                    )
+                )
+                    return;
             }
-            const cachedBlob = await _fetchAndCacheIcon(cacheKey, normalizedCustomIconUrl);
-            if (!isTokenValid()) return;
-            if (cachedBlob && _setImageFromBlob(img, cachedBlob)) {
-                return;
-            }
+            showCandidates();
+            return;
+        }
+        if (!isTokenValid()) return;
+        // A failure in this tab must not hide a positive cache entry from another tab.
+        const previouslyFailed = iconCache.isInNegativeCache(cacheKey);
+        const useFallback = () => {
             if (!isTokenValid()) return;
             _loadIconWithFallback(img, urls, onExhausted, {
                 minPx,
@@ -240,55 +275,60 @@ async function _loadIconWithCache(
                 desiredPx,
                 pageUrl,
                 onPending,
-                onResolved
-            });
-            return;
-        }
-        if (!isTokenValid()) return;
-        if (browserServices.capabilities?.offscreenFavicon && !customIconUrl && pageUrl) {
-            onPending?.();
-            const { discoverIconViaBackground } = await import('../platform/icon-fetch-bridge.js');
-            const discovered = await discoverIconViaBackground(pageUrl);
-            if (!isTokenValid()) return;
-            if (discovered?.blob && _setImageFromBlob(img, discovered.blob)) {
-                if (canWriteCache) {
-                    await iconCache.set(
-                        cacheKey,
-                        discovered.blob,
-                        discovered.meta?.sourceUrl || '',
-                        {
-                            ...discovered.meta,
-                            mimeType: discovered.blob.type || discovered.meta?.mimeType || ''
-                        }
-                    );
-                    iconCache.removeFromNegativeCache(cacheKey);
-                }
-                onResolved?.();
-                return;
-            }
-        }
-        _loadIconWithFallback(img, urls, onExhausted, {
-            minPx,
-            skipSvg,
-            skipSmall,
-            desiredPx,
-            pageUrl,
-            onPending,
-            onResolved,
-            onSuccess: canWriteCache
-                ? (loadedUrl) => {
-                      if (loadedUrl) {
-                          iconCache.removeFromNegativeCache(cacheKey);
-                          _fetchAndCacheIcon(cacheKey, loadedUrl);
+                onResolved,
+                onSuccess: canWriteCache
+                    ? (loadedUrl) => {
+                          if (loadedUrl) {
+                              iconCache.removeFromNegativeCache(cacheKey);
+                              _fetchAndCacheIcon(cacheKey, loadedUrl);
+                          }
                       }
-                  }
-                : undefined,
-            onFailed: canWriteCache
-                ? () => {
-                      iconCache.addToNegativeCache(cacheKey);
-                  }
-                : undefined
-        });
+                    : undefined,
+                onFailed:
+                    canWriteCache && !previouslyFailed
+                        ? () => {
+                              iconCache.addToNegativeCache(cacheKey);
+                          }
+                        : undefined
+            });
+        };
+        if (
+            browserServices.capabilities?.offscreenFavicon &&
+            !customIconUrl &&
+            pageUrl &&
+            !previouslyFailed
+        ) {
+            onPending?.();
+            const discovered = await _discoverIconOnce(cacheKey, pageUrl);
+            if (!isTokenValid()) return;
+            if (
+                discovered?.blob &&
+                _displayBlob(
+                    img,
+                    discovered.blob,
+                    () => {
+                        if (!isTokenValid()) return;
+                        if (canWriteCache) {
+                            iconCache.removeFromNegativeCache(cacheKey);
+                            void iconCache.set(
+                                cacheKey,
+                                discovered.blob,
+                                discovered.meta?.sourceUrl || '',
+                                {
+                                    ...discovered.meta,
+                                    mimeType:
+                                        discovered.blob.type || discovered.meta?.mimeType || ''
+                                }
+                            );
+                        }
+                        onResolved?.();
+                    },
+                    useFallback
+                )
+            )
+                return;
+        }
+        useFallback();
     } catch (error) {
         if (!isTokenValid()) return;
         console.warn('[favicon] Cache error, falling back:', error);
@@ -329,9 +369,8 @@ const _objectUrlRegistry = {
     register(img, url) {
         this._initFinalizationRegistry();
         const oldUrl = this.imgToUrl.get(img);
-        if (oldUrl && oldUrl !== url) {
-            this.release(oldUrl);
-        }
+        if (oldUrl === url) return;
+        if (oldUrl) this.unregister(img);
         this.imgToUrl.set(img, url);
         const entry = this.urls.get(url);
         if (entry) {
@@ -355,6 +394,11 @@ const _objectUrlRegistry = {
         entry.refCount--;
         if (entry.refCount <= 0) {
             this.urls.delete(url);
+            const blob = _urlToBlob.get(url);
+            if (blob) {
+                _blobToObjectUrl.delete(blob);
+                _urlToBlob.delete(url);
+            }
             try {
                 URL.revokeObjectURL(url);
             } catch {}
@@ -363,6 +407,7 @@ const _objectUrlRegistry = {
     unregister(img) {
         const url = this.imgToUrl.get(img);
         if (url) {
+            this.imgToUrl.delete(img);
             this.release(url);
             if (this.finalizationRegistry) {
                 try {
@@ -387,6 +432,11 @@ const _objectUrlRegistry = {
         for (let i = 0; i < evictCount; i++) {
             const [url] = evictable[i];
             this.urls.delete(url);
+            const blob = _urlToBlob.get(url);
+            if (blob) {
+                _blobToObjectUrl.delete(blob);
+                _urlToBlob.delete(url);
+            }
             try {
                 URL.revokeObjectURL(url);
             } catch {}
@@ -394,11 +444,17 @@ const _objectUrlRegistry = {
     },
     releaseAll() {
         for (const url of this.urls.keys()) {
+            const blob = _urlToBlob.get(url);
+            if (blob) {
+                _blobToObjectUrl.delete(blob);
+                _urlToBlob.delete(url);
+            }
             try {
                 URL.revokeObjectURL(url);
             } catch {}
         }
         this.urls.clear();
+        this.imgToUrl = new WeakMap();
     }
 };
 if (typeof window !== 'undefined') {
@@ -408,6 +464,37 @@ if (typeof window !== 'undefined') {
         }
     });
 }
+export function releaseFaviconImage(img) {
+    _loadingTokens.delete(img);
+    _fallbackTokens.get(img)?.();
+    _blobListeners.get(img)?.();
+    _objectUrlRegistry.unregister(img);
+}
+
+function _displayBlob(img, blob, onLoad, onError) {
+    const clear = () => {
+        img.removeEventListener('load', loaded);
+        img.removeEventListener('error', failed);
+        _blobListeners.delete(img);
+    };
+    const loaded = () => {
+        clear();
+        onLoad?.();
+    };
+    const failed = () => {
+        clear();
+        _objectUrlRegistry.unregister(img);
+        onError?.();
+    };
+    _blobListeners.get(img)?.();
+    _blobListeners.set(img, clear);
+    img.addEventListener('load', loaded);
+    img.addEventListener('error', failed);
+    if (_setImageFromBlob(img, blob)) return true;
+    clear();
+    return false;
+}
+
 function _setImageFromBlob(img, blobData) {
     let blob = blobData;
     if (!(blobData instanceof Blob)) {
@@ -431,12 +518,16 @@ function _setImageFromBlob(img, blobData) {
         console.warn('[favicon] Empty or invalid blob');
         return false;
     }
-    let objectUrl;
-    try {
-        objectUrl = URL.createObjectURL(blob);
-    } catch (error) {
-        console.warn('[favicon] Failed to create object URL:', error);
-        return false;
+    let objectUrl = _blobToObjectUrl.get(blob);
+    if (!objectUrl) {
+        try {
+            objectUrl = URL.createObjectURL(blob);
+        } catch (error) {
+            console.warn('[favicon] Failed to create object URL:', error);
+            return false;
+        }
+        _blobToObjectUrl.set(blob, objectUrl);
+        _urlToBlob.set(objectUrl, blob);
     }
     _objectUrlRegistry.register(img, objectUrl);
     img.src = objectUrl;
@@ -503,12 +594,22 @@ function toHttpUrl(value, baseUrl) {
     }
 }
 
-function getSizeHint(value) {
-    if (typeof value !== 'string') return 0;
-    return value.split(/\s+/).reduce((largest, token) => {
-        const match = /^(\d+)x(\d+)$/i.exec(token);
-        return match ? Math.max(largest, Number(match[1]), Number(match[2])) : largest;
-    }, 0);
+function getSizeHint(value, href = '', type = '') {
+    if (typeof value === 'string' && /\bany\b/i.test(value)) {
+        return 512;
+    }
+    const parsed =
+        typeof value === 'string'
+            ? value.split(/\s+/).reduce((largest, token) => {
+                  const match = /^(\d+)x(\d+)$/i.exec(token);
+                  return match ? Math.max(largest, Number(match[1]), Number(match[2])) : largest;
+              }, 0)
+            : 0;
+    if (parsed > 0) return parsed;
+    if (/svg/i.test(String(type)) || /\.svg(?:\?|$)/i.test(String(href))) {
+        return 512;
+    }
+    return 0;
 }
 
 export async function discoverFaviconUrlCandidates(pageUrl) {
@@ -517,8 +618,8 @@ export async function discoverFaviconUrlCandidates(pageUrl) {
 
     try {
         const page = await browserServices.favicon.fetchPage(normalized);
-        const pageBaseUrl = page?.finalUrl || normalized;
         const doc = new DOMParser().parseFromString(page?.text || '', 'text/html');
+        const pageBaseUrl = getFaviconDocumentBase(doc, page?.finalUrl || normalized);
         const discovered = [];
         const manifests = [];
 
@@ -527,7 +628,8 @@ export async function discoverFaviconUrlCandidates(pageUrl) {
                 .toLowerCase()
                 .split(/\s+/)
                 .filter(Boolean);
-            const url = toHttpUrl(link.getAttribute('href'), pageBaseUrl);
+            const rawHref = link.getAttribute('href');
+            const url = toHttpUrl(rawHref, pageBaseUrl);
             if (!url) continue;
             if (rels.includes('manifest')) {
                 manifests.push(url);
@@ -535,37 +637,50 @@ export async function discoverFaviconUrlCandidates(pageUrl) {
             }
             const sourceKind = rels.includes('icon')
                 ? 'html-icon'
-                : rels.includes('apple-touch-icon')
+                : rels.includes('apple-touch-icon') || rels.includes('apple-touch-icon-precomposed')
                   ? 'apple-touch'
                   : '';
             if (!sourceKind) continue;
             discovered.push({
                 url,
                 sourceKind,
-                sizeHint: getSizeHint(link.getAttribute('sizes') || '')
+                sizeHint: getSizeHint(
+                    link.getAttribute('sizes') || '',
+                    rawHref || url,
+                    link.getAttribute('type') || ''
+                )
             });
         }
 
-        for (const manifestUrl of [...new Set(manifests)]) {
-            try {
-                const response = await browserServices.favicon.fetchManifest(manifestUrl);
-                const manifest = JSON.parse(response?.text || '');
-                const manifestBaseUrl = response?.finalUrl || manifestUrl;
-                if (!Array.isArray(manifest?.icons)) continue;
-                for (const icon of manifest.icons) {
-                    const purpose =
-                        typeof icon?.purpose === 'string' ? icon.purpose.toLowerCase() : '';
-                    if (purpose.split(/\s+/).includes('monochrome')) continue;
-                    const url = toHttpUrl(icon?.src, manifestBaseUrl);
-                    if (!url) continue;
-                    discovered.push({
-                        url,
-                        sourceKind: 'manifest',
-                        sizeHint: getSizeHint(icon?.sizes || '')
-                    });
-                }
-            } catch {}
-        }
+        const manifestResults = await Promise.all(
+            [...new Set(manifests)]
+                .slice(0, MAX_FAVICON_MANIFESTS_PER_PAGE)
+                .map(async (manifestUrl) => {
+                    try {
+                        const response = await browserServices.favicon.fetchManifest(manifestUrl);
+                        const manifest = JSON.parse(response?.text || '');
+                        const manifestBaseUrl = response?.finalUrl || manifestUrl;
+                        if (!Array.isArray(manifest?.icons)) return [];
+                        const entries = [];
+                        for (const icon of manifest.icons) {
+                            const purpose =
+                                typeof icon?.purpose === 'string' ? icon.purpose.toLowerCase() : '';
+                            if (purpose.split(/\s+/).includes('monochrome')) continue;
+                            const url = toHttpUrl(icon?.src, manifestBaseUrl);
+                            if (!url) continue;
+                            entries.push({
+                                url,
+                                sourceKind: 'manifest',
+                                sizeHint: getSizeHint(icon?.sizes || '', url, icon?.type || '')
+                            });
+                        }
+                        return entries;
+                    } catch {
+                        return [];
+                    }
+                })
+        );
+        discovered.push(...manifestResults.flat());
 
         return [
             ...new Map(
@@ -601,6 +716,16 @@ function _loadIconWithFallback(
     } = {}
 ) {
     if (!img) return;
+    let attemptTimer;
+    const current = () => _fallbackTokens.get(img) === cleanup;
+    const cleanup = () => {
+        if (!current()) return;
+        clearTimeout(attemptTimer);
+        _fallbackTokens.delete(img);
+        img.onerror = null;
+        img.onload = null;
+    };
+    _fallbackTokens.set(img, cleanup);
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     let effectiveMinPx = Number(minPx) || 0;
     if (Number(desiredPx)) {
@@ -632,22 +757,31 @@ function _loadIconWithFallback(
     let list = filterList(rawList);
     let index = 0;
     let discoveryStarted = false;
+    const attempted = new Set();
     img.style.visibility = 'hidden';
-    const cleanup = () => {
-        img.onerror = null;
-        img.onload = null;
-    };
     let anySuccess = false;
     const loadNext = () => {
+        if (!current()) return;
+        clearTimeout(attemptTimer);
         while (index < list.length) {
             const next = list[index++];
+            if (attempted.has(next)) continue;
+            attempted.add(next);
             if (img.src === next) continue;
+            onPending?.();
+            if (!current()) return;
             img.style.visibility = 'hidden';
+            attemptTimer = setTimeout(() => {
+                if (!current()) return;
+                img.removeAttribute('src');
+                loadNext();
+            }, DIRECT_FAVICON_TIMEOUT_MS);
             img.src = next;
             return;
         }
-        if (index >= list.length && list.length !== rawList.length) {
-            list = [...new Set(rawList)];
+        const remainingRaw = rawList.filter((u) => !attempted.has(u));
+        if (remainingRaw.length > 0) {
+            list = remainingRaw;
             index = 0;
             loadNext();
             return;
@@ -656,10 +790,16 @@ function _loadIconWithFallback(
             discoveryStarted = true;
             onPending?.();
             void discoverFaviconUrlCandidates(pageUrl).then((discovered) => {
+                if (!current()) return;
                 const merged = [...new Set([...discovered, ...rawList])];
-                if (merged.length > rawList.length) {
+                const nextFiltered = filterList(merged).filter((u) => !attempted.has(u));
+                const nextUnattempted =
+                    nextFiltered.length > 0
+                        ? nextFiltered
+                        : merged.filter((u) => !attempted.has(u));
+                if (nextUnattempted.length > 0) {
                     rawList = merged;
-                    list = filterList(rawList);
+                    list = nextUnattempted;
                     index = 0;
                     loadNext();
                     return;
@@ -681,6 +821,7 @@ function _loadIconWithFallback(
         onExhausted?.();
     };
     img.onload = () => {
+        if (!current()) return;
         const w = img.naturalWidth || 0;
         const h = img.naturalHeight || 0;
         const max = Math.max(w, h);

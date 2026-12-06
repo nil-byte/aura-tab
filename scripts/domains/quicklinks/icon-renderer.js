@@ -11,9 +11,14 @@ import {
     setImageSrcWithFallback
 } from '../../shared/favicon.js';
 import { getInitial } from '../../shared/text.js';
-import { createTextIconContent, normalizeIconAppearance } from './icon-appearance.js';
+import {
+    createTextIconContent,
+    getAutomaticIconText,
+    normalizeIconAppearance
+} from './icon-appearance.js';
 
 const DEFAULT_ICON_SIZE = 64;
+const imageIconStates = new WeakMap();
 
 export function getTitleFromUrl(url) {
     try {
@@ -41,11 +46,13 @@ function createImageIconContent(item, classPrefix, iconContainer) {
         ...getFaviconUrlCandidates(itemUrl, { size: DEFAULT_ICON_SIZE })
     ].filter(Boolean);
 
+    const state = { item };
+    imageIconStates.set(iconContainer, state);
     let fallbackNode = null;
     const showFallback = () => {
-        if (fallbackNode) return;
+        if (fallbackNode || imageIconStates.get(iconContainer) !== state) return;
         img.style.display = 'none';
-        fallbackNode = createTextIconContent(item, classPrefix);
+        fallbackNode = createTextIconContent(state.item, classPrefix);
         iconContainer.appendChild(fallbackNode);
     };
     setImageSrcWithFallback(img, urls, showFallback, {
@@ -146,6 +153,7 @@ export function updateItemIcon(el, item, classPrefix) {
     const iconDiv = el.querySelector(`.${classPrefix}-icon`);
     if (!iconDiv) return;
 
+    imageIconStates.delete(iconDiv);
     iconDiv.innerHTML = '';
 
     const textAppearance = !item.icon ? normalizeIconAppearance(item.iconAppearance) : null;
@@ -165,6 +173,13 @@ export function updateItemIcon(el, item, classPrefix) {
  * @param {string} classPrefix - CSS class prefix ('quicklink' | 'launchpad')
  */
 export function updateItemTitle(el, item, classPrefix) {
+    const iconDiv = el.querySelector(`.${classPrefix}-icon`);
+    const imageState = imageIconStates.get(iconDiv);
+    if (imageState) {
+        imageState.item = item;
+        const fallback = iconDiv.querySelector('.icon-auto-fallback');
+        if (fallback) fallback.textContent = getAutomaticIconText(item);
+    }
     const titleEl = el.querySelector(`.${classPrefix}-title`);
     if (!titleEl) return;
     const nextTitle = item.title || getTitleFromUrl(item.url || '');

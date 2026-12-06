@@ -346,21 +346,31 @@ function ensureBubbleLayers(titleEl) {
 
 /**
  * Measures a Dock tooltip element and updates its seamless Liquid Glass SVG backdrop & rim layers.
+ * @param {HTMLElement} titleEl
+ * @param {{ direction?: 'up' | 'down', tailWidth?: number, tailHeight?: number, width?: number, height?: number }} [options]
  * @returns {boolean} True when geometry was measured and applied; false if layout box is not ready.
  */
-export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, tailHeight } = {}) {
+export function syncDockTooltipBubble(
+    titleEl,
+    { direction = 'down', tailWidth, tailHeight, width: preWidth, height: preHeight } = {}
+) {
     if (!(titleEl instanceof HTMLElement)) return false;
 
-    if (Math.round(titleEl.offsetWidth) <= 0 || Math.round(titleEl.offsetHeight) <= 0) {
+    const width = Number.isFinite(preWidth)
+        ? Math.round(preWidth)
+        : Math.round(titleEl.offsetWidth);
+    const height = Number.isFinite(preHeight)
+        ? Math.round(preHeight)
+        : Math.round(titleEl.offsetHeight);
+    if (width <= 0 || height <= 0) {
         return false;
     }
 
-    const layers = ensureBubbleLayers(titleEl);
-    const width = Math.round(titleEl.offsetWidth);
-    const height = Math.round(titleEl.offsetHeight);
-    if (width <= 0 || height <= 0) return false;
-
-    const style = typeof getComputedStyle === 'function' ? getComputedStyle(titleEl) : null;
+    const needsStyleLookup = !Number.isFinite(tailWidth) || !Number.isFinite(tailHeight);
+    const style =
+        needsStyleLookup && typeof getComputedStyle === 'function'
+            ? getComputedStyle(titleEl)
+            : null;
     const tw = Number.isFinite(tailWidth)
         ? tailWidth
         : readCssPx(style, '--ql-tooltip-caret-w', DEFAULT_TAIL_WIDTH);
@@ -373,6 +383,8 @@ export function syncDockTooltipBubble(titleEl, { direction = 'down', tailWidth, 
     if (titleEl.dataset.bubbleKey === key && titleEl.dataset.bubbleReady === 'true') {
         return true;
     }
+
+    const layers = ensureBubbleLayers(titleEl);
 
     const totalH = height + th;
     const viewBox = `0 0 ${width} ${totalH}`;
