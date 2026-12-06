@@ -1,7 +1,6 @@
 import { browserServices } from '../../platform/browser-services.js';
 import { t, tOr } from '../../platform/i18n.js';
 import { confirmDialog } from '../../shared/confirm-dialog.js';
-import { escapeHtml } from '../../shared/text.js';
 
 const BOOKMARKS_ROW_HTML = `
                         <div class="data-settings-inline-row data-settings-section--bookmarks">
@@ -375,6 +374,7 @@ async function _handleImportData(e) {
 }
 
 const WEBDAV_CONFIG_KEY = 'webdavConfig';
+const webdavListOwners = new WeakMap();
 
 function hasLegacyWebDAVConfig(config) {
     if (!config || typeof config !== 'object') return false;
@@ -427,8 +427,23 @@ function _bindWebDAVEvents(container) {
         '#webdavServerUrl, #webdavRemoteDir, #webdavUsername, #webdavPassword'
     );
     for (const input of inputs) {
-        input.addEventListener('change', () => _saveWebDAVConfig(container));
+        const invalidate = () => {
+            const list = _invalidateWebDAVList(container);
+            if (list) list.textContent = t('webdavConfigRequired');
+        };
+        input.addEventListener('input', invalidate);
+        input.addEventListener('change', () => {
+            invalidate();
+            void _saveWebDAVConfig(container);
+        });
     }
+}
+
+function _invalidateWebDAVList(container) {
+    const list = container.querySelector('#webdavVersionsList');
+    webdavListOwners.get(list)?.abort();
+    webdavListOwners.delete(list);
+    return list;
 }
 
 async function _loadWebDAVConfig(container) {
@@ -497,7 +512,7 @@ function _validateWebDAVConfig(config) {
 
     try {
         const url = new URL(config.baseUrl);
-        if (!['http:', 'https:'].includes(url.protocol)) {
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
             return { valid: false, error: 'webdavInvalidUrl' };
         }
     } catch {
@@ -587,6 +602,14 @@ async function _handleWebDAVBackup(container) {
 
     try {
         await _withBackupProtection(async () => {
+            const { WebDAVClient, generateBackupFilename } =
+                await import('../../shared/webdav-client.js');
+            const client = new WebDAVClient(config);
+            if (!(await client.ensureDir())) {
+                toast(t('webdavDirCreateFailed'), { type: 'error' });
+                return;
+            }
+
             const { getBackupManager } = await import('../../platform/backup-manager.js');
             const backupManager = getBackupManager();
 
@@ -598,15 +621,9 @@ async function _handleWebDAVBackup(container) {
                 }
             });
 
-            const { WebDAVClient, generateBackupFilename } =
-                await import('../../shared/webdav-client.js');
-            const client = new WebDAVClient(config);
-            await client.ensureDir();
-
-            const filename = generateBackupFilename();
             let uploadOk;
             try {
-                uploadOk = await client.putFile(filename, zipBlob);
+                uploadOk = await client.putFile(generateBackupFilename(), zipBlob);
             } finally {
                 await cleanup?.();
             }
@@ -638,7 +655,7 @@ async function _handleWebDAVBackup(container) {
 
 async function _handleWebDAVRefreshList(container) {
     const config = _getWebDAVConfigFromForm(container);
-    const listContainer = container.querySelector('#webdavVersionsList');
+    const listContainer = _invalidateWebDAVList(container);
 
     if (!listContainer) return;
 
@@ -650,8 +667,21 @@ async function _handleWebDAVRefreshList(container) {
         return;
     }
 
-    await _saveWebDAVConfig(container);
-
+    const controller = new AbortController();
+    webdavListOwners.set(listContainer, controller);
+    window.addEventListener('mac-settings:close', () => controller.abort(), {
+        once: true,
+        signal: controller.signal
+    });
+    const wasConnected = container.isConnected;
+    const isCurrent = () =>
+        !controller.signal.aborted &&
+        webdavListOwners.get(listContainer) === controller &&
+        (!wasConnected || container.isConnected) &&
+        container.querySelector('#webdavVersionsList') === listContainer &&
+        Object.entries(_getWebDAVConfigFromForm(container)).every(
+            ([key, value]) => config[key] === value
+        );
     listContainer.innerHTML = `
         <div class="webdav-loading">
             <div class="webdav-loading-spinner"></div>
@@ -659,10 +689,14 @@ async function _handleWebDAVRefreshList(container) {
     `;
 
     try {
-        const { WebDAVClient } = await import('../../shared/webdav-client.js');
+        await _saveWebDAVConfig(container);
+        const { WebDAVClient, formatFileSize, formatDateTime } =
+            await import('../../shared/webdav-client.js');
+        if (!isCurrent()) return;
         const client = new WebDAVClient(config);
 
-        const files = await client.listFiles();
+        const files = await client.listFiles({ signal: controller.signal });
+        if (!isCurrent()) return;
 
         if (files.length === 0) {
             listContainer.innerHTML = `
@@ -671,8 +705,14 @@ async function _handleWebDAVRefreshList(container) {
             return;
         }
 
-        _renderVersionsList(container, files);
+        _renderVersionsList(listContainer, files, {
+            formatFileSize,
+            formatDateTime,
+            restore: (filename) => _handleWebDAVRestore(container, client, filename, isCurrent),
+            remove: (filename) => _handleWebDAVDelete(container, client, filename, isCurrent)
+        });
     } catch (error) {
+        if (!isCurrent()) return;
         console.error('[DataSettings] WebDAV list files error:', error);
         listContainer.innerHTML = `
             <div class="webdav-empty">${t('webdavListFailed')}</div>
@@ -687,67 +727,50 @@ function _showVersionsSection(container) {
     }
 }
 
-function _renderVersionsList(container, files) {
-    const listContainer = container.querySelector('#webdavVersionsList');
-
-    if (!listContainer) return;
-
-    import('../../shared/webdav-client.js').then(({ formatFileSize, formatDateTime }) => {
-        listContainer.innerHTML = files
-            .map(
-                (file) => `
-            <div class="webdav-version-item" data-filename="${escapeHtml(file.filename)}">
-                <div class="webdav-version-info">
-                    <span class="webdav-version-name">${escapeHtml(file.filename)}</span>
-                    <span class="webdav-version-meta">
-                        ${formatDateTime(file.lastModified)} · ${formatFileSize(file.contentLength)}
-                    </span>
-                </div>
-                <div class="webdav-version-actions">
-                    <button class="mac-button mac-button--small webdav-restore-btn" data-filename="${escapeHtml(file.filename)}">
-                        ${t('webdavRestore')}
-                    </button>
-                    <button class="mac-button mac-button--small webdav-delete-btn" data-filename="${escapeHtml(file.filename)}">
-                        ${t('webdavDelete')}
-                    </button>
-                </div>
+function _renderVersionsList(listContainer, files, handlers) {
+    const template = document.createElement('template');
+    template.innerHTML = `
+        <div class="webdav-version-item">
+            <div class="webdav-version-info">
+                <span class="webdav-version-name"></span>
+                <span class="webdav-version-meta"></span>
             </div>
-        `
-            )
-            .join('');
+            <div class="webdav-version-actions">
+                <button type="button" class="mac-button mac-button--small webdav-restore-btn"></button>
+                <button type="button" class="mac-button mac-button--small webdav-delete-btn"></button>
+            </div>
+        </div>
+    `;
+    const rows = document.createDocumentFragment();
+    for (const file of files) {
+        const row = /** @type {HTMLElement} */ (template.content.firstElementChild.cloneNode(true));
+        row.dataset.filename = file.filename;
+        row.querySelector('.webdav-version-name').textContent = file.filename;
+        row.querySelector('.webdav-version-meta').textContent =
+            `${handlers.formatDateTime(file.lastModified)} · ${handlers.formatFileSize(file.contentLength)}`;
 
-        listContainer.querySelectorAll('.webdav-restore-btn').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
-                const filename = e.target.dataset.filename;
-                _handleWebDAVRestore(container, filename);
-            });
-        });
+        const restore = /** @type {HTMLButtonElement} */ (row.querySelector('.webdav-restore-btn'));
+        restore.dataset.filename = file.filename;
+        restore.textContent = t('webdavRestore');
+        restore.addEventListener('click', () => handlers.restore(file.filename));
 
-        listContainer.querySelectorAll('.webdav-delete-btn').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
-                const filename = e.target.dataset.filename;
-                _handleWebDAVDelete(container, filename);
-            });
-        });
-    });
+        const remove = /** @type {HTMLButtonElement} */ (row.querySelector('.webdav-delete-btn'));
+        remove.dataset.filename = file.filename;
+        remove.textContent = t('webdavDelete');
+        remove.addEventListener('click', () => handlers.remove(file.filename));
+        rows.appendChild(row);
+    }
+    listContainer.replaceChildren(rows);
 }
 
-async function _handleWebDAVRestore(container, filename) {
+async function _handleWebDAVRestore(container, client, filename, isCurrent) {
     const { toast } = await import('../../shared/toast.js');
+    if (!isCurrent()) return;
 
     const confirmed = await confirmDialog(t('webdavRestoreConfirm'), {
         confirmLabel: t('webdavRestore')
     });
-    if (!confirmed) return;
-
-    const config = _getWebDAVConfigFromForm(container);
-    const validation = _validateWebDAVConfig(config);
-    if (!validation.valid) {
-        toast(t(validation.error), { type: 'error' });
-        return;
-    }
-
-    await _saveWebDAVConfig(container);
+    if (!confirmed || !isCurrent()) return;
 
     _setVersionButtonsDisabled(container, true);
 
@@ -758,9 +781,6 @@ async function _handleWebDAVRestore(container, filename) {
         });
 
         await _withBackupProtection(async () => {
-            const { WebDAVClient } = await import('../../shared/webdav-client.js');
-            const client = new WebDAVClient(config);
-
             const zipBlob = await client.getFile(filename);
             if (!zipBlob) {
                 toast(t('webdavRestoreFailed'), { type: 'error' });
@@ -792,33 +812,22 @@ async function _handleWebDAVRestore(container, filename) {
     }
 }
 
-async function _handleWebDAVDelete(container, filename) {
+async function _handleWebDAVDelete(container, client, filename, isCurrent) {
     const { toast } = await import('../../shared/toast.js');
+    if (!isCurrent()) return;
 
     const confirmed = await confirmDialog(t('webdavDeleteConfirm'), {
         confirmLabel: t('webdavDelete'),
         confirmVariant: 'danger'
     });
-    if (!confirmed) return;
-
-    const config = _getWebDAVConfigFromForm(container);
-    const validation = _validateWebDAVConfig(config);
-    if (!validation.valid) {
-        toast(t(validation.error), { type: 'error' });
-        return;
-    }
-
-    await _saveWebDAVConfig(container);
+    if (!confirmed || !isCurrent()) return;
 
     try {
-        const { WebDAVClient } = await import('../../shared/webdav-client.js');
-        const client = new WebDAVClient(config);
-
         const ok = await client.deleteFile(filename);
 
         if (ok) {
             toast(t('webdavDeleteSuccess'), { type: 'success' });
-            await _handleWebDAVRefreshList(container);
+            if (isCurrent()) await _handleWebDAVRefreshList(container);
         } else {
             toast(t('webdavDeleteFailed'), { type: 'error' });
         }

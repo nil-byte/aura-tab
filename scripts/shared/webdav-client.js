@@ -1,41 +1,114 @@
-import { fetchWithRetry, fetchWithTimeout } from './net.js';
+import {
+    discardResponseBody,
+    fetchAndReadWithTimeout,
+    fetchWithRetry,
+    fetchWithTimeout
+} from './net.js';
+
+const MAX_LIST_BYTES = 8 * 1024 * 1024;
+// Same limit as the local ZIP restore path.
+const MAX_ZIP_BYTES = 2 * 1024 * 1024 * 1024;
+
+async function readBoundedBody(response, limit) {
+    if (Number(response.headers.get('content-length')) > limit) {
+        discardResponseBody(response);
+        return null;
+    }
+    if (!response.body) {
+        const blob = await response.blob();
+        return blob.size <= limit ? blob : null;
+    }
+
+    let bytes = 0;
+    const tooLarge = new Error('WebDAV response body too large');
+    const limitedBody = response.body.pipeThrough(
+        new TransformStream({
+            transform(chunk, controller) {
+                bytes += chunk.byteLength;
+                if (bytes > limit) throw tooLarge;
+                controller.enqueue(chunk);
+            }
+        })
+    );
+    try {
+        // Let the browser collect the bounded stream into a Blob instead of retaining a JS
+        // array of all chunks and then copying it for large backups.
+        return await new Response(limitedBody, {
+            headers: { 'content-type': response.headers.get('content-type') || '' }
+        }).blob();
+    } catch (error) {
+        if (error === tooLarge) return null;
+        throw error;
+    }
+}
+
+function appendPath(baseUrl, path) {
+    const url = new URL(baseUrl);
+    url.pathname = url.pathname.replace(/\/+$/, '') + '/' + path.replace(/^\/+/, '');
+    url.hash = '';
+    return url.href;
+}
+
+function canonicalCollectionUrl(requestUrl, response) {
+    const url = new URL(response.url || requestUrl);
+    if (url.origin !== new URL(requestUrl).origin || url.username || url.password) {
+        throw new Error('Unexpected WebDAV origin');
+    }
+    if (!url.pathname.endsWith('/')) url.pathname += '/';
+    return url.href;
+}
+
+function davChildren(parent, name) {
+    return Array.from(parent.children).filter(
+        (element) =>
+            element.localName === name && (element.namespaceURI === 'DAV:' || !element.namespaceURI)
+    );
+}
+
+function parseMultiStatus(text) {
+    const root = new DOMParser().parseFromString(text, 'application/xml').documentElement;
+    if (root?.localName !== 'multistatus' || (root.namespaceURI && root.namespaceURI !== 'DAV:')) {
+        throw new Error('Invalid WebDAV listing');
+    }
+    return root;
+}
+
+function successfulDavStatus(parent) {
+    const status = davChildren(parent, 'status')[0]?.textContent;
+    return !status || /^HTTP\/\S+\s+2\d\d(?:\s|$)/.test(status.trim());
+}
 
 export class WebDAVClient {
     constructor({ baseUrl, username, password, remoteDir = 'AuraTabBackups' }) {
-        this.baseUrl = baseUrl.replace(/\/+$/, ''); // remove trailing slashes
+        const url = new URL(baseUrl);
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+            throw new Error('Invalid WebDAV URL');
+        }
+        this.baseUrl = url.href;
         this.username = username;
         this.password = password;
         this.remoteDir = this._sanitizeRemoteDir(remoteDir);
+        this.collectionUrl = appendPath(this.baseUrl, this.remoteDir + '/');
     }
 
     async testConnection() {
         try {
-            const url = this._buildUrl('/');
-            const response = await fetchWithTimeout(
-                url,
-                {
-                    method: 'PROPFIND',
-                    headers: {
-                        ...this._buildHeaders(),
-                        Depth: '0'
-                    }
-                },
-                10000
-            );
+            const url = appendPath(this.baseUrl, '/');
+            const { collection, status } = await this._probeCollection(url);
 
-            if (response.status === 207 || response.status === 200) {
+            if (collection) {
                 return { success: true };
             }
 
-            if (response.status === 401) {
+            if (status === 401) {
                 return { success: false, message: 'auth_failed' };
             }
 
-            if (response.status === 404) {
+            if (status === 404) {
                 return { success: false, message: 'not_found' };
             }
 
-            return { success: false, message: `http_${response.status}` };
+            return { success: false, message: `http_${status}` };
         } catch (error) {
             console.error('[WebDAVClient] testConnection error:', error);
             return {
@@ -46,33 +119,37 @@ export class WebDAVClient {
     }
 
     async ensureDir() {
-        const parts = this.remoteDir.split('/').filter(Boolean);
-        let currentPath = '';
-
-        for (const part of parts) {
-            currentPath += '/' + part;
-            const exists = await this._checkDirExists(currentPath);
-            if (!exists) {
-                const created = await this._createDir(currentPath);
-                if (!created) {
-                    console.error(`[WebDAVClient] Failed to create directory: ${currentPath}`);
-                    return false;
-                }
+        const parts = this.remoteDir.split('/');
+        if (parts.length > 1) {
+            const existing = await this._checkDirExists(this.collectionUrl);
+            if (existing) {
+                this.collectionUrl = existing;
+                return true;
             }
         }
 
+        let parent = appendPath(this.baseUrl, '/');
+        for (const part of parts) {
+            const url = appendPath(parent, part + '/');
+            const collection = await this._checkDirExists(url);
+            parent = collection || (await this._createDir(url));
+            if (!parent) return false;
+        }
+        this.collectionUrl = parent;
         return true;
     }
 
     async putFile(filename, blob) {
         try {
-            const url = this._buildUrl(`/${this.remoteDir}/${encodeURIComponent(filename)}`);
+            const url = this._fileUrl(filename);
             const response = await fetchWithRetry(
                 url,
                 {
                     method: 'PUT',
+                    redirect: 'error',
                     headers: {
                         ...this._buildHeaders(),
+                        'If-None-Match': '*',
                         'Content-Type': blob.type || 'application/octet-stream'
                     },
                     body: blob
@@ -84,6 +161,7 @@ export class WebDAVClient {
                 }
             );
 
+            discardResponseBody(response);
             return response.status === 201 || response.status === 204 || response.status === 200;
         } catch (error) {
             console.error('[WebDAVClient] putFile error:', error);
@@ -93,7 +171,8 @@ export class WebDAVClient {
 
     async getFile(filename) {
         try {
-            const url = this._buildUrl(`/${this.remoteDir}/${encodeURIComponent(filename)}`);
+            const url = this._fileUrl(filename);
+            let zipBlob = null;
             const response = await fetchWithRetry(
                 url,
                 {
@@ -103,7 +182,20 @@ export class WebDAVClient {
                 {
                     timeoutMs: 1800000, // 30 min timeout: supports 2GB backup download on slow network (~1MB/s)
                     retryCount: 2,
-                    retryDelayMs: 1000
+                    retryDelayMs: 1000,
+                    fetchAttempt: (requestUrl, options, timeoutMs) =>
+                        fetchAndReadWithTimeout(requestUrl, options, timeoutMs, async (res) => {
+                            if (res.ok) {
+                                if (res.url && new URL(res.url).origin !== new URL(url).origin) {
+                                    discardResponseBody(res);
+                                    throw new Error('Unexpected WebDAV origin');
+                                }
+                                zipBlob = await readBoundedBody(res, MAX_ZIP_BYTES);
+                            } else {
+                                discardResponseBody(res);
+                            }
+                            return res;
+                        })
                 }
             );
 
@@ -112,26 +204,28 @@ export class WebDAVClient {
                 return null;
             }
 
-            return await response.blob();
+            if (!zipBlob) console.error('[WebDAVClient] Backup response exceeds the restore limit');
+            return zipBlob;
         } catch (error) {
             console.error('[WebDAVClient] getFile error:', error);
             return null;
         }
     }
 
-    async listFiles() {
-        try {
-            const url = this._buildUrl(`/${this.remoteDir}/`);
-            const response = await fetchWithTimeout(
-                url,
-                {
-                    method: 'PROPFIND',
-                    headers: {
-                        ...this._buildHeaders(),
-                        Depth: '1',
-                        'Content-Type': 'application/xml; charset=utf-8'
-                    },
-                    body: `<?xml version="1.0" encoding="utf-8"?>
+    /** @param {{ signal?: AbortSignal }} [options] */
+    async listFiles({ signal } = {}) {
+        const url = this.collectionUrl;
+        return fetchAndReadWithTimeout(
+            url,
+            {
+                method: 'PROPFIND',
+                signal,
+                headers: {
+                    ...this._buildHeaders(),
+                    Depth: '1',
+                    'Content-Type': 'application/xml; charset=utf-8'
+                },
+                body: `<?xml version="1.0" encoding="utf-8"?>
 <D:propfind xmlns:D="DAV:">
   <D:prop>
     <D:getlastmodified/>
@@ -139,35 +233,43 @@ export class WebDAVClient {
     <D:resourcetype/>
   </D:prop>
 </D:propfind>`
-                },
-                30000
-            );
-
-            if (response.status !== 207 && response.status !== 200) {
-                console.error(`[WebDAVClient] listFiles failed: ${response.status}`);
-                return [];
+            },
+            30000,
+            async (response) => {
+                if (response.status !== 207 && response.status !== 200) {
+                    discardResponseBody(response);
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                let collection;
+                try {
+                    collection = canonicalCollectionUrl(url, response);
+                } catch (error) {
+                    discardResponseBody(response);
+                    throw error;
+                }
+                const blob = await readBoundedBody(response, MAX_LIST_BYTES);
+                if (!blob) throw new Error('Directory listing too large');
+                const files = this._parseListResponse(await blob.text(), collection);
+                this.collectionUrl = collection;
+                return files;
             }
-
-            const xmlText = await response.text();
-            return this._parseListResponse(xmlText);
-        } catch (error) {
-            console.error('[WebDAVClient] listFiles error:', error);
-            return [];
-        }
+        );
     }
 
     async deleteFile(filename) {
         try {
-            const url = this._buildUrl(`/${this.remoteDir}/${encodeURIComponent(filename)}`);
+            const url = this._fileUrl(filename);
             const response = await fetchWithTimeout(
                 url,
                 {
                     method: 'DELETE',
+                    redirect: 'error',
                     headers: this._buildHeaders()
                 },
                 30000
             );
 
+            discardResponseBody(response);
             return response.status === 204 || response.status === 200;
         } catch (error) {
             console.error('[WebDAVClient] deleteFile error:', error);
@@ -182,17 +284,25 @@ export class WebDAVClient {
     }
 
     _buildAuthHeader() {
+        const cacheKey = `${this.username}\0${this.password}`;
+        if (this._authHeaderCacheKey === cacheKey && this._authHeader) {
+            return this._authHeader;
+        }
         const credentials = `${this.username}:${this.password}`;
         const encoder = new TextEncoder();
         const bytes = encoder.encode(credentials);
         const binaryString = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
         const base64 = btoa(binaryString);
-        return `Basic ${base64}`;
+        this._authHeaderCacheKey = cacheKey;
+        this._authHeader = `Basic ${base64}`;
+        return this._authHeader;
     }
 
-    _buildUrl(path) {
-        const normalizedPath = path.replace(/^\/+/, '/');
-        return this.baseUrl + normalizedPath;
+    _fileUrl(filename) {
+        if (!filename || filename === '.' || filename === '..' || /[/\\]/.test(filename)) {
+            throw new Error('Invalid WebDAV filename');
+        }
+        return appendPath(this.collectionUrl, encodeURIComponent(filename));
     }
 
     _sanitizeRemoteDir(dir) {
@@ -200,126 +310,125 @@ export class WebDAVClient {
             return 'AuraTabBackups';
         }
 
-        const sanitized = dir
-            .replace(/\.\./g, '') // remove ..
-            .replace(/^\/+|\/+$/g, '') // remove leading and trailing slashes
-            .replace(/[<>:"|?*]/g, '') // remove illegal characters
-            .trim();
-
-        if (!sanitized) {
-            return 'AuraTabBackups';
-        }
-
-        return sanitized;
+        return (
+            dir
+                .trim()
+                .split('/')
+                .filter((part) => part && part !== '.' && part !== '..')
+                .map(encodeURIComponent)
+                .join('/') || 'AuraTabBackups'
+        );
     }
 
-    async _checkDirExists(path) {
-        try {
-            const url = this._buildUrl(path + '/');
-            const response = await fetchWithTimeout(
-                url,
-                {
-                    method: 'PROPFIND',
-                    headers: {
-                        ...this._buildHeaders(),
-                        Depth: '0'
-                    }
-                },
-                10000
-            );
+    async _probeCollection(url) {
+        return fetchAndReadWithTimeout(
+            url,
+            {
+                method: 'PROPFIND',
+                headers: { ...this._buildHeaders(), Depth: '0' }
+            },
+            10000,
+            async (response) => {
+                const { status } = response;
+                if (status === 200) {
+                    // A login page after a redirect may also be HTTP 200.
+                    const blob = await readBoundedBody(response, MAX_LIST_BYTES);
+                    if (!blob) throw new Error('Directory response too large');
+                    parseMultiStatus(await blob.text());
+                } else {
+                    discardResponseBody(response);
+                }
+                return {
+                    status,
+                    collection:
+                        status === 207 || status === 200
+                            ? canonicalCollectionUrl(url, response)
+                            : null
+                };
+            }
+        );
+    }
 
-            return response.status === 207 || response.status === 200;
+    async _checkDirExists(url) {
+        try {
+            return (await this._probeCollection(url)).collection;
         } catch {
-            return false;
+            return null;
         }
     }
 
-    async _createDir(path) {
+    async _createDir(url) {
         try {
-            const url = this._buildUrl(path + '/');
             const response = await fetchWithTimeout(
                 url,
                 {
                     method: 'MKCOL',
+                    redirect: 'error',
                     headers: this._buildHeaders()
                 },
                 10000
             );
 
-            return (
-                response.status === 201 ||
-                response.status === 405 ||
-                response.status === 301 ||
-                response.status === 302
-            );
+            discardResponseBody(response);
+            if (response.status === 201) return url;
+            // Some servers return 405 if another client has just created this collection.
+            if (response.status === 405) return this._checkDirExists(url);
+            return null;
         } catch (error) {
             console.error('[WebDAVClient] _createDir error:', error);
-            return false;
+            return null;
         }
     }
 
-    _parseListResponse(xmlText) {
-        try {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(xmlText, 'application/xml');
-
-            const parseError = doc.querySelector('parsererror');
-            if (parseError) {
-                console.error('[WebDAVClient] XML parse error:', parseError.textContent);
-                return [];
-            }
-
-            const files = [];
-
-            const responses = doc.querySelectorAll('response, D\\:response, d\\:response');
-
-            for (const response of responses) {
-                const hrefEl = response.querySelector('href, D\\:href, d\\:href');
-                const href = hrefEl?.textContent || '';
-
-                const resourceType = response.querySelector(
-                    'resourcetype, D\\:resourcetype, d\\:resourcetype'
-                );
-                const isCollection =
-                    resourceType?.querySelector('collection, D\\:collection, d\\:collection') !==
-                    null;
-
-                if (isCollection) continue;
-
-                if (!href.toLowerCase().endsWith('.zip')) continue;
-
-                const decodedHref = decodeURIComponent(href);
-                const filename = decodedHref.split('/').filter(Boolean).pop() || '';
-
-                const lastModifiedEl = response.querySelector(
-                    'getlastmodified, D\\:getlastmodified, d\\:getlastmodified'
-                );
-                const lastModified = lastModifiedEl?.textContent || '';
-
-                const contentLengthEl = response.querySelector(
-                    'getcontentlength, D\\:getcontentlength, d\\:getcontentlength'
-                );
-                const contentLength = parseInt(contentLengthEl?.textContent || '0', 10);
-
+    _parseListResponse(xmlText, collectionUrl = this.collectionUrl) {
+        const root = parseMultiStatus(xmlText);
+        const collection = new URL(collectionUrl);
+        const collectionPath = decodeURI(collection.pathname);
+        const files = [];
+        const seen = new Set();
+        for (const response of davChildren(root, 'response')) {
+            if (!successfulDavStatus(response)) continue;
+            const href = davChildren(response, 'href')[0]?.textContent?.trim();
+            if (!href) continue;
+            const propstats = davChildren(response, 'propstat');
+            const props = propstats.length
+                ? propstats
+                      .filter(successfulDavStatus)
+                      .flatMap((propstat) => davChildren(propstat, 'prop'))
+                : [response];
+            const get = (name) => props.flatMap((prop) => davChildren(prop, name))[0];
+            const resourceType = get('resourcetype');
+            if (resourceType && davChildren(resourceType, 'collection').length) continue;
+            try {
+                const member = new URL(href, collection);
+                const split = member.pathname.lastIndexOf('/') + 1;
+                if (
+                    member.origin !== collection.origin ||
+                    decodeURI(member.pathname.slice(0, split)) !== collectionPath
+                )
+                    continue;
+                const filename = decodeURIComponent(member.pathname.slice(split));
+                if (
+                    !filename.toLowerCase().endsWith('.zip') ||
+                    /[/\\]/.test(filename) ||
+                    seen.has(filename)
+                )
+                    continue;
+                seen.add(filename);
+                const size = Number(get('getcontentlength')?.textContent);
                 files.push({
                     filename,
-                    href: decodedHref,
-                    lastModified,
-                    contentLength
+                    href: member.href,
+                    lastModified: get('getlastmodified')?.textContent || '',
+                    contentLength: Number.isSafeInteger(size) && size > 0 ? size : 0
                 });
+            } catch {
+                // Skip invalid hrefs without losing the rest of the collection.
             }
-
-            files.sort((a, b) => {
-                const timeA = new Date(a.lastModified).getTime() || 0;
-                const timeB = new Date(b.lastModified).getTime() || 0;
-                return timeB - timeA;
-            });
-
-            return files;
-        } catch (error) {
-            console.error('[WebDAVClient] _parseListResponse error:', error);
-            return [];
         }
+        return files.sort(
+            (a, b) => (Date.parse(b.lastModified) || 0) - (Date.parse(a.lastModified) || 0)
+        );
     }
 }
 
@@ -330,7 +439,7 @@ export function generateBackupFilename() {
     const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     const time = `${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
 
-    return `aura-backup_${date}_${time}.zip`;
+    return `aura-backup_${date}_${time}_${globalThis.crypto.randomUUID().slice(0, 8)}.zip`;
 }
 
 export function formatFileSize(bytes) {
@@ -344,11 +453,11 @@ export function formatFileSize(bytes) {
 export function formatDateTime(dateString) {
     try {
         const date = new Date(dateString);
-        if (isNaN(date.getTime())) return dateString;
+        if (isNaN(date.getTime())) return '—';
 
         const pad = (n) => String(n).padStart(2, '0');
         return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
     } catch {
-        return dateString;
+        return '—';
     }
 }

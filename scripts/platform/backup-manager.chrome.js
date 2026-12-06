@@ -2,6 +2,7 @@ import { setStorageInChunks } from '../shared/storage.js';
 import { buildIconCacheKey, normalizeIconCacheUrl } from '../shared/text.js';
 import { BaseBackupManager, LOCAL_FILES_IDB_CONFIG } from './backup-core.js';
 import { browserServices } from './browser-services.js';
+import { iconCache } from './icon-cache.js';
 
 // Chrome backup format. Storage layouts differ per platform, so backups record
 // the platform that wrote them and are only restored on the same platform.
@@ -106,6 +107,14 @@ export class BackupManager extends BaseBackupManager {
 
     _getRestoreStages() {
         return RESTORE_STAGES;
+    }
+
+    async _importIDBFromStaging(configKey, ...args) {
+        try {
+            await super._importIDBFromStaging(configKey, ...args);
+        } finally {
+            if (configKey === 'iconCache') iconCache.invalidateMemory();
+        }
     }
 
     _buildRestoreContext(syncData) {

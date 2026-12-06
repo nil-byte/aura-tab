@@ -6,15 +6,92 @@ import {
     Unzip,
     UnzipInflate
 } from '../../node_modules/fflate/esm/browser.js';
-import { deleteIdb, idbCursorAll, idbRequest, openIdb } from '../shared/storage.js';
-import { browserServices } from './browser-services.js';
+import { deleteIdb, idbRequest, openIdb } from '../shared/storage.js';
+import { withLocalMediaWrite, withQuicklinksWrite } from '../shared/storage-write-lock.js';
+import {
+    browserServices,
+    enqueueSafariLocalWrite,
+    enqueueSafariSyncWrite
+} from './browser-services.js';
 import { ONLINE_SUGGESTIONS_KEY } from './search-settings.js';
+import { buildVirtualLocalSnapshot } from './storage-model.js';
 
 function portableSettings(settings) {
     const copy = { ...settings };
     delete copy.webdavConfig;
     delete copy[ONLINE_SUGGESTIONS_KEY];
     return copy;
+}
+
+/** @param {{backgroundFiles?: object, libraryItems?: Record<string, any>, currentBackground?: any}} [data] */
+function requiredLocalFileIds({ backgroundFiles, libraryItems, currentBackground } = {}) {
+    const ids = new Set(Object.keys(backgroundFiles || {}));
+    for (const item of Object.values(libraryItems || {})) {
+        if (item?.kind === 'local' && item.localFileId) ids.add(item.localFileId);
+    }
+    if (currentBackground?.file && currentBackground?.id && currentBackground.id !== 'default') {
+        ids.add(currentBackground.id);
+    }
+    return ids;
+}
+
+function haveRequiredLocalFiles(entries, ids) {
+    const missing = new Set(ids);
+    for (const entry of entries) {
+        if (!missing.has(entry.id)) continue;
+        if (
+            !LOCAL_FILES_IDB_CONFIG.blobFields.every(
+                (field) => entry[field] instanceof Blob && entry[field].size > 0
+            )
+        ) {
+            return false;
+        }
+        missing.delete(entry.id);
+    }
+    return missing.size === 0;
+}
+
+function localMediaWriteStamp(raw) {
+    const data = browserServices.capabilities.managedStorage ? buildVirtualLocalSnapshot(raw) : raw;
+    return JSON.stringify([
+        raw.backgroundFilesWriteId,
+        data.libraryItemsWriteId,
+        data.currentBackground?.file ? data.currentBackground.id : null
+    ]);
+}
+
+async function rollbackRestore(undo, originalError) {
+    const failures = [];
+    for (const restoreOriginal of undo.reverse()) {
+        try {
+            await restoreOriginal();
+        } catch (error) {
+            failures.push(error);
+        }
+    }
+    if (failures.length) {
+        throw new Error('restore_rollback_failed', {
+            cause: new AggregateError([originalError, ...failures])
+        });
+    }
+}
+
+async function rollbackStorageArea(area, snapshot, preservedKeys) {
+    const current = await area.get(null);
+    const additions = Object.keys(current).filter(
+        (key) => !Object.hasOwn(snapshot, key) && !preservedKeys.includes(key)
+    );
+    const changes = Object.fromEntries(
+        Object.entries(snapshot).filter(
+            ([key, value]) =>
+                !preservedKeys.includes(key) &&
+                (!Object.hasOwn(current, key) ||
+                    JSON.stringify(current[key]) !== JSON.stringify(value))
+        )
+    );
+    // Drop newly introduced keys first to make room to restore the old sync contents.
+    if (additions.length) await area.remove(additions);
+    if (Object.keys(changes).length) await area.set(changes);
 }
 
 export const SCHEMA_VERSION = 1;
@@ -25,6 +102,8 @@ export const STAGING_DB_CONFIG = {
     storeName: 'files',
     version: 2
 };
+const RESTORE_LOCK_NAME = 'aura-tab:backup-restore';
+let restoreQueue = Promise.resolve();
 export const LOCAL_FILES_IDB_CONFIG = {
     dbName: 'aura-tab-local-files',
     storeName: 'files',
@@ -59,12 +138,59 @@ export class BaseBackupManager {
         return portableSettings(localData);
     }
 
-    async _restoreStorageAreas(syncData, localData) {
-        await this._smartRestoreStorage('sync', portableSettings(syncData), ['webdavConfig']);
-        await this._smartRestoreStorage('local', portableSettings(localData), [
-            'webdavConfig',
-            ONLINE_SUGGESTIONS_KEY
-        ]);
+    async _restoreStorageAreas(syncData, localData, expectedLocalMediaStamp = undefined) {
+        const withSyncWrite = browserServices.capabilities.managedStorage
+            ? enqueueSafariSyncWrite
+            : withQuicklinksWrite;
+        return withSyncWrite(() =>
+            this._writeAndRollbackStorageAreas(syncData, localData, expectedLocalMediaStamp)
+        );
+    }
+
+    async _writeAndRollbackStorageAreas(syncData, localData, expectedLocalMediaStamp) {
+        const undo = [];
+        try {
+            for (const areaName of /** @type {const} */ (['sync', 'local'])) {
+                const data = areaName === 'sync' ? syncData : localData;
+                const preservedKeys =
+                    areaName === 'sync'
+                        ? ['webdavConfig']
+                        : ['webdavConfig', ONLINE_SUGGESTIONS_KEY];
+                // Read the raw storage shape, including Safari's sharded documents.
+                const area = browserServices.api.storage[areaName];
+                const write =
+                    areaName === 'local' && browserServices.capabilities.managedStorage
+                        ? enqueueSafariLocalWrite
+                        : (task) => task();
+                await write(async () => {
+                    const snapshot = await area.get(null);
+                    if (
+                        areaName === 'local' &&
+                        expectedLocalMediaStamp !== undefined &&
+                        localMediaWriteStamp(snapshot) !== expectedLocalMediaStamp
+                    ) {
+                        throw new Error('restore_local_media_changed');
+                    }
+                    const restorePrevious = () =>
+                        rollbackStorageArea(area, snapshot, preservedKeys);
+                    try {
+                        await this._smartRestoreStorage(
+                            areaName,
+                            portableSettings(data),
+                            preservedKeys
+                        );
+                    } catch (error) {
+                        // Undo a partial write before allowing the next writer to enter.
+                        await rollbackRestore([restorePrevious], error);
+                        throw error;
+                    }
+                    undo.push(() => write(restorePrevious));
+                });
+            }
+        } catch (error) {
+            await rollbackRestore(undo, error);
+            throw error;
+        }
     }
 
     async _smartRestoreStorage(_areaName, _newData, _preservedKeys = []) {
@@ -101,92 +227,169 @@ export class BaseBackupManager {
     }
 
     async restoreFromBackup(zipBlob, options = {}) {
+        const restore = async () => {
+            const run = () => this._restoreFromBackup(zipBlob, options);
+            try {
+                const locks = globalThis.navigator?.locks;
+                return await (locks?.request
+                    ? locks.request(RESTORE_LOCK_NAME, { mode: 'exclusive' }, run)
+                    : run());
+            } catch (error) {
+                console.error('[BackupManager] Could not start restore:', error);
+                return { success: false, error: 'restore_failed' };
+            }
+        };
+        const task = restoreQueue.then(restore);
+        restoreQueue = task.then(
+            () => undefined,
+            () => undefined
+        );
+        return task;
+    }
+
+    async _restoreFromBackup(zipBlob, options = {}) {
         const { onProgress } = options;
+        let stagingDbName;
+        let stagingDb;
         try {
             if (zipBlob?.size > 2 * 1024 * 1024 * 1024) {
                 return { success: false, error: 'backup_too_large' };
             }
             onProgress?.({ stage: 'unzip', percent: 0 });
-            const stagingDb = await this._openDatabase(
-                STAGING_DB_CONFIG.dbName,
+            stagingDbName = `${STAGING_DB_CONFIG.dbName}-${globalThis.crypto.randomUUID()}`;
+            stagingDb = await this._openDatabase(
+                stagingDbName,
                 STAGING_DB_CONFIG.version,
                 STAGING_DB_CONFIG.storeName
             );
-            try {
-                await this._clearStagingDb(stagingDb);
-                await this._streamUnzipToStaging(zipBlob, stagingDb, (percent) => {
-                    onProgress?.({ stage: 'unzip', percent: percent * 0.5 });
-                });
-                onProgress?.({ stage: 'unzip', percent: 50 });
-                onProgress?.({ stage: 'validate', percent: 50 });
-                const metaData = await this._getStagingFile(stagingDb, 'meta.json');
-                if (!metaData) {
-                    return { success: false, error: 'invalid_backup_no_meta' };
-                }
-                const meta = JSON.parse(await metaData.text());
-                if (meta.schema !== SCHEMA_NAME) {
-                    return { success: false, error: 'invalid_backup_wrong_schema' };
-                }
-                if (meta.schemaVersion > SCHEMA_VERSION) {
-                    return { success: false, error: 'backup_version_too_new' };
-                }
-                if (meta.platform && meta.platform !== this._getPlatform()) {
-                    return { success: false, error: 'backup_platform_mismatch' };
-                }
-                const integrityValid = await this._validateStagingIntegrity(stagingDb);
-                if (!integrityValid) {
-                    return { success: false, error: 'backup_integrity_check_failed' };
-                }
-                onProgress?.({ stage: 'validate', percent: 55 });
-                onProgress?.({ stage: 'restoreStorage', percent: 55 });
-                const syncData = await this._parseRequiredStagingJsonObject(
+            await this._streamUnzipToStaging(zipBlob, stagingDb, (percent) => {
+                onProgress?.({ stage: 'unzip', percent: percent * 0.5 });
+            });
+            onProgress?.({ stage: 'unzip', percent: 50 });
+            onProgress?.({ stage: 'validate', percent: 50 });
+            const metaData = await this._getStagingFile(stagingDb, 'meta.json');
+            if (!metaData) {
+                return { success: false, error: 'invalid_backup_no_meta' };
+            }
+            const meta = JSON.parse(await metaData.text());
+            if (meta.schema !== SCHEMA_NAME) {
+                return { success: false, error: 'invalid_backup_wrong_schema' };
+            }
+            if (meta.schemaVersion > SCHEMA_VERSION) {
+                return { success: false, error: 'backup_version_too_new' };
+            }
+            if (meta.platform && meta.platform !== this._getPlatform()) {
+                return { success: false, error: 'backup_platform_mismatch' };
+            }
+            const integrityValid = await this._validateStagingIntegrity(stagingDb);
+            if (!integrityValid) {
+                return { success: false, error: 'backup_integrity_check_failed' };
+            }
+            const syncData = await this._parseRequiredStagingJsonObject(
+                stagingDb,
+                'storage/sync.json'
+            );
+            const localData = await this._parseRequiredStagingJsonObject(
+                stagingDb,
+                'storage/local.json'
+            );
+            const restoreContext = this._buildRestoreContext(syncData);
+            const stages = this._getRestoreStages();
+            const required = [];
+            for (const stage of stages) {
+                const config = this._getIdbConfigs()[stage.configKey];
+                if (!config.required) continue;
+                const { basePath, indexData } = await this._resolveExistingStagingBasePath(
                     stagingDb,
-                    'storage/sync.json'
+                    stage.configKey
                 );
-                const localData = await this._parseRequiredStagingJsonObject(
+                const index = indexData && JSON.parse(await indexData.text());
+                if (!Array.isArray(index)) throw new Error('backup_integrity_check_failed');
+                const entries = await this._prepareRequiredEntries(
+                    stage.configKey,
+                    config,
+                    index,
                     stagingDb,
-                    'storage/local.json'
-                );
-                await this._restoreStorageAreas(syncData, localData);
-                const restoreContext = this._buildRestoreContext(syncData);
-                onProgress?.({ stage: 'restoreStorage', percent: 65 });
-
-                for (const {
-                    configKey,
-                    stage,
                     basePath,
-                    startPercent,
-                    spanPercent
-                } of this._getRestoreStages()) {
-                    onProgress?.({ stage, percent: startPercent });
+                    restoreContext
+                );
+                if (
+                    stage.configKey === 'localFiles' &&
+                    !haveRequiredLocalFiles(entries, requiredLocalFileIds(localData))
+                ) {
+                    throw new Error('backup_integrity_check_failed');
+                }
+                required.push({ stage, config, entries });
+            }
+            onProgress?.({ stage: 'validate', percent: 55 });
+
+            const mediaStamp =
+                required.length > 0
+                    ? localMediaWriteStamp(await browserServices.api.storage.local.get(null))
+                    : undefined;
+            await withLocalMediaWrite(async () => {
+                if (
+                    mediaStamp !== undefined &&
+                    localMediaWriteStamp(await browserServices.api.storage.local.get(null)) !==
+                        mediaStamp
+                ) {
+                    throw new Error('restore_local_media_changed');
+                }
+                const undo = [];
+                try {
+                    for (const {
+                        stage: { stage, startPercent, spanPercent },
+                        config,
+                        entries
+                    } of required) {
+                        onProgress?.({ stage, percent: startPercent });
+                        const previous = await this._writeRequiredMedia(config, entries, true);
+                        undo.push(() => {
+                            const keyPath = config.keyPath || 'id';
+                            const previousKeys = new Set(previous.map((entry) => entry[keyPath]));
+                            const keysToRemove = entries
+                                .map((entry) => entry[keyPath])
+                                .filter((key) => !previousKeys.has(key));
+                            // Only undo this restore's writes. A later import can have a new ID.
+                            return this._writeRequiredMedia(config, previous, false, keysToRemove);
+                        });
+                        onProgress?.({ stage, percent: startPercent + spanPercent });
+                    }
+                    // Only publish settings after their required media is durable.
+                    onProgress?.({ stage: 'restoreStorage', percent: 95 });
+                    await this._restoreStorageAreas(syncData, localData, mediaStamp);
+                } catch (error) {
+                    await rollbackRestore(undo, error);
+                    throw error;
+                }
+            });
+
+            // The optional cache cannot invalidate or precede a completed data restore.
+            try {
+                for (const { configKey, stage, basePath } of stages) {
+                    if (this._getIdbConfigs()[configKey].required) continue;
                     await this._importIDBFromStaging(
                         configKey,
                         stagingDb,
                         basePath,
                         (p) => {
-                            onProgress?.({
-                                stage,
-                                percent: startPercent + p * (spanPercent / 100)
-                            });
+                            onProgress?.({ stage, percent: 95 + p * 0.04 });
                         },
                         restoreContext
                     );
                 }
-
                 onProgress?.({ stage: 'done', percent: 100 });
-                return { success: true };
-            } finally {
-                stagingDb.close();
-                await this._deleteStagingDb();
+            } catch (error) {
+                console.warn('[BackupManager] Post-restore cache or progress error:', error);
             }
+
+            return { success: true };
         } catch (error) {
             console.error('[BackupManager] restoreFromBackup error:', error);
-            try {
-                await this._deleteStagingDb();
-            } catch {
-                /* ignore */
-            }
             return { success: false, error: error.message || 'restore_failed' };
+        } finally {
+            stagingDb?.close();
+            if (stagingDbName) await this._deleteStagingDb(stagingDbName);
         }
     }
 
@@ -304,7 +507,7 @@ export class BaseBackupManager {
         const tmpDir = await opfsRoot.getDirectoryHandle('aura-tab-tmp', { create: true });
         const tmpFileName = `${Date.now()}_${Math.random().toString(16).slice(2)}_${fileName}`;
         const fileHandle = await tmpDir.getFileHandle(tmpFileName, { create: true });
-        const writableStream = await fileHandle.createWritable();
+        let writableStream;
         let writeChain = Promise.resolve();
         let zipStreamError = null;
         const zipper = new Zip((err, chunk) => {
@@ -316,6 +519,7 @@ export class BaseBackupManager {
             writeChain = writeChain.then(() => writableStream.write(chunk));
         });
         try {
+            writableStream = await fileHandle.createWritable();
             await this._appendBackupDataToZipper(zipper, options, 'WebDAV streaming backup (OPFS)');
             onProgress?.({ stage: 'zip', percent: 95 });
             zipper.end();
@@ -339,7 +543,7 @@ export class BaseBackupManager {
             };
         } catch (error) {
             try {
-                await writableStream.abort();
+                await writableStream?.abort();
             } catch {
                 /* best-effort abort */
             }
@@ -418,7 +622,58 @@ export class BaseBackupManager {
         return candidates[0];
     }
 
-    async _exportIDBToZipStream(configKey, zipper, basePath, onProgress) {
+    _readRequiredMediaSnapshot(db, storeName) {
+        // Queue each read from the preceding IDB event, before the transaction can go inactive.
+        // Blob handles are kept in the snapshot, but their bytes are streamed later.
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readonly');
+            const store = tx.objectStore(storeName);
+            const fail = () => reject(new Error('backup_media_inconsistent', { cause: tx.error }));
+            tx.onabort = fail;
+            tx.onerror = fail;
+            if (typeof store.getAllKeys !== 'function') {
+                const request = store.getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = fail;
+                return;
+            }
+            const request = store.getAllKeys();
+            request.onerror = fail;
+            request.onsuccess = () => {
+                const keys = request.result;
+                const entries = [];
+                const next = () => {
+                    if (entries.length === keys.length) {
+                        resolve(entries);
+                        return;
+                    }
+                    try {
+                        const entryRequest = store.get(keys[entries.length]);
+                        entryRequest.onerror = fail;
+                        entryRequest.onsuccess = () => {
+                            if (!entryRequest.result) {
+                                fail();
+                                return;
+                            }
+                            entries.push(entryRequest.result);
+                            next();
+                        };
+                    } catch (error) {
+                        reject(error);
+                    }
+                };
+                next();
+            };
+        });
+    }
+
+    async _exportIDBToZipStream(
+        configKey,
+        zipper,
+        basePath,
+        onProgress,
+        requiredLocalIds = new Set()
+    ) {
         const config = this._getIdbConfigs()[configKey];
         const stats = { entries: 0, totalSize: 0 };
         const indexEntries = [];
@@ -451,35 +706,65 @@ export class BaseBackupManager {
                 }
             }
             const db = await this._openDatabase(dbNameForExport, config.version, config.storeName);
-            const entries = await idbCursorAll(db, config.storeName);
-            db.close();
-            const total = entries.length;
-            for (let i = 0; i < entries.length; i++) {
-                const entry = entries[i];
-                const indexEntry = { ...entry };
-                const entryId = this._sanitizeZipPathSegment(
-                    entry.id || entry.cacheKey || entry.hostname || `entry_${i}`
-                );
-                for (const blobField of config.blobFields) {
-                    const blob = entry[blobField];
-                    if (blob instanceof Blob && blob.size > 0) {
-                        const blobPath = `${basePath}/blobs/${entryId}/${blobField}.bin`;
-                        await this._addBlobToZip(zipper, blobPath, blob);
-                        stats.totalSize += blob.size;
-                        indexEntry[blobField] = {
-                            _blobRef: `blobs/${entryId}/${blobField}.bin`,
-                            type: blob.type,
-                            size: blob.size
-                        };
-                    } else {
-                        delete indexEntry[blobField];
+            try {
+                let hasGetAllKeys = false;
+                const keysOrEntries = config.required
+                    ? await this._readRequiredMediaSnapshot(db, config.storeName)
+                    : await idbRequest(db, config.storeName, 'readonly', (store) => {
+                          if (typeof store.getAllKeys === 'function') {
+                              hasGetAllKeys = true;
+                              return store.getAllKeys();
+                          }
+                          return store.getAll();
+                      });
+                const items = Array.isArray(keysOrEntries) ? keysOrEntries : [];
+                if (
+                    configKey === 'localFiles' &&
+                    !haveRequiredLocalFiles(items, requiredLocalIds)
+                ) {
+                    throw new Error('backup_media_inconsistent');
+                }
+                const total = items.length;
+                const usedSegments = new Set();
+                for (let i = 0; i < total; i++) {
+                    const entry = hasGetAllKeys
+                        ? await idbRequest(db, config.storeName, 'readonly', (store) =>
+                              store.get(items[i])
+                          )
+                        : items[i];
+                    if (!entry) continue;
+                    const indexEntry = { ...entry };
+                    const segment = this._sanitizeZipPathSegment(
+                        entry.id || entry.cacheKey || entry.hostname || `entry_${i}`
+                    );
+                    // The reserved "~" cannot be produced by sanitization. Keep existing
+                    // names for the usual case and disambiguate colliding paths by ordinal.
+                    const entryId = usedSegments.has(segment) ? `${i}~${segment}` : segment;
+                    usedSegments.add(segment);
+                    for (const blobField of config.blobFields) {
+                        const blob = entry[blobField];
+                        if (blob instanceof Blob && blob.size > 0) {
+                            const blobRef = `blobs/${entryId}/${blobField}.bin`;
+                            const blobPath = `${basePath}/${blobRef}`;
+                            await this._addBlobToZip(zipper, blobPath, blob);
+                            stats.totalSize += blob.size;
+                            indexEntry[blobField] = {
+                                _blobRef: blobRef,
+                                type: blob.type,
+                                size: blob.size
+                            };
+                        } else {
+                            delete indexEntry[blobField];
+                        }
+                    }
+                    indexEntries.push(indexEntry);
+                    stats.entries++;
+                    if (total > 0) {
+                        onProgress?.(((i + 1) / total) * 100);
                     }
                 }
-                indexEntries.push(indexEntry);
-                stats.entries++;
-                if (total > 0) {
-                    onProgress?.(((i + 1) / total) * 100);
-                }
+            } finally {
+                db.close();
             }
         } catch (error) {
             if (config.required) {
@@ -518,6 +803,7 @@ export class BaseBackupManager {
         ]);
         const syncData = portableSettings(syncSettings);
         const filteredLocalData = this._filterLocalDataForExport(localData);
+        const requiredLocalIds = requiredLocalFileIds(filteredLocalData);
         stats.storageSync.keys = Object.keys(syncData).length;
         stats.storageLocal.keys = Object.keys(filteredLocalData).length;
         this._addFileToZip(zipper, 'storage/sync.json', strToU8(JSON.stringify(syncData, null, 2)));
@@ -536,7 +822,8 @@ export class BaseBackupManager {
                 basePath,
                 (p) => {
                     onProgress?.({ stage, percent: startPercent + p * (spanPercent / 100) });
-                }
+                },
+                requiredLocalIds
             );
         }
 
@@ -605,7 +892,10 @@ export class BaseBackupManager {
     }
 
     _resolveStoreSchema(dbName, storeName) {
-        if (dbName === STAGING_DB_CONFIG.dbName && storeName === STAGING_DB_CONFIG.storeName) {
+        if (
+            dbName.startsWith(`${STAGING_DB_CONFIG.dbName}-`) &&
+            storeName === STAGING_DB_CONFIG.storeName
+        ) {
             return { keyPath: 'path', indexes: [] };
         }
         const matched = Object.values(this._getIdbConfigs()).find(
@@ -687,6 +977,7 @@ export class BaseBackupManager {
         return /** @type {Promise<void>} */ (
             new Promise((resolve, reject) => {
                 const pendingWrites = new Set();
+                const seenPaths = new Set();
                 let finishedReading = false;
                 let failed = false;
                 let reader = null;
@@ -707,10 +998,16 @@ export class BaseBackupManager {
                     resolve();
                 };
                 const unzipper = new Unzip((file) => {
+                    if (failed || file.name.endsWith('/')) return;
                     if (!this._isSafeZipPath(file.name)) {
                         console.warn('[BackupManager] Skipping unsafe path:', file.name);
                         return;
                     }
+                    if (seenPaths.has(file.name)) {
+                        void fail(new Error('backup_integrity_check_failed'));
+                        return;
+                    }
+                    seenPaths.add(file.name);
                     const chunks = [];
                     file.ondata = (err, chunk, final) => {
                         if (err) {
@@ -723,9 +1020,7 @@ export class BaseBackupManager {
                         }
                         if (final) {
                             const blob = new Blob(chunks, { type: 'application/octet-stream' });
-                            const writePromise = this._putStagingFile(stagingDb, file.name, blob);
-                            pendingWrites.add(writePromise);
-                            writePromise
+                            const trackedWrite = this._putStagingFile(stagingDb, file.name, blob)
                                 .catch((e) => {
                                     console.warn(
                                         '[BackupManager] Failed to stage file:',
@@ -735,18 +1030,25 @@ export class BaseBackupManager {
                                     fail(e);
                                 })
                                 .finally(() => {
-                                    pendingWrites.delete(writePromise);
+                                    pendingWrites.delete(trackedWrite);
                                     maybeResolve();
                                 });
+                            pendingWrites.add(trackedWrite);
                         }
                     };
                     file.start();
                 });
                 unzipper.register(UnzipInflate);
                 reader = zipBlob.stream().getReader();
+                const MAX_PENDING_STAGING_WRITES = 4;
                 const pump = async () => {
                     try {
                         while (true) {
+                            if (pendingWrites.size >= MAX_PENDING_STAGING_WRITES) {
+                                await Promise.race(pendingWrites);
+                                if (failed) return;
+                                continue;
+                            }
                             const { done, value } = await reader.read();
                             if (done) {
                                 unzipper.push(new Uint8Array(0), true);
@@ -760,6 +1062,8 @@ export class BaseBackupManager {
                         }
                     } catch (error) {
                         fail(error);
+                    } finally {
+                        reader.releaseLock();
                     }
                 };
                 pump();
@@ -780,12 +1084,15 @@ export class BaseBackupManager {
         return result ? result.blob : null;
     }
 
-    async _clearStagingDb(db) {
-        return idbRequest(db, STAGING_DB_CONFIG.storeName, 'readwrite', (store) => store.clear());
+    async _hasStagingFile(db, path) {
+        const result = await idbRequest(db, STAGING_DB_CONFIG.storeName, 'readonly', (store) =>
+            typeof store.getKey === 'function' ? store.getKey(path) : store.get(path)
+        );
+        return result !== undefined && result !== null;
     }
 
-    async _deleteStagingDb() {
-        await deleteIdb(STAGING_DB_CONFIG.dbName).catch(() => {});
+    async _deleteStagingDb(dbName) {
+        await deleteIdb(dbName).catch(() => {});
     }
 
     async _parseStagingJsonFile(db, path) {
@@ -816,12 +1123,12 @@ export class BaseBackupManager {
         return true;
     }
 
-    _sanitizeZipPathSegment(seg) {
-        const s = String(seg ?? '');
-        const cleaned = s
+    _sanitizeZipPathSegment(segment) {
+        const cleaned = String(segment ?? '')
             .replace(/[/\\:\0]/g, '_')
             .replace(/\s+/g, '_')
-            .replace(/[^a-zA-Z0-9._-]/g, '_');
+            .replace(/[^a-zA-Z0-9._-]/g, '_')
+            .replace(/\.{2,}/g, '_');
         return cleaned ? cleaned.slice(0, 128) : 'entry';
     }
 
@@ -851,8 +1158,8 @@ export class BaseBackupManager {
                         const blobRef = entry[blobField];
                         if (blobRef && typeof blobRef === 'object' && blobRef._blobRef) {
                             const blobPath = `${basePath}/${blobRef._blobRef}`;
-                            const blobData = await this._getStagingFile(db, blobPath);
-                            if (!blobData) {
+                            const exists = await this._hasStagingFile(db, blobPath);
+                            if (!exists) {
                                 console.error(
                                     `[BackupManager] Integrity check failed: Missing blob ${blobPath}`
                                 );
@@ -867,6 +1174,128 @@ export class BaseBackupManager {
             }
         }
         return true;
+    }
+
+    async _hydrateStagedEntry(config, rawEntry, stagingDb, basePath) {
+        const integrityError = () => new Error('backup_integrity_check_failed');
+        if (
+            config.required &&
+            (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry))
+        ) {
+            throw integrityError();
+        }
+        const entry = { ...rawEntry };
+        for (const field of config.blobFields) {
+            const ref = entry[field];
+            if (!(ref && typeof ref === 'object' && ref._blobRef)) {
+                if (config.required && ref != null) throw integrityError();
+                continue;
+            }
+            if (config.required && !this._isSafeZipPath(ref._blobRef)) throw integrityError();
+            const data = await this._getStagingFile(stagingDb, `${basePath}/${ref._blobRef}`);
+            if (
+                config.required &&
+                (!(data instanceof Blob) ||
+                    (ref.size !== undefined && ref.size !== data.size) ||
+                    (ref.type !== undefined && typeof ref.type !== 'string'))
+            ) {
+                throw integrityError();
+            }
+            if (data) {
+                const type = ref.type || 'application/octet-stream';
+                entry[field] =
+                    data instanceof Blob && data.type === type ? data : new Blob([data], { type });
+            } else {
+                delete entry[field];
+            }
+        }
+        return entry;
+    }
+
+    async _prepareRequiredEntries(configKey, config, index, stagingDb, basePath, context) {
+        const entries = [];
+        const seenKeys = new Set();
+        for (const rawEntry of index) {
+            const entry = await this._hydrateStagedEntry(config, rawEntry, stagingDb, basePath);
+            const normalized = this._normalizeEntriesForImport(configKey, entry, context);
+            if (!normalized.length) throw new Error('backup_integrity_check_failed');
+            for (const row of normalized) {
+                // Required media stores use flat IDs. Do not silently overwrite duplicate rows.
+                const key = row?.[config.keyPath || 'id'];
+                if (
+                    !((typeof key === 'string' && key.length > 0) || Number.isFinite(key)) ||
+                    seenKeys.has(key)
+                ) {
+                    throw new Error('backup_integrity_check_failed');
+                }
+                seenKeys.add(key);
+                entries.push(row);
+            }
+        }
+        return entries;
+    }
+
+    async _writeRequiredMedia(config, entries, capturePrevious = false, keysToRemove = null) {
+        const db = await this._openDatabase(config.dbName, config.version, config.storeName);
+        try {
+            return await this._replaceRequiredStore(
+                db,
+                config.storeName,
+                entries,
+                capturePrevious,
+                keysToRemove
+            );
+        } finally {
+            db.close();
+        }
+    }
+
+    /** @returns {Promise<any[]>} */
+    _replaceRequiredStore(db, storeName, entries, capturePrevious = false, keysToRemove = null) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readwrite');
+            let failure;
+            let previous = [];
+            tx.oncomplete = () => resolve(previous);
+            tx.onerror = (event) => {
+                failure ??= /** @type {IDBRequest | null} */ (event.target)?.error || tx.error;
+                // Let the default request-error action abort the entire transaction.
+            };
+            tx.onabort = () => reject(failure || tx.error || new Error('restore_failed'));
+            const abort = (error) => {
+                failure = error;
+                // A synchronous put failure does not roll back an already queued clear.
+                try {
+                    tx.abort();
+                } catch {
+                    reject(error);
+                }
+            };
+            try {
+                const store = tx.objectStore(storeName);
+                const replace = () => {
+                    try {
+                        if (keysToRemove === null) store.clear();
+                        else for (const key of keysToRemove) store.delete(key);
+                        for (const entry of entries) store.put(entry);
+                    } catch (error) {
+                        abort(error);
+                    }
+                };
+                if (capturePrevious) {
+                    // Capture the old rows inside the same transaction as their replacement.
+                    const request = store.getAll();
+                    request.onsuccess = () => {
+                        previous = request.result;
+                        replace();
+                    };
+                } else {
+                    replace();
+                }
+            } catch (error) {
+                abort(error);
+            }
+        });
     }
 
     async _importIDBFromStaging(configKey, stagingDb, basePath, onProgress, restoreContext = {}) {
@@ -898,6 +1327,19 @@ export class BaseBackupManager {
             }
             const index = JSON.parse(await indexData.text());
             if (!Array.isArray(index)) throw new Error('backup_integrity_check_failed');
+            if (config.required) {
+                const entries = await this._prepareRequiredEntries(
+                    configKey,
+                    config,
+                    index,
+                    stagingDb,
+                    resolvedBasePath,
+                    restoreContext
+                );
+                await this._writeRequiredMedia(config, entries);
+                onProgress?.(100);
+                return;
+            }
             const db = await this._openDatabase(config.dbName, config.version, config.storeName);
             const total = index.length;
             try {
@@ -909,21 +1351,12 @@ export class BaseBackupManager {
                 let skippedEntries = 0;
                 const skippedReasonCounts = new Map();
                 for (let i = 0; i < index.length; i++) {
-                    const entry = { ...index[i] };
-                    for (const blobField of config.blobFields) {
-                        const blobRef = entry[blobField];
-                        if (blobRef && typeof blobRef === 'object' && blobRef._blobRef) {
-                            const blobPath = `${resolvedBasePath}/${blobRef._blobRef}`;
-                            const blobData = await this._getStagingFile(stagingDb, blobPath);
-                            if (blobData) {
-                                entry[blobField] = new Blob([blobData], {
-                                    type: blobRef.type || 'application/octet-stream'
-                                });
-                            } else {
-                                delete entry[blobField];
-                            }
-                        }
-                    }
+                    const entry = await this._hydrateStagedEntry(
+                        config,
+                        index[i],
+                        stagingDb,
+                        resolvedBasePath
+                    );
 
                     const entriesToImport = this._normalizeEntriesForImport(
                         configKey,
@@ -936,9 +1369,6 @@ export class BaseBackupManager {
                                 store.put(normalizedEntry)
                             );
                         } catch (entryError) {
-                            if (config.required) {
-                                throw entryError;
-                            }
                             const entryErrorMsg = entryError?.message || String(entryError);
                             skippedEntries++;
                             skippedReasonCounts.set(
@@ -951,7 +1381,7 @@ export class BaseBackupManager {
                         onProgress?.(((i + 1) / total) * 100);
                     }
                 }
-                if (!config.required && skippedEntries > 0) {
+                if (skippedEntries > 0) {
                     const reasonSummary = [...skippedReasonCounts.entries()]
                         .sort((a, b) => b[1] - a[1])
                         .slice(0, 3)
