@@ -1,4 +1,22 @@
 {
+  "4.0.2": {
+    "en": [
+      "New tabs open faster, and wallpapers load, crop, and switch more smoothly.",
+      "Browsing and previewing photos is more responsive, and the Dock displays shortcut icons more reliably.",
+      "Improved backup and restore reliability, including WebDAV backups."
+    ],
+    "zh_CN": [
+      "新标签页启动更快，壁纸加载、裁切和切换更顺畅。",
+      "图库浏览和大图预览更灵敏，Dock 快捷链接图标显示更稳定。",
+      "提高备份与恢复的可靠性，包括 WebDAV 备份。"
+    ],
+    "zh_TW": [
+      "新分頁開啟更快，桌布載入、裁切和切換更流暢。",
+      "圖庫瀏覽和大圖預覽更靈敏，Dock 快速連結圖示顯示更穩定。",
+      "提升備份與還原的可靠性，包括 WebDAV 備份。"
+    ],
+    "moreUrl": ""
+  },
   "4.0.1": {
     "en": [
       "Choose Google or DuckDuckGo for optional online suggestions without changing your search engine.",
