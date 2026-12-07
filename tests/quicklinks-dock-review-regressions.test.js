@@ -272,6 +272,25 @@ it.runIf(!IS_SAFARI)('does not reserve capacity for orphan pins when only a link
     expect(getStorageData().quicklinksDockPins).toEqual([b]);
 });
 
+it.runIf(!IS_SAFARI)('rebases folder renames without reverting remote membership', async () => {
+    const folder = 'qfolder_saved';
+    const folderData = { _id: folder, type: 'folder', title: 'Before', children: [a] };
+    const seed = { [folder]: folderData, [a]: item(a), [b]: item(b) };
+    await initStore({ quicklinksItems: [photo, settings, folder, 'qlink_missing'],
+        quicklinksDockPins: [a], ...chromeSet('previous', seed) });
+    const set = chrome.storage.sync.set.getMockImplementation();
+    let delivered = false;
+    vi.spyOn(chrome.storage.sync, 'set').mockImplementation(async (patch) => {
+        await set(patch);
+        if (!delivered && Object.keys(patch).some((key) => key.endsWith('_index'))) {
+            delivered = true;
+            await set(chromeSet('remote', { ...seed, [folder]: { ...folderData, children: [a, b] } }));
+        }
+    });
+    await store.renameFolder(folder, 'After');
+    expect(store.getItem(folder)).toMatchObject({ title: 'After', children: [a, b] });
+});
+
 it.runIf(!IS_SAFARI)('initializes default pins from valid links despite unresolved layout entries', async () => {
     await initStore({
         quicklinksItems: [photo, settings, a, b],

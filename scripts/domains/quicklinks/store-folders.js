@@ -300,12 +300,19 @@ export const STORE_FOLDER_METHODS = {
         const safeTitle = String(newTitle || '')
             .trim()
             .slice(0, CONFIG.MAX_FOLDER_TITLE_LENGTH);
-        const updatedFolder = { ...folder, title: safeTitle };
-
         const committed = await this._enqueueWrite(async () => {
             return this._commit({
-                itemsToSet: { [folderId]: updatedFolder },
-                apply: ({ items, dockPins, tags }) => ({ items, dockPins, tags })
+                includeItemsMap: true,
+                apply: ({ items, dockPins, tags, itemsById }) => {
+                    const current = itemsById.get(folderId);
+                    if (current?.type !== 'folder') return { items, dockPins, tags };
+                    return {
+                        items,
+                        dockPins,
+                        tags,
+                        itemsToSet: { [folderId]: { ...current, title: safeTitle } }
+                    };
+                }
             });
         });
         await this._applyCommittedStateToMemory(committed);
