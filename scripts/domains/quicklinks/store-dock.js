@@ -48,9 +48,11 @@ export const STORE_DOCK_METHODS = {
             void this._enqueueWrite(() =>
                 this._commit({
                     includeItemsMap: true,
-                    apply: ({ items, dockPins, itemsById }) => {
+                    apply: ({ items, dockPins, itemsById, unresolvedLayoutIds = [] }) => {
+                        // Pins, layout and folder membership can arrive in separate sync events.
+                        if (unresolvedLayoutIds.length) return null;
                         const candidates = this._collectDockPinCandidatesFromSnapshot(
-                            items,
+                            [...items, ...unresolvedLayoutIds],
                             itemsById,
                             { allowMissing: true }
                         );
@@ -141,31 +143,49 @@ export const STORE_DOCK_METHODS = {
         const committed = await this._enqueueWrite(() =>
             this._commit({
                 includeItemsMap: true,
-                apply: ({ items, dockPins, tags, itemsById }) => {
+                apply: ({ items, dockPins, tags, itemsById, unresolvedLayoutIds = [] }) => {
                     // Keep pins referenced by a layout even if an entity shard is still in flight.
                     const candidates = this._collectDockPinCandidatesFromSnapshot(
-                        items,
+                        [...items, ...unresolvedLayoutIds],
                         itemsById,
                         {
                             allowMissing: true
                         }
                     );
                     const visibleOrPending = this._dedupeIdsPreserveOrder(
-                        dockPins.filter((pid) => candidates.has(pid))
+                        unresolvedLayoutIds.length
+                            ? dockPins
+                            : dockPins.filter((pid) => candidates.has(pid))
+                    );
+                    const visiblePins = visibleOrPending.filter(
+                        (pid) =>
+                            candidates.has(pid) && (this._isSystemItemId(pid) || itemsById.has(pid))
                     );
                     const limit = this._getDockLimit();
                     if (visibleOrPending.includes(id)) {
                         result = { ok: true, reason: 'already' };
                     } else if (!limit) {
                         result = { ok: false, reason: 'disabled' };
-                    } else if (visibleOrPending.length >= limit) {
+                    } else if (visiblePins.length >= limit) {
                         result = { ok: false, reason: 'full' };
                     } else if (
                         candidates.has(id) &&
                         (this._isSystemItemId(id) || itemsById.has(id))
                     ) {
                         result = { ok: true };
-                        return { items, dockPins: [...visibleOrPending, id], tags };
+                        // An explicit pin takes a visible slot; retain unknown pins after it
+                        // rather than deleting them or letting them hide this successful action.
+                        const nextPins =
+                            visibleOrPending.length < limit
+                                ? [...visibleOrPending, id]
+                                : [
+                                      ...visiblePins,
+                                      id,
+                                      ...visibleOrPending.filter(
+                                          (pid) => !visiblePins.includes(pid)
+                                      )
+                                  ];
+                        return { items, dockPins: nextPins, tags };
                     } else {
                         // This was a valid request in the visible view, but the item was removed.
                         result = { ok: true, reason: 'noop' };

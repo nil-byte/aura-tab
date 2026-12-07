@@ -29,6 +29,14 @@ const CHROME_STORAGE_KEYS = Object.freeze({
     ACTIVE_SET_KEY: 'quicklinksActiveSet',
     CHUNK_SET_PREFIX: 'quicklinksChunkSet_'
 });
+const COMMIT_BASELINE_KEYS = [
+    'quicklinksItems',
+    'quicklinksDockPins',
+    'quicklinksTags',
+    CHROME_STORAGE_KEYS.STORAGE_REVISION_KEY,
+    CHROME_STORAGE_KEYS.ACTIVE_SET_KEY
+];
+const COMMIT_BASELINE_CHANGED = '[Store] Quicklinks changed before publish';
 
 // Chrome stores link entities in immutable chunk sets (quicklinksActiveSet / quicklinksChunkSet_*).
 export const CHROME_PERSISTENCE = {
@@ -95,19 +103,90 @@ export const CHROME_PERSISTENCE = {
             await syncStorage.remove(safe.slice(i, i + batchSize));
         }
     },
-    _hasMissingLayoutEntities(items, itemsById) {
-        return items.some(
-            (id) => id !== CONFIG.PAGE_BREAK && !this._isSystemItemId(id) && !itemsById.has(id)
+    _isMissingLayoutEntity(id, itemsById) {
+        return id !== CONFIG.PAGE_BREAK && !this._isSystemItemId(id) && !itemsById.has(id);
+    },
+    _readStoredLayout(data, itemsById) {
+        const rawItems = this._normalizeItems(data.quicklinksItems);
+        const unresolvedIds = new Set(
+            rawItems.filter((id) => this._isMissingLayoutEntity(id, itemsById))
         );
+        const items = unresolvedIds.size
+            ? this._normalizeItemsStructure(rawItems.filter((id) => !unresolvedIds.has(id)))
+            : rawItems;
+        return { rawItems, items, unresolvedIds };
+    },
+    _retainUnresolvedLayoutRefs({ rawItems, items, unresolvedIds }, nextItems, idsToRemove = []) {
+        if (!unresolvedIds.size) return nextItems;
+        if (
+            this._arraysEqual(items, nextItems) &&
+            !idsToRemove.some((id) => unresolvedIds.has(id))
+        ) {
+            return rawItems;
+        }
+        const nextIds = new Set(nextItems);
+        const removed = new Set(idsToRemove);
+        const before = new Map();
+        const after = new Map();
+        const splitPages = (entries) => {
+            const pages = [[]];
+            for (const id of entries) {
+                if (id === CONFIG.PAGE_BREAK) pages.push([]);
+                else pages.at(-1).push(id);
+            }
+            return pages;
+        };
+        const rawPages = splitPages(rawItems);
+        const nextPages = splitPages(nextItems);
+        const hiddenPages = new Map();
+        for (let index = 0; index < rawPages.length; index++) {
+            let pending = [];
+            let lastAnchor = null;
+            for (const id of rawPages[index]) {
+                if (nextIds.has(id)) {
+                    if (pending.length) before.set(id, pending);
+                    pending = [];
+                    lastAnchor = id;
+                } else if (unresolvedIds.has(id) && !removed.has(id)) {
+                    pending.push(id);
+                }
+            }
+            if (!pending.length) continue;
+            if (lastAnchor) {
+                after.set(lastAnchor, pending);
+            } else {
+                const nextAnchor = rawPages
+                    .slice(index + 1)
+                    .flat()
+                    .find((id) => nextIds.has(id));
+                const pageIndex = nextPages.findIndex((page) => page.includes(nextAnchor));
+                const slot = pageIndex < 0 ? nextPages.length : pageIndex;
+                hiddenPages.set(slot, [...(hiddenPages.get(slot) ?? []), pending]);
+            }
+        }
+        // Hidden-only pages may survive, but must never introduce a visible page boundary.
+        const pages = [];
+        for (let index = 0; index <= nextPages.length; index++) {
+            pages.push(...(hiddenPages.get(index) ?? []));
+            if (index < nextPages.length) {
+                pages.push(
+                    nextPages[index].flatMap((id) => [
+                        ...(before.get(id) ?? []),
+                        id,
+                        ...(after.get(id) ?? [])
+                    ])
+                );
+            }
+        }
+        return pages.flatMap((page, index) => (index ? [CONFIG.PAGE_BREAK, ...page] : page));
     },
     _readChunkSnapshot(data) {
         const pointer = data[CHROME_STORAGE_KEYS.ACTIVE_SET_KEY];
         const activeSetId = typeof pointer === 'string' && pointer ? pointer : null;
         const itemsById = new Map();
         if (!activeSetId) {
-            const hasLayoutEntities = this._hasMissingLayoutEntities(
-                this._normalizeItems(data.quicklinksItems),
-                itemsById
+            const hasLayoutEntities = this._normalizeItems(data.quicklinksItems).some((id) =>
+                this._isMissingLayoutEntity(id, itemsById)
             );
             return {
                 activeSetId,
@@ -139,11 +218,8 @@ export const CHROME_PERSISTENCE = {
                 if (id) itemsById.set(id, item);
             }
         }
-        // Sync can deliver layout and pointer changes separately, even when the set's
-        // own manifest and chunks are already present.
-        if (this._hasMissingLayoutEntities(this._normalizeItems(data.quicklinksItems), itemsById)) {
-            return { activeSetId, complete: false };
-        }
+        // A complete chunk set can coexist with stale or not-yet-synced layout references.
+        // Hydration skips unresolved IDs without deleting them from storage.
         return { activeSetId, indexKey, chunkKeys, itemsById, complete: true };
     },
     _readCompleteChunkSnapshot(data) {
@@ -208,6 +284,7 @@ export const CHROME_PERSISTENCE = {
         if (!error) return false;
         const message = error.message || String(error);
         return (
+            message === COMMIT_BASELINE_CHANGED ||
             message.includes('QUOTA_BYTES') ||
             message.includes('MAX_WRITE_OPERATIONS') ||
             message.includes('network') ||
@@ -230,6 +307,16 @@ export const CHROME_PERSISTENCE = {
         );
         if (peak > limit) throw new Error(`sync quota exceeded (${peak}/${limit})`);
     },
+    async _assertCommitBaselineUnchanged(base) {
+        const latest = await syncStorage.get(COMMIT_BASELINE_KEYS);
+        if (
+            COMMIT_BASELINE_KEYS.some(
+                (key) => JSON.stringify(latest[key]) !== JSON.stringify(base[key])
+            )
+        ) {
+            throw new Error(COMMIT_BASELINE_CHANGED);
+        }
+    },
     async _precheckBulkAddSyncQuota({ itemsToSet, apply }) {
         if (!itemsToSet || typeof itemsToSet !== 'object' || Object.keys(itemsToSet).length === 0) {
             return { ok: true };
@@ -240,8 +327,9 @@ export const CHROME_PERSISTENCE = {
         try {
             const base = await syncStorage.get(null);
             const chunkSnapshot = this._readCompleteChunkSnapshot(base);
+            const layout = this._readStoredLayout(base, chunkSnapshot.itemsById);
             const next = apply({
-                items: this._normalizeItems(base.quicklinksItems),
+                items: layout.items,
                 dockPins: this._normalizeDockPins(base.quicklinksDockPins),
                 tags: this._normalizeTagLibrary(base.quicklinksTags),
                 itemsById: chunkSnapshot?.itemsById ?? null
@@ -260,7 +348,7 @@ export const CHROME_PERSISTENCE = {
             };
             const updates = {
                 storageVersion: CONFIG.STORAGE_VERSION,
-                quicklinksItems: nextItems,
+                quicklinksItems: this._retainUnresolvedLayoutRefs(layout, nextItems),
                 quicklinksDockPins: nextDockPins,
                 [CHROME_STORAGE_KEYS.STORAGE_REVISION_KEY]: this._generateStorageRevision(),
                 [CHROME_STORAGE_KEYS.ACTIVE_SET_KEY]: probeSetId
@@ -316,32 +404,44 @@ export const CHROME_PERSISTENCE = {
             const storageChangeVersion = this._storageChangeVersion;
             const base = await syncStorage.get(null);
             const chunkSnapshot = this._readCompleteChunkSnapshot(base);
-            const baseItems = this._normalizeItems(base.quicklinksItems);
+            const layout = this._readStoredLayout(base, chunkSnapshot.itemsById);
+            const hasUnresolvedLayout = layout.unresolvedIds.size > 0;
             const baseDockPins = this._normalizeDockPins(base.quicklinksDockPins);
             const baseTags = this._normalizeTagLibrary(base.quicklinksTags);
             const next = apply({
-                items: baseItems,
+                items: layout.items,
                 dockPins: baseDockPins,
                 tags: baseTags,
-                itemsById: includeItemsMap ? chunkSnapshot.itemsById : null
+                itemsById: includeItemsMap ? chunkSnapshot.itemsById : null,
+                unresolvedLayoutIds: [...layout.unresolvedIds]
             });
+            if (next === null) {
+                return {
+                    items: layout.items,
+                    dockPins: baseDockPins,
+                    tags: baseTags,
+                    itemsById: chunkSnapshot.itemsById,
+                    activeSetId: chunkSnapshot.activeSetId,
+                    storageChangeVersion
+                };
+            }
             const { nextItems, nextDockPins } = this._normalizeCommitItemsAndDock(next);
             const nextTags = this._normalizeTagLibrary(next?.tags ?? baseTags);
             const tagsChanged = !this._arraysEqual(baseTags, nextTags);
             const revision = this._generateStorageRevision();
             this._lastLocalStorageRevision = revision;
+            const idsToRemove = Array.isArray(itemIdsToRemove)
+                ? itemIdsToRemove.filter(Boolean)
+                : [];
             const updates = {
                 storageVersion: CONFIG.STORAGE_VERSION,
-                quicklinksItems: nextItems,
+                quicklinksItems: this._retainUnresolvedLayoutRefs(layout, nextItems, idsToRemove),
                 quicklinksDockPins: nextDockPins,
                 [CHROME_STORAGE_KEYS.STORAGE_REVISION_KEY]: revision
             };
             if (tagsChanged) {
                 updates.quicklinksTags = nextTags;
             }
-            const idsToRemove = Array.isArray(itemIdsToRemove)
-                ? itemIdsToRemove.filter(Boolean)
-                : [];
             const itemUpdates = next.itemsToSet ?? itemsToSet;
             const hasItemsToSet = Boolean(
                 itemUpdates &&
@@ -350,7 +450,7 @@ export const CHROME_PERSISTENCE = {
             );
             const hasItemChanges = hasItemsToSet || idsToRemove.length > 0;
             const assertCompleteLayout = (map) => {
-                if (this._hasMissingLayoutEntities(nextItems, map)) {
+                if (nextItems.some((id) => this._isMissingLayoutEntity(id, map))) {
                     throw new Error(
                         '[Store] Cannot publish a layout with missing quicklink entities'
                     );
@@ -369,6 +469,7 @@ export const CHROME_PERSISTENCE = {
             }
             if (!hasItemChanges) {
                 assertCompleteLayout(chunkSnapshot.itemsById);
+                if (hasUnresolvedLayout) await this._assertCommitBaselineUnchanged(base);
                 await syncStorage.set(updates);
                 return {
                     items: nextItems,
@@ -411,6 +512,8 @@ export const CHROME_PERSISTENCE = {
             this._assertChunkPublishFits(base, stagedChunkData, published);
             stagedKeys = Object.keys(stagedChunkData);
             await setStorageInChunks('sync', stagedChunkData);
+            // A missing reference can be a remote generation that arrived while staging.
+            if (hasUnresolvedLayout) await this._assertCommitBaselineUnchanged(base);
             await syncStorage.set(published);
             stagedKeys = [];
             await this._cleanupChunkKeys(baseIndexKey ? [baseIndexKey, ...baseChunkKeys] : []);
