@@ -1,4 +1,19 @@
 {
+  "4.0.3": {
+    "en": [
+      "Keeps Dock pins and Launchpad page layouts intact while Chrome sync is catching up.",
+      "Folder renames preserve other shortcut edits made at the same time."
+    ],
+    "zh_CN": [
+      "Chrome 同步尚未完成时，保留 Dock 固定项和启动台分页布局。",
+      "重命名文件夹时保留同时进行的其他快捷链接编辑。"
+    ],
+    "zh_TW": [
+      "Chrome 同步尚未完成時，保留 Dock 釘選項目與啟動台分頁配置。",
+      "重新命名資料夾時保留同時進行的其他快速連結編輯。"
+    ],
+    "moreUrl": ""
+  },
   "4.0.2": {
     "en": [
       "New tabs open faster, and wallpapers load, crop, and switch more smoothly.",
