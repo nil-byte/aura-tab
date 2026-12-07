@@ -7,14 +7,14 @@
 <p align="center">A customizable new tab for Chrome, Edge, and Safari, with rotating wallpapers and a Dock for your favorite sites.</p>
 
 <p align="center">
-  <a href="https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja"><img src="docs/images/browsers/chrome.svg" alt="" width="22" height="22"> Chrome Web Store</a>
-  &nbsp;·&nbsp;
-  <a href="#install"><img src="docs/images/browsers/edge.svg" alt="" width="22" height="22"> Edge setup</a>
-  &nbsp;·&nbsp;
-  <a href="https://apps.apple.com/app/id6776296610"><img src="docs/images/browsers/safari.svg" alt="" width="22" height="22"> Safari for Mac</a>
+  <a href="https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja"><img src="docs/images/browsers/chrome.svg" alt="Chrome Web Store" width="120" height="36"></a>
+  <a href="#install"><img src="docs/images/browsers/edge.svg" alt="Edge setup" width="120" height="36"></a>
+  <a href="https://apps.apple.com/app/id6776296610"><img src="docs/images/browsers/safari.svg" alt="Safari for Mac" width="120" height="36"></a>
 </p>
 
 <p align="center">
+  <a href="https://github.com/nil-byte/aura-tab/stargazers"><img src="https://img.shields.io/github/stars/nil-byte/aura-tab?logo=github&amp;label=Stars&amp;color=dbab35" alt="GitHub stars"></a>
+  <a href="https://github.com/nil-byte/aura-tab/releases"><img src="https://img.shields.io/github/downloads/nil-byte/aura-tab/total?label=Downloads&amp;color=238636" alt="GitHub release downloads"></a>
   <a href="https://github.com/nil-byte/aura-tab/releases/latest"><img src="https://img.shields.io/github/v/release/nil-byte/aura-tab?label=release" alt="Latest GitHub release"></a>
   <a href="https://github.com/nil-byte/aura-tab/actions/workflows/ci.yml"><img src="https://github.com/nil-byte/aura-tab/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
@@ -24,7 +24,7 @@
   <a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#development">Development</a> · <a href="#中文">中文</a>
 </p>
 
-![Aura Tab desktop with a photo wallpaper, search bar, and shortcut Dock](docs/images/desktop.png)
+![Aura Tab new tab with a mountain wallpaper, a clock, and the shortcut Dock](docs/images/desktop.jpg)
 
 ## Install
 
@@ -62,25 +62,28 @@
 
 ## Screenshots
 
-### Dock & Quick Links
+### Launchpad
 
-![Dock](docs/images/dock.png)
+![Launchpad with a searchable grid of site shortcuts](docs/images/launchpad.jpg)
 
-### Launchpad Mode
+### Search
 
-![Launchpad](docs/images/launchpad.png)
-
-### Settings Window
-
-![Settings](docs/images/setting.jpg)
+![Search panel with the available search engines](docs/images/search.jpg)
 
 ### Photo Viewer
 
-![Photo Viewer](docs/images/photo.jpg)
+![Photo viewer with a gallery and wallpaper controls](docs/images/photo.jpg)
 
-### More Features
+### Settings
 
-![Features](docs/images/case.jpg)
+![Settings window with appearance, Dock, language, and data preferences](docs/images/setting.jpg)
+
+<details>
+<summary>Another wallpaper and Dock layout</summary>
+
+![Aura Tab with a snowy mountain wallpaper and a compact shortcut Dock](docs/images/dock.png)
+
+</details>
 
 ## Development
 
