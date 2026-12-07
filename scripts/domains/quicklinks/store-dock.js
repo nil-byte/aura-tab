@@ -48,11 +48,11 @@ export const STORE_DOCK_METHODS = {
             void this._enqueueWrite(() =>
                 this._commit({
                     includeItemsMap: true,
-                    apply: ({ items, dockPins, itemsById, hasUnresolvedLayout }) => {
+                    apply: ({ items, dockPins, itemsById, unresolvedLayoutIds = [] }) => {
                         // An unresolved folder may still account for an otherwise unknown pin.
-                        if (hasUnresolvedLayout) return null;
+                        if (unresolvedLayoutIds.some((id) => this._isFolderId(id))) return null;
                         const candidates = this._collectDockPinCandidatesFromSnapshot(
-                            items,
+                            [...items, ...unresolvedLayoutIds],
                             itemsById,
                             { allowMissing: true }
                         );
@@ -143,17 +143,17 @@ export const STORE_DOCK_METHODS = {
         const committed = await this._enqueueWrite(() =>
             this._commit({
                 includeItemsMap: true,
-                apply: ({ items, dockPins, tags, itemsById, hasUnresolvedLayout }) => {
+                apply: ({ items, dockPins, tags, itemsById, unresolvedLayoutIds = [] }) => {
                     // Keep pins referenced by a layout even if an entity shard is still in flight.
                     const candidates = this._collectDockPinCandidatesFromSnapshot(
-                        items,
+                        [...items, ...unresolvedLayoutIds],
                         itemsById,
                         {
                             allowMissing: true
                         }
                     );
                     const visibleOrPending = this._dedupeIdsPreserveOrder(
-                        hasUnresolvedLayout
+                        unresolvedLayoutIds.some((pid) => this._isFolderId(pid))
                             ? dockPins
                             : dockPins.filter((pid) => candidates.has(pid))
                     );

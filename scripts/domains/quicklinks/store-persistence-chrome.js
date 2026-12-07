@@ -127,33 +127,58 @@ export const CHROME_PERSISTENCE = {
         const nextIds = new Set(nextItems);
         const removed = new Set(idsToRemove);
         const before = new Map();
-        let pending = [];
-        const hasUnresolved = () => pending.some((id) => unresolvedIds.has(id));
-        for (const id of rawItems) {
-            if (id === CONFIG.PAGE_BREAK) {
-                pending.push(id);
-            } else if (nextIds.has(id)) {
-                if (hasUnresolved()) before.set(id, pending);
-                pending = [];
-            } else if (unresolvedIds.has(id) && !nextIds.has(id) && !removed.has(id)) {
-                pending.push(id);
+        const after = new Map();
+        const splitPages = (entries) => {
+            const pages = [[]];
+            for (const id of entries) {
+                if (id === CONFIG.PAGE_BREAK) pages.push([]);
+                else pages.at(-1).push(id);
             }
-        }
-        // Reinsert unresolved runs with their explicit boundaries, including missing-only pages.
-        const out = [];
-        const appendRun = (run) => {
-            if (!run) return;
-            if (run.includes(CONFIG.PAGE_BREAK)) {
-                while (out.at(-1) === CONFIG.PAGE_BREAK) out.pop();
-            }
-            out.push(...run);
+            return pages;
         };
-        for (const id of nextItems) {
-            appendRun(before.get(id));
-            out.push(id);
+        const rawPages = splitPages(rawItems);
+        const nextPages = splitPages(nextItems);
+        const hiddenPages = new Map();
+        for (let index = 0; index < rawPages.length; index++) {
+            let pending = [];
+            let lastAnchor = null;
+            for (const id of rawPages[index]) {
+                if (nextIds.has(id)) {
+                    if (pending.length) before.set(id, pending);
+                    pending = [];
+                    lastAnchor = id;
+                } else if (unresolvedIds.has(id) && !removed.has(id)) {
+                    pending.push(id);
+                }
+            }
+            if (!pending.length) continue;
+            if (lastAnchor) {
+                after.set(lastAnchor, pending);
+            } else {
+                const nextAnchor = rawPages
+                    .slice(index + 1)
+                    .flat()
+                    .find((id) => nextIds.has(id));
+                const pageIndex = nextPages.findIndex((page) => page.includes(nextAnchor));
+                const slot = pageIndex < 0 ? nextPages.length : pageIndex;
+                hiddenPages.set(slot, [...(hiddenPages.get(slot) ?? []), pending]);
+            }
         }
-        if (hasUnresolved()) appendRun(pending);
-        return out;
+        // Hidden-only pages may survive, but must never introduce a visible page boundary.
+        const pages = [];
+        for (let index = 0; index <= nextPages.length; index++) {
+            pages.push(...(hiddenPages.get(index) ?? []));
+            if (index < nextPages.length) {
+                pages.push(
+                    nextPages[index].flatMap((id) => [
+                        ...(before.get(id) ?? []),
+                        id,
+                        ...(after.get(id) ?? [])
+                    ])
+                );
+            }
+        }
+        return pages.flatMap((page, index) => (index ? [CONFIG.PAGE_BREAK, ...page] : page));
     },
     _readChunkSnapshot(data) {
         const pointer = data[CHROME_STORAGE_KEYS.ACTIVE_SET_KEY];
@@ -388,7 +413,7 @@ export const CHROME_PERSISTENCE = {
                 dockPins: baseDockPins,
                 tags: baseTags,
                 itemsById: includeItemsMap ? chunkSnapshot.itemsById : null,
-                hasUnresolvedLayout
+                unresolvedLayoutIds: [...layout.unresolvedIds]
             });
             if (next === null) {
                 return {

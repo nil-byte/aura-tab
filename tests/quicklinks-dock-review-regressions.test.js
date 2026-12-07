@@ -223,6 +223,55 @@ it.runIf(!IS_SAFARI)('reserves Dock capacity for pins whose folder has not synce
     expect(getStorageData().quicklinksDockPins).toEqual([a]);
 });
 
+it.runIf(!IS_SAFARI)('keeps edited visible pages stable when unresolved entries are reinserted', async () => {
+    await initStore({ quicklinksItems: [photo, settings, a, b], quicklinksDockPins: [a],
+        ...chromeSet('previous', { [a]: item(a), [b]: item(b) }) });
+    const missing = 'qlink_missing';
+    const pb = '__PAGE_BREAK__';
+    for (const raw of [
+        [photo, settings, a, pb, missing, b, c],
+        [photo, settings, a, pb, missing, pb, b, c],
+        [photo, settings, missing, a, b, pb, c],
+        [photo, settings, a, pb, b, missing]
+    ]) {
+        const layout = store._readStoredLayout({ quicklinksItems: raw },
+            new Map([[a, item(a)], [b, item(b)], [c, item(c)]]));
+        for (const edited of [
+            [photo, settings, a, b, c],
+            [photo, settings, a, pb, c, b],
+            [photo, settings, b, c, pb, a]
+        ]) {
+            const saved = store._retainUnresolvedLayoutRefs(layout, edited);
+            expect(saved).toContain(missing);
+            expect(store._normalizeItemsStructure(saved.filter((id) => id !== missing))).toEqual(edited);
+        }
+    }
+    setStorageData({
+        quicklinksItems: [photo, settings, a, pb, missing, b, c],
+        quicklinksDockPins: [a],
+        ...chromeSet('reorder', { [a]: item(a), [b]: item(b), [c]: item(c) })
+    });
+    await store.loadData();
+    await store.reorderFromDom([[photo, settings, a], [c, b]]);
+    await store.loadData();
+    expect(store.getPage(1).map(({ _id }) => _id)).toEqual([c, b]);
+    await store.reorderFromDom([[photo, settings, a, c, b]]);
+    await store.loadData();
+    expect(store.getPages().map((page) => page.map(({ _id }) => _id))).toEqual([[photo, settings, a, c, b]]);
+});
+
+it.runIf(!IS_SAFARI)('does not reserve capacity for orphan pins when only a link is unresolved', async () => {
+    await initStore({
+        quicklinksItems: [photo, settings, 'qlink_missing', b],
+        quicklinksDockPins: [a],
+        quicklinksDockCount: 1,
+        ...chromeSet('previous', { [b]: item(b) })
+    });
+    await store._writeQueue;
+    await expect(store.pinToDock(b)).resolves.toMatchObject({ ok: true });
+    expect(getStorageData().quicklinksDockPins).toEqual([b]);
+});
+
 it.runIf(!IS_SAFARI)('initializes default pins from valid links despite unresolved layout entries', async () => {
     await initStore({
         quicklinksItems: [photo, settings, a, b],
