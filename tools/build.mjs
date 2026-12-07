@@ -44,31 +44,25 @@ const CHROME_STUB_FILES = new Set([
     join(ROOT, 'scripts/domains/quicklinks/store-persistence-safari.js')
 ]);
 
+const SHARED_STATIC_FILES = [
+    'newtab.html',
+    'LICENSE',
+    '_locales',
+    'assets/backgrounds',
+    'assets/icons'
+];
+
 export const TARGETS = Object.freeze({
     chrome: {
         manifest: 'manifest.json',
-        staticFiles: [
-            'newtab.html',
-            'favicon-offscreen.html',
-            'LICENSE',
-            '_locales',
-            'assets/backgrounds',
-            'assets/icons',
-            'assets/changelog.json'
-        ]
+        changelog: 'assets/changelog.json',
+        staticFiles: [...SHARED_STATIC_FILES, 'favicon-offscreen.html']
     },
     safari: {
         manifest: 'manifest.safari.json',
         // Release notes diverged before the merge; each store keeps its own history.
         changelog: 'assets/changelog.safari.json',
-        staticFiles: [
-            'newtab.html',
-            'LICENSE',
-            '_locales',
-            'assets/backgrounds',
-            'assets/icons',
-            'assets/changelog.json'
-        ]
+        staticFiles: SHARED_STATIC_FILES
     }
 });
 
@@ -201,9 +195,7 @@ export async function build(target, { outDir = join(ROOT, 'dist', target) } = {}
         copyEntry(entry);
     }
     copyEntry(config.manifest, 'manifest.json');
-    if (config.changelog) {
-        copyEntry(config.changelog, 'assets/changelog.json');
-    }
+    copyEntry(config.changelog, 'assets/changelog.json');
     copyEntry('scripts/platform/locales');
 
     const targetPlugin = createTargetPlugin(target);
