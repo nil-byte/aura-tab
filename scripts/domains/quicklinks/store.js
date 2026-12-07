@@ -528,13 +528,10 @@ class Store {
                 .map((item) => item._id);
             const committed = await this._enqueueWrite(() =>
                 this._commit({
-                    apply: ({ items, dockPins, hasUnresolvedLayout }) => {
-                        if (hasUnresolvedLayout) return null;
-                        return {
-                            items,
-                            dockPins: dockPins.length > 0 ? dockPins : this.dockPins
-                        };
-                    }
+                    apply: ({ items, dockPins }) => ({
+                        items,
+                        dockPins: dockPins.length > 0 ? dockPins : this.dockPins
+                    })
                 })
             );
             await this._applyCommittedStateToMemory(committed);

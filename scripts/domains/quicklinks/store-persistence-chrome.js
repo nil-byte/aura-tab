@@ -124,21 +124,36 @@ export const CHROME_PERSISTENCE = {
         ) {
             return rawItems;
         }
-        // Keep unresolved references near their next surviving neighbor, but out of edit-time
-        // page counts. Do not duplicate an explicitly restored entry or re-add a removed one.
         const nextIds = new Set(nextItems);
         const removed = new Set(idsToRemove);
         const before = new Map();
         let pending = [];
+        const hasUnresolved = () => pending.some((id) => unresolvedIds.has(id));
         for (const id of rawItems) {
-            if (nextIds.has(id) && id !== CONFIG.PAGE_BREAK && pending.length) {
-                before.set(id, [...(before.get(id) ?? []), ...pending]);
+            if (id === CONFIG.PAGE_BREAK) {
+                pending.push(id);
+            } else if (nextIds.has(id)) {
+                if (hasUnresolved()) before.set(id, pending);
                 pending = [];
             } else if (unresolvedIds.has(id) && !nextIds.has(id) && !removed.has(id)) {
                 pending.push(id);
             }
         }
-        return [...nextItems.flatMap((id) => [...(before.get(id) ?? []), id]), ...pending];
+        // Reinsert unresolved runs with their explicit boundaries, including missing-only pages.
+        const out = [];
+        const appendRun = (run) => {
+            if (!run) return;
+            if (run.includes(CONFIG.PAGE_BREAK)) {
+                while (out.at(-1) === CONFIG.PAGE_BREAK) out.pop();
+            }
+            out.push(...run);
+        };
+        for (const id of nextItems) {
+            appendRun(before.get(id));
+            out.push(id);
+        }
+        if (hasUnresolved()) appendRun(pending);
+        return out;
     },
     _readChunkSnapshot(data) {
         const pointer = data[CHROME_STORAGE_KEYS.ACTIVE_SET_KEY];

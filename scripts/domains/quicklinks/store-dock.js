@@ -153,7 +153,9 @@ export const STORE_DOCK_METHODS = {
                         }
                     );
                     const visibleOrPending = this._dedupeIdsPreserveOrder(
-                        dockPins.filter((pid) => candidates.has(pid))
+                        hasUnresolvedLayout
+                            ? dockPins
+                            : dockPins.filter((pid) => candidates.has(pid))
                     );
                     const limit = this._getDockLimit();
                     if (visibleOrPending.includes(id)) {
@@ -167,8 +169,7 @@ export const STORE_DOCK_METHODS = {
                         (this._isSystemItemId(id) || itemsById.has(id))
                     ) {
                         result = { ok: true };
-                        const pins = hasUnresolvedLayout ? dockPins : visibleOrPending;
-                        return { items, dockPins: [...pins, id], tags };
+                        return { items, dockPins: [...visibleOrPending, id], tags };
                     } else {
                         // This was a valid request in the visible view, but the item was removed.
                         result = { ok: true, reason: 'noop' };

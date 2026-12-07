@@ -189,6 +189,50 @@ it.runIf(!IS_SAFARI)('merges links using visible pages, without counting unresol
     expect(getStorageData().quicklinksItems).toContain(missing);
 });
 
+it.runIf(!IS_SAFARI)('retains explicit boundaries around a page whose only entity is unresolved', async () => {
+    const missing = 'qlink_missing_page';
+    const initial = {
+        quicklinksItems: [photo, settings, a, '__PAGE_BREAK__', missing, '__PAGE_BREAK__', b],
+        quicklinksDockPins: [a],
+        ...chromeSet('previous', { [a]: item(a), [b]: item(b) })
+    };
+    await initStore(initial);
+    await store.addItem(item(c));
+    const persisted = getStorageData();
+    expect(persisted.quicklinksItems).toEqual([...initial.quicklinksItems, c]);
+
+    const active = persisted.quicklinksActiveSet;
+    const key = `quicklinksChunkSet_${active}_0`;
+    setStorageData({ ...persisted, [key]: { ...persisted[key], [missing]: item(missing) } });
+    store.destroy();
+    await initStore(getStorageData());
+    expect(store.getPage(1).map(({ _id }) => _id)).toEqual([missing]);
+    expect(store.getPage(2).map(({ _id }) => _id)).toEqual([b, c]);
+});
+
+it.runIf(!IS_SAFARI)('reserves Dock capacity for pins whose folder has not synced', async () => {
+    const folder = 'qfolder_incoming';
+    await initStore({
+        quicklinksItems: [photo, settings, folder, b],
+        quicklinksDockPins: [a],
+        quicklinksDockCount: 1,
+        ...chromeSet('previous', { [a]: item(a), [b]: item(b) })
+    });
+    await store._writeQueue;
+    await expect(store.pinToDock(b)).resolves.toEqual({ ok: false, reason: 'full' });
+    expect(getStorageData().quicklinksDockPins).toEqual([a]);
+});
+
+it.runIf(!IS_SAFARI)('initializes default pins from valid links despite unresolved layout entries', async () => {
+    await initStore({
+        quicklinksItems: [photo, settings, a, b],
+        quicklinksDockPins: [],
+        ...chromeSet('previous', { [a]: item(a) })
+    });
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([photo, settings, a]);
+    expect(getStorageData().quicklinksDockPins).toEqual([photo, settings, a]);
+});
+
 it.runIf(!IS_SAFARI)('keeps a published Chrome update successful if obsolete-key removal fails', async () => {
     await initStore({
         quicklinksItems: [photo, settings, a],
