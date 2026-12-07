@@ -1,15 +1,48 @@
-# Aura Tab
+<p align="center">
+  <img src="docs/images/icon128.png" alt="" width="80" height="80">
+</p>
 
-[![Tests](https://github.com/nil-byte/aura-tab/actions/workflows/ci.yml/badge.svg)](https://github.com/nil-byte/aura-tab/actions)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-4.0.3-blue.svg)](https://github.com/nil-byte/aura-tab/releases)
-[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-brightgreen)](https://chromewebstore.google.com/detail/adeamimoopnlcflnpjgcfmebboajlkja)
+<h1 align="center">Aura Tab</h1>
 
-A beautiful, customizable New Tab page for Chrome/Edge browsers with smart backgrounds, quick links management, and immersive photo viewing.
+<p align="center">A customizable new tab for Chrome, Edge, and Safari, with rotating wallpapers and a Dock for your favorite sites.</p>
 
-[English](#features) | [中文](#功能特性)
+<p align="center">
+  <a href="https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja"><img src="docs/images/browsers/chrome.svg" alt="" width="22" height="22"> Chrome Web Store</a>
+  &nbsp;·&nbsp;
+  <a href="#install"><img src="docs/images/browsers/edge.svg" alt="" width="22" height="22"> Edge setup</a>
+  &nbsp;·&nbsp;
+  <a href="https://apps.apple.com/app/id6776296610"><img src="docs/images/browsers/safari.svg" alt="" width="22" height="22"> Safari for Mac</a>
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/nil-byte/aura-tab/releases/latest"><img src="https://img.shields.io/github/v/release/nil-byte/aura-tab?label=release" alt="Latest GitHub release"></a>
+  <a href="https://github.com/nil-byte/aura-tab/actions/workflows/ci.yml"><img src="https://github.com/nil-byte/aura-tab/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#development">Development</a> · <a href="#中文">中文</a>
+</p>
+
+![Aura Tab desktop with a photo wallpaper, search bar, and shortcut Dock](docs/images/desktop.png)
+
+## Install
+
+| Browser | Where to get Aura Tab |
+| --- | --- |
+| Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja) |
+| Edge | [GitHub Releases](https://github.com/nil-byte/aura-tab/releases/latest) · Load the unpacked extension |
+| Safari | [Mac App Store](https://apps.apple.com/app/id6776296610) · macOS 15.7 or later |
+
+<details>
+<summary>Load the GitHub release in Chrome or Edge</summary>
+
+1. Download `aura-tab-v*.zip` from the assets on the [latest release](https://github.com/nil-byte/aura-tab/releases/latest) and unzip it.
+2. Go to `chrome://extensions` in Chrome or `edge://extensions` in Edge and turn on **Developer mode**.
+3. Select **Load unpacked** and choose the folder containing `manifest.json`.
+4. Open a new tab.
+
+</details>
 
 ## Features
 
@@ -28,10 +61,6 @@ A beautiful, customizable New Tab page for Chrome/Edge browsers with smart backg
 - 🔄 **Auto-refresh**: Configurable background refresh with warmup cache strategy
 
 ## Screenshots
-
-### Desktop Experience
-
-![Desktop](docs/images/desktop.png)
 
 ### Dock & Quick Links
 
@@ -52,23 +81,6 @@ A beautiful, customizable New Tab page for Chrome/Edge browsers with smart backg
 ### More Features
 
 ![Features](docs/images/case.jpg)
-
-## Installation
-
-### Chrome Web Store (Recommended)
-
-[![Chrome Web Store Version](https://img.shields.io/chrome-web-store/v/adeamimoopnlcflnpjgcfmebboajlkja.svg?label=Chrome%20Web%20Store&style=for-the-badge&logo=googlechrome&logoColor=white&color=brightgreen)](https://chromewebstore.google.com/detail/adeamimoopnlcflnpjgcfmebboajlkja)
-
-Or install directly from [Chrome Web Store](https://chromewebstore.google.com/detail/adeamimoopnlcflnpjgcfmebboajlkja)
-
-### Manual Installation (Developer Mode)
-
-1. Download the latest release from [Releases](https://github.com/nil-byte/aura-tab/releases)
-2. Unzip the file
-3. Open Chrome/Edge and navigate to `chrome://extensions` or `edge://extensions`
-4. Enable "Developer mode" in the top right
-5. Click "Load unpacked" and select the unzipped folder
-6. Open a new tab to see Aura Tab in action!
 
 ## Development
 
@@ -97,11 +109,10 @@ npm run test:coverage
 npm run test:watch
 ```
 
-### Chrome and Safari builds
+### Chromium and Safari builds
 
-One source tree ships to both browsers. `scripts/platform/target.js` tells runtime code which
-platform it runs on; the checkout defaults to Chrome, so the repository root can be loaded
-unpacked in Chrome directly.
+Chrome and Edge share the Chromium build. Safari uses the same source tree with its own manifest and browser services.
+`scripts/platform/target.js` selects the runtime platform. The checkout defaults to Chrome and can be loaded unpacked there.
 
 ```bash
 # Chrome Web Store zip (built from dist/chrome)
@@ -178,6 +189,8 @@ This project uses the following open-source libraries:
 - [SortableJS](https://sortablejs.github.io/Sortable) - Reorderable drag-and-drop lists
 - [fflate](https://github.com/101arrowz/fflate) - High performance compression library
 
+Browser icons from [Browser Logos](https://github.com/alrra/browser-logos) under the [MIT license](docs/images/browsers/LICENSE.txt).
+
 Background image sources:
 
 - [Unsplash](https://unsplash.com) - Beautiful free photos
@@ -186,7 +199,29 @@ Background image sources:
 
 ---
 
-## 功能特性
+## 中文
+
+Aura Tab 是为 Chrome、Edge 和 Safari 打造的可自定义新标签页，支持壁纸轮播，也可以把常用网站固定到 Dock。
+
+### 安装
+
+| 浏览器 | 安装方式 |
+| --- | --- |
+| Chrome | [Chrome 网上应用店](https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja) |
+| Edge | 从 [GitHub Releases](https://github.com/nil-byte/aura-tab/releases/latest) 下载并加载扩展 |
+| Safari | [Mac App Store](https://apps.apple.com/cn/app/id6776296610) · 需要 macOS 15.7 或更高版本 |
+
+<details>
+<summary>在 Chrome 或 Edge 中手动安装</summary>
+
+1. 从[最新发布页](https://github.com/nil-byte/aura-tab/releases/latest)的 Assets 列表下载 `aura-tab-v*.zip`，然后解压。
+2. 在 Chrome 中打开 `chrome://extensions`，或在 Edge 中打开 `edge://extensions`，开启「开发者模式」。
+3. 点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的文件夹。
+4. 打开新标签页。
+
+</details>
+
+### 功能特性
 
 - 🎨 **智能背景系统**：根据屏幕尺寸自动裁剪、焦点检测、智能宽高比适配
 - 🖼️ **多源支持**：本地文件、Unsplash、Pixabay、Pexels，可配置轮播
@@ -202,24 +237,7 @@ Background image sources:
 - 📦 **启动台模式**：macOS 风格的应用启动器，支持文件夹组织
 - 🔄 **自动刷新**：可配置的背景刷新，预热缓存策略
 
-## 安装
-
-### Chrome Web Store（推荐）
-
-[![Chrome Web Store Version](https://img.shields.io/chrome-web-store/v/adeamimoopnlcflnpjgcfmebboajlkja.svg?label=Chrome%20Web%20Store&style=for-the-badge&logo=googlechrome&logoColor=white&color=brightgreen)](https://chromewebstore.google.com/detail/adeamimoopnlcflnpjgcfmebboajlkja)
-
-或直接访问 [Chrome Web Store](https://chromewebstore.google.com/detail/adeamimoopnlcflnpjgcfmebboajlkja) 安装
-
-### 手动安装（开发者模式）
-
-1. 从 [Releases](https://github.com/nil-byte/aura-tab/releases) 下载最新版本
-2. 解压文件
-3. 打开 Chrome/Edge，访问 `chrome://extensions` 或 `edge://extensions`
-4. 开启右上角"开发者模式"
-5. 点击"加载已解压的扩展程序"，选择解压后的文件夹
-6. 打开新标签页即可使用
-
-## 感谢
+### 感谢
 
 如果这个项目对你有帮助，请给个 ⭐ Star！
 
