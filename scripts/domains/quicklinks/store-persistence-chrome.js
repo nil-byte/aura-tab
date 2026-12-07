@@ -95,19 +95,16 @@ export const CHROME_PERSISTENCE = {
             await syncStorage.remove(safe.slice(i, i + batchSize));
         }
     },
-    _hasMissingLayoutEntities(items, itemsById) {
-        return items.some(
-            (id) => id !== CONFIG.PAGE_BREAK && !this._isSystemItemId(id) && !itemsById.has(id)
-        );
+    _isMissingLayoutEntity(id, itemsById) {
+        return id !== CONFIG.PAGE_BREAK && !this._isSystemItemId(id) && !itemsById.has(id);
     },
     _readChunkSnapshot(data) {
         const pointer = data[CHROME_STORAGE_KEYS.ACTIVE_SET_KEY];
         const activeSetId = typeof pointer === 'string' && pointer ? pointer : null;
         const itemsById = new Map();
         if (!activeSetId) {
-            const hasLayoutEntities = this._hasMissingLayoutEntities(
-                this._normalizeItems(data.quicklinksItems),
-                itemsById
+            const hasLayoutEntities = this._normalizeItems(data.quicklinksItems).some((id) =>
+                this._isMissingLayoutEntity(id, itemsById)
             );
             return {
                 activeSetId,
@@ -139,11 +136,8 @@ export const CHROME_PERSISTENCE = {
                 if (id) itemsById.set(id, item);
             }
         }
-        // Sync can deliver layout and pointer changes separately, even when the set's
-        // own manifest and chunks are already present.
-        if (this._hasMissingLayoutEntities(this._normalizeItems(data.quicklinksItems), itemsById)) {
-            return { activeSetId, complete: false };
-        }
+        // A complete chunk set can coexist with stale or not-yet-synced layout references.
+        // Hydration skips unresolved IDs without deleting them from storage.
         return { activeSetId, indexKey, chunkKeys, itemsById, complete: true };
     },
     _readCompleteChunkSnapshot(data) {
@@ -317,6 +311,9 @@ export const CHROME_PERSISTENCE = {
             const base = await syncStorage.get(null);
             const chunkSnapshot = this._readCompleteChunkSnapshot(base);
             const baseItems = this._normalizeItems(base.quicklinksItems);
+            const inheritedMissingIds = new Set(
+                baseItems.filter((id) => this._isMissingLayoutEntity(id, chunkSnapshot.itemsById))
+            );
             const baseDockPins = this._normalizeDockPins(base.quicklinksDockPins);
             const baseTags = this._normalizeTagLibrary(base.quicklinksTags);
             const next = apply({
@@ -349,8 +346,13 @@ export const CHROME_PERSISTENCE = {
                 Object.keys(itemUpdates).length > 0
             );
             const hasItemChanges = hasItemsToSet || idsToRemove.length > 0;
-            const assertCompleteLayout = (map) => {
-                if (this._hasMissingLayoutEntities(nextItems, map)) {
+            const assertNoNewMissingEntities = (map) => {
+                if (
+                    nextItems.some(
+                        (id) =>
+                            !inheritedMissingIds.has(id) && this._isMissingLayoutEntity(id, map)
+                    )
+                ) {
                     throw new Error(
                         '[Store] Cannot publish a layout with missing quicklink entities'
                     );
@@ -368,14 +370,16 @@ export const CHROME_PERSISTENCE = {
                 }
             }
             if (!hasItemChanges) {
-                assertCompleteLayout(chunkSnapshot.itemsById);
+                assertNoNewMissingEntities(chunkSnapshot.itemsById);
                 await syncStorage.set(updates);
                 return {
                     items: nextItems,
                     dockPins: nextDockPins,
                     tags: nextTags,
                     itemsById:
-                        includeItemsMap || chunkSnapshot.activeSetId !== this._lastLoadedActiveSetId
+                        includeItemsMap ||
+                        inheritedMissingIds.size > 0 ||
+                        chunkSnapshot.activeSetId !== this._lastLoadedActiveSetId
                             ? chunkSnapshot.itemsById
                             : null,
                     activeSetId: chunkSnapshot.activeSetId,
@@ -397,7 +401,7 @@ export const CHROME_PERSISTENCE = {
                     itemsMap.set(id, value);
                 }
             }
-            assertCompleteLayout(itemsMap);
+            assertNoNewMissingEntities(itemsMap);
             const nextSetId = this._generateChunkSetId();
             const packed = this._packItemMapToChunks(itemsMap, nextSetId);
             const stagedChunkData = {

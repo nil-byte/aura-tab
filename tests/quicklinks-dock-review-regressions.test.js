@@ -37,6 +37,85 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
+function legacyLayout() {
+    const valid = Array.from({ length: 10 }, (_, index) => `qlink_saved_${index}`);
+    const missing = Array.from({ length: 9 }, (_, index) => `qlink_missing_${index}`);
+    const entries = valid.flatMap((id, index) =>
+        index < missing.length ? [id, missing[index]] : [id]
+    );
+    return {
+        valid,
+        missing,
+        data: {
+            quicklinksItems: [photo, settings, ...entries],
+            quicklinksDockPins: valid,
+            quicklinksDockCount: 10,
+            ...chromeSet('legacy', Object.fromEntries(valid.map((id) => [id, item(id)])))
+        }
+    };
+}
+
+it.runIf(!IS_SAFARI)('shows all ten saved Dock links despite nine stale layout references', async () => {
+    const { valid, data } = legacyLayout();
+    await initStore(data);
+
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual(valid);
+    expect(store.getAllItems().map(({ _id }) => _id)).toEqual([photo, settings, ...valid]);
+    expect(getStorageData()).toEqual(data);
+});
+
+it.runIf(!IS_SAFARI)('saves quicklink changes without discarding unresolved layout references', async () => {
+    const { valid, missing, data } = legacyLayout();
+    await initStore(data);
+
+    await expect(store.addItem(item(c))).resolves.toMatchObject({ _id: c });
+    const reordered = [...valid].reverse();
+    await store.reorderDock(reordered);
+    await expect(store.bulkAddItems([{ pageIndex: 0, items: [item(b)] }])).resolves.toMatchObject({
+        status: 'success',
+        success: 1
+    });
+
+    const persisted = getStorageData();
+    expect(persisted.quicklinksItems).toEqual(expect.arrayContaining([...missing, c]));
+    store.destroy();
+    await initStore(persisted);
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual(reordered);
+    expect(store.getItem(c)).toMatchObject({ url: item(c).url });
+});
+
+it.runIf(!IS_SAFARI)('keeps unresolved pins when the layout syncs before its active chunk set', async () => {
+    const { valid, missing, data } = legacyLayout();
+    await initStore(data);
+    const pin = missing[0];
+    const received = {
+        ...data,
+        quicklinksItems: [...data.quicklinksItems, a],
+        quicklinksDockPins: [pin, ...valid]
+    };
+    setStorageData(received);
+    triggerStorageChange({
+        quicklinksItems: { newValue: received.quicklinksItems },
+        quicklinksDockPins: { newValue: received.quicklinksDockPins }
+    });
+    await store._reloadQueue;
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual(valid);
+    expect(getStorageData()).toEqual(received);
+
+    setStorageData({
+        ...received,
+        ...chromeSet('incoming', {
+            ...data.quicklinksChunkSet_legacy_0,
+            [pin]: item(pin),
+            [a]: item(a)
+        })
+    });
+    triggerStorageChange({ quicklinksActiveSet: { newValue: 'incoming' } });
+    await store._reloadQueue;
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([pin, ...valid.slice(0, -1)]);
+    expect(store.getItem(a)).toMatchObject({ url: item(a).url });
+});
+
 it.runIf(!IS_SAFARI)('keeps a published Chrome update successful if obsolete-key removal fails', async () => {
     await initStore({
         quicklinksItems: [photo, settings, a],
