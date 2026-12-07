@@ -210,7 +210,7 @@ it.runIf(!IS_SAFARI)('retains explicit boundaries around a page whose only entit
     expect(store.getPage(2).map(({ _id }) => _id)).toEqual([b, c]);
 });
 
-it.runIf(!IS_SAFARI)('reserves Dock capacity for pins whose folder has not synced', async () => {
+it.runIf(!IS_SAFARI)('prioritizes an explicit pin without deleting pending pins at the display limit', async () => {
     const folder = 'qfolder_incoming';
     await initStore({
         quicklinksItems: [photo, settings, folder, b],
@@ -219,8 +219,20 @@ it.runIf(!IS_SAFARI)('reserves Dock capacity for pins whose folder has not synce
         ...chromeSet('previous', { [a]: item(a), [b]: item(b) })
     });
     await store._writeQueue;
-    await expect(store.pinToDock(b)).resolves.toEqual({ ok: false, reason: 'full' });
-    expect(getStorageData().quicklinksDockPins).toEqual([a]);
+    await expect(store.pinToDock(b)).resolves.toEqual({ ok: true });
+    expect(getStorageData().quicklinksDockPins).toEqual([b, a]);
+    const received = {
+        ...getStorageData(),
+        ...chromeSet('incoming', {
+            [folder]: { _id: folder, type: 'folder', children: [a] },
+            [a]: item(a), [b]: item(b)
+        })
+    };
+    setStorageData(received);
+    await store.loadData();
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([b]);
+    await store.unpinFromDock(b);
+    expect(store.getDockItems().map(({ _id }) => _id)).toEqual([a]);
 });
 
 it.runIf(!IS_SAFARI)('keeps edited visible pages stable when unresolved entries are reinserted', async () => {
@@ -269,7 +281,36 @@ it.runIf(!IS_SAFARI)('does not reserve capacity for orphan pins when only a link
     });
     await store._writeQueue;
     await expect(store.pinToDock(b)).resolves.toMatchObject({ ok: true });
-    expect(getStorageData().quicklinksDockPins).toEqual([b]);
+    expect(getStorageData().quicklinksDockPins).toEqual([b, a]);
+});
+
+it.runIf(!IS_SAFARI)('preserves pins that arrive before their layout and folder membership', async () => {
+    for (const hasFolder of [false, true]) {
+        store?.destroy();
+        const folder = 'qfolder_saved';
+        const seed = {
+            quicklinksItems: [photo, settings, ...(hasFolder ? [folder] : []), 'qlink_missing', c],
+            quicklinksDockPins: [b], quicklinksDockCount: 2,
+            ...chromeSet('old', { [a]: item(a), [c]: item(c),
+                ...(hasFolder ? { [folder]: { _id: folder, type: 'folder', children: [a] } } : {})
+            })
+        };
+        await initStore(seed);
+        await store._writeQueue;
+        expect(getStorageData()).toEqual(seed);
+        await store.pinToDock(c);
+        expect(getStorageData().quicklinksDockPins).toEqual([b, c]);
+        setStorageData({
+            ...getStorageData(),
+            quicklinksItems: [...seed.quicklinksItems, ...(hasFolder ? [] : [b])],
+            ...chromeSet('incoming', { [a]: item(a), [b]: item(b), [c]: item(c),
+                qlink_missing: item('qlink_missing'),
+                ...(hasFolder ? { [folder]: { _id: folder, type: 'folder', children: [a, b] } } : {})
+            })
+        });
+        await store.loadData();
+        expect(store.getDockItems().map(({ _id }) => _id)).toEqual([b, c]);
+    }
 });
 
 it.runIf(!IS_SAFARI)('rebases folder renames without reverting remote membership', async () => {
