@@ -48,7 +48,9 @@ export const STORE_DOCK_METHODS = {
             void this._enqueueWrite(() =>
                 this._commit({
                     includeItemsMap: true,
-                    apply: ({ items, dockPins, itemsById }) => {
+                    apply: ({ items, dockPins, itemsById, hasUnresolvedLayout }) => {
+                        // An unresolved folder may still account for an otherwise unknown pin.
+                        if (hasUnresolvedLayout) return null;
                         const candidates = this._collectDockPinCandidatesFromSnapshot(
                             items,
                             itemsById,
@@ -141,7 +143,7 @@ export const STORE_DOCK_METHODS = {
         const committed = await this._enqueueWrite(() =>
             this._commit({
                 includeItemsMap: true,
-                apply: ({ items, dockPins, tags, itemsById }) => {
+                apply: ({ items, dockPins, tags, itemsById, hasUnresolvedLayout }) => {
                     // Keep pins referenced by a layout even if an entity shard is still in flight.
                     const candidates = this._collectDockPinCandidatesFromSnapshot(
                         items,
@@ -165,7 +167,8 @@ export const STORE_DOCK_METHODS = {
                         (this._isSystemItemId(id) || itemsById.has(id))
                     ) {
                         result = { ok: true };
-                        return { items, dockPins: [...visibleOrPending, id], tags };
+                        const pins = hasUnresolvedLayout ? dockPins : visibleOrPending;
+                        return { items, dockPins: [...pins, id], tags };
                     } else {
                         // This was a valid request in the visible view, but the item was removed.
                         result = { ok: true, reason: 'noop' };
