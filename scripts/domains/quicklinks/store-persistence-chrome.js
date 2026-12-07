@@ -349,8 +349,7 @@ export const CHROME_PERSISTENCE = {
             const assertNoNewMissingEntities = (map) => {
                 if (
                     nextItems.some(
-                        (id) =>
-                            !inheritedMissingIds.has(id) && this._isMissingLayoutEntity(id, map)
+                        (id) => !inheritedMissingIds.has(id) && this._isMissingLayoutEntity(id, map)
                     )
                 ) {
                     throw new Error(
