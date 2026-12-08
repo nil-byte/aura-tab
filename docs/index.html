@@ -175,11 +175,17 @@
         }
 
         .hero-links {
-            display: flex; gap: 40px; justify-content: center;
-            font-size: 19px; font-weight: 500; margin-bottom: 100px;
+            display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+            font-size: 15px; font-weight: 600; margin-bottom: 100px;
         }
-        .hero-links a { color: var(--link); display: flex; align-items: center; gap: 4px; }
-        .hero-links a:hover { opacity: 0.7; }
+        .hero-links a {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-height: 44px; padding: 8px 18px;
+            border: 1px solid var(--border); border-radius: 999px;
+            color: var(--link);
+            transition: border-color 0.2s var(--ease);
+        }
+        .hero-links a:hover { border-color: currentColor; }
 
         .hero-image {
             margin: 0 auto; border-radius: 24px;
@@ -286,7 +292,7 @@
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                     </svg>
                 </button>
-                <a href="https://chromewebstore.google.com/detail/adeamimoopnlcflnpjgcfmebboajlkja" target="_blank" class="cta-pill">
+                <a href="#download" class="cta-pill">
                     <span data-lang="en">Download</span>
                     <span data-lang="zh">下载</span>
                 </a>
@@ -303,12 +309,16 @@
         <p data-lang="en">Minimalist, fluid, and native-feeling. Designed for those who appreciate pure macOS aesthetics.</p>
         <p data-lang="zh">极简、顺滑、原生感。专为追求 macOS 原生美学的你而打造。</p>
         
-        <div class="hero-links">
-            <a href="https://chromewebstore.google.com/detail/adeamimoopnlcflnpjgcfmebboajlkja" target="_blank">
-                <span data-lang="en">Add to Chrome ›</span>
-                <span data-lang="zh">添加到 Chrome ›</span>
+        <div class="hero-links" id="download">
+            <a href="https://apps.apple.com/app/id6776296610">
+                <span data-lang="en">Safari for Mac</span>
+                <span data-lang="zh">Safari 版</span>
             </a>
-            <a href="https://github.com/nil-byte/aura-tab" target="_blank">GitHub ›</a>
+            <a href="https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja">
+                <span data-lang="en">Chrome Web Store</span>
+                <span data-lang="zh">Chrome 网上应用店</span>
+            </a>
+            <a href="https://github.com/nil-byte/aura-tab">GitHub</a>
         </div>
 
         <div class="hero-image">
