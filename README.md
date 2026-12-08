@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja"><img src="docs/images/browsers/chrome.svg" alt="Chrome Web Store" width="120" height="36"></a>
-  <a href="#install"><img src="docs/images/browsers/edge.svg" alt="Edge setup" width="120" height="36"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/aura-tab/heccjkmjemdkimagopaefompblcpebhb"><img src="docs/images/browsers/edge.svg" alt="Microsoft Edge Add-ons" width="120" height="36"></a>
   <a href="https://apps.apple.com/app/id6776296610"><img src="docs/images/browsers/safari.svg" alt="Safari for Mac" width="120" height="36"></a>
 </p>
 
@@ -31,7 +31,7 @@
 | Browser | Where to get Aura Tab |
 | --- | --- |
 | Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja) |
-| Edge | [GitHub Releases](https://github.com/nil-byte/aura-tab/releases/latest) · Load the unpacked extension |
+| Edge | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aura-tab/heccjkmjemdkimagopaefompblcpebhb) |
 | Safari | [Mac App Store](https://apps.apple.com/app/id6776296610) · macOS 15.7 or later |
 
 <details>
@@ -211,7 +211,7 @@ Aura Tab 是为 Chrome、Edge 和 Safari 打造的可自定义新标签页，支
 | 浏览器 | 安装方式 |
 | --- | --- |
 | Chrome | [Chrome 网上应用店](https://chromewebstore.google.com/detail/aura-tab/adeamimoopnlcflnpjgcfmebboajlkja) |
-| Edge | 从 [GitHub Releases](https://github.com/nil-byte/aura-tab/releases/latest) 下载并加载扩展 |
+| Edge | [Microsoft Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/aura-tab/heccjkmjemdkimagopaefompblcpebhb) |
 | Safari | [Mac App Store](https://apps.apple.com/cn/app/id6776296610) · 需要 macOS 15.7 或更高版本 |
 
 <details>
