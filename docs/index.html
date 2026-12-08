@@ -6,23 +6,22 @@
     <title>Aura Tab — Reimagining Your New Tab</title>
     <meta name="description" content="A minimalist, native-feeling New Tab extension for macOS lovers.">
     <meta name="robots" content="index,follow">
-    <!-- Absolute URLs below must match the deployed docs origin (e.g. GitHub Pages). Update if the site moves. -->
-    <link rel="canonical" href="https://nil-byte.github.io/aura-tab/docs/index.html">
+    <link rel="canonical" href="https://nil-byte.github.io/aura-tab/">
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
     <meta property="og:type" content="website">
     <meta property="og:locale" content="en_US">
     <meta property="og:locale:alternate" content="zh_CN">
-    <meta property="og:url" content="https://nil-byte.github.io/aura-tab/docs/index.html">
+    <meta property="og:url" content="https://nil-byte.github.io/aura-tab/">
     <meta property="og:title" content="Aura Tab — Reimagining Your New Tab">
     <meta property="og:description" content="A minimalist, native-feeling New Tab extension for macOS lovers.">
-    <meta property="og:image" content="https://nil-byte.github.io/aura-tab/docs/images/desktop.png">
+    <meta property="og:image" content="https://nil-byte.github.io/aura-tab/images/desktop.jpg">
 
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Aura Tab — Reimagining Your New Tab">
     <meta name="twitter:description" content="A minimalist, native-feeling New Tab extension for macOS lovers.">
-    <meta name="twitter:image" content="https://nil-byte.github.io/aura-tab/docs/images/desktop.png">
+    <meta name="twitter:image" content="https://nil-byte.github.io/aura-tab/images/desktop.jpg">
 
     <link rel="icon" type="image/png" href="images/icon128.png">
     <link rel="apple-touch-icon" href="images/icon128.png">
@@ -139,8 +138,6 @@
             html { scroll-behavior: auto; }
             nav { transition: none; }
             .reveal { transition: none !important; opacity: 1 !important; transform: none !important; }
-            .reveal.visible { transform: none !important; }
-            .hero-image { transition: none !important; }
             .feature-media img { transition: none !important; }
             .feature-row:hover .feature-media img {
                 transform: none;
@@ -188,7 +185,6 @@
             margin: 0 auto; border-radius: 24px;
             box-shadow: 0 50px 100px -20px rgba(0,0,0,0.18);
             border: 0.5px solid var(--border); overflow: hidden;
-            transition: transform 1s var(--ease);
         }
 
         /* ===== Zig-zag Features ===== */
@@ -205,7 +201,7 @@
         .feature-row.reverse { flex-direction: row-reverse; }
 
         .feature-text { flex: 0 0 38%; }
-        .feature-media { flex: 1; position: relative; }
+        .feature-media { flex: 1; min-width: 0; position: relative; }
 
         .feature-text h2 {
             font-size: 40px; font-weight: 700;
@@ -241,14 +237,10 @@
         }
 
         /* ===== Advanced Reveal ===== */
-        .reveal {
+        .reveal { transition: opacity 1.4s var(--ease), transform 1.2s var(--ease); }
+        .reveal.pending {
             opacity: 0;
             transform: translateY(50px) scale(0.985);
-            transition: opacity 1.4s var(--ease), transform 1.2s var(--ease);
-        }
-        .reveal.visible {
-            opacity: 1;
-            transform: translateY(0) scale(1);
         }
 
         /* i18n */
@@ -259,6 +251,7 @@
         @media (max-width: 860px) {
             .nav-items { display: none; }
             .feature-row, .feature-row.reverse { flex-direction: column; gap: 40px; text-align: left; margin-bottom: 140px; }
+            .feature-media { width: 100%; }
             .hero h1 { font-size: 48px; }
         }
     </style>
@@ -271,7 +264,7 @@
     <nav id="navbar" aria-label="Primary">
         <div class="nav-content">
             <div class="nav-brand">
-                <img src="images/icon128.png" alt="Aura Tab">
+                <img src="images/icon128.png" width="22" height="22" alt="">
                 <span>Aura Tab</span>
             </div>
             <div class="nav-items">
@@ -303,7 +296,7 @@
 
     <main id="main-content">
     <!-- Hero -->
-    <section class="hero reveal" aria-label="Introduction">
+    <section class="hero" aria-label="Introduction">
         <h1 data-lang="en">Your New Tab.<br>Reimagined.</h1>
         <h1 data-lang="zh">全新标签页。<br>重新想象。</h1>
         
@@ -319,7 +312,11 @@
         </div>
 
         <div class="hero-image">
-            <img src="images/desktop.png" alt="Aura Tab">
+            <img src="images/site/desktop-1024.webp"
+                 srcset="images/site/desktop-640.webp 640w, images/site/desktop-1024.webp 1024w, images/site/desktop-1600.webp 1600w"
+                 sizes="(max-width: 1020px) calc(100vw - 48px), 972px"
+                 width="1024" height="582" fetchpriority="high"
+                 alt="Aura Tab new tab with a mountain wallpaper, a clock, and the shortcut Dock">
         </div>
     </section>
 
@@ -334,7 +331,11 @@
                 <p data-lang="zh">经典的 macOS 放大动效，让每一次交互都顺滑自然。你的常用网站，触手可及。</p>
             </div>
             <div class="feature-media">
-                <img src="images/dock.png" alt="Dock Feature">
+                <img src="images/site/search-1120.webp"
+                     srcset="images/site/search-640.webp 640w, images/site/search-1120.webp 1120w"
+                     sizes="(max-width: 860px) calc(100vw - 48px), (max-width: 1020px) calc(62vw - 130px), 503px"
+                     width="1120" height="594" loading="lazy" decoding="async"
+                     alt="Aura Tab search panel above a Dock of pinned sites">
             </div>
         </div>
 
@@ -347,7 +348,11 @@
                 <p data-lang="zh">像管理系统应用一样组织书签。用文件夹归类，还你一个清爽的数字空间。</p>
             </div>
             <div class="feature-media">
-                <img src="images/launchpad.png" alt="Launchpad Feature">
+                <img src="images/site/launchpad-1120.webp"
+                     srcset="images/site/launchpad-640.webp 640w, images/site/launchpad-1120.webp 1120w"
+                     sizes="(max-width: 860px) calc(100vw - 48px), (max-width: 1020px) calc(62vw - 130px), 503px"
+                     width="1120" height="636" loading="lazy" decoding="async"
+                     alt="Launchpad with a searchable grid of site shortcuts">
             </div>
         </div>
 
@@ -360,7 +365,11 @@
                 <p data-lang="zh">全屏欣赏高清壁纸。无干扰、纯净美学。支持 EXIF 信息，让每一帧都是享受。</p>
             </div>
             <div class="feature-media">
-                <img src="images/photo.jpg" alt="Photos Feature">
+                <img src="images/site/photo-1120.webp"
+                     srcset="images/site/photo-640.webp 640w, images/site/photo-1120.webp 1120w"
+                     sizes="(max-width: 860px) calc(100vw - 48px), (max-width: 1020px) calc(62vw - 130px), 503px"
+                     width="1120" height="636" loading="lazy" decoding="async"
+                     alt="Photo viewer displaying a mountain lit by the evening sun">
             </div>
         </div>
 
@@ -373,7 +382,11 @@
                 <p data-lang="zh">毛玻璃强度、搜索引擎、布局偏好... 每一个细节都由你控制。定制属于你的纯净空间。</p>
             </div>
             <div class="feature-media">
-                <img src="images/setting.jpg" alt="Settings Feature">
+                <img src="images/site/setting-1120.webp"
+                     srcset="images/site/setting-640.webp 640w, images/site/setting-1120.webp 1120w"
+                     sizes="(max-width: 860px) calc(100vw - 48px), (max-width: 1020px) calc(62vw - 130px), 503px"
+                     width="1120" height="594" loading="lazy" decoding="async"
+                     alt="Aura Tab settings window with general preferences">
             </div>
         </div>
     </section>
@@ -461,13 +474,21 @@
             applyDocsLang(false);
         }
 
-        // Reveal Logic
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) entry.target.classList.add('visible');
-            });
-        }, { threshold: 0.15 });
-        document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+        // Keep visible content ready to paint and reveal each lower row once.
+        if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            const observer = new IntersectionObserver((entries) => {
+                for (const entry of entries) {
+                    if (!entry.isIntersecting) continue;
+                    entry.target.classList.remove('pending');
+                    observer.unobserve(entry.target);
+                }
+            }, { threshold: 0.15 });
+            for (const row of document.querySelectorAll('.reveal')) {
+                if (row.getBoundingClientRect().top < window.innerHeight) continue;
+                row.classList.add('pending');
+                observer.observe(row);
+            }
+        }
     </script>
 </body>
 </html>
